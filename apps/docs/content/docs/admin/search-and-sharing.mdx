@@ -45,7 +45,7 @@ The catalogue is a special case. A filtered or paged catalogue (`/pets?species=c
 - every live page of your own (not archived; never the Pet page template, which has no address of its own);
 - every listed pet that is not adopted, with its cover photo for image search.
 
-Each entry says when it last changed. The sitemap is refreshed at most every 10 minutes.
+Each entry says when it last changed. The sitemap is refreshed as soon as a pet or a page changes, and otherwise at most every 10 minutes.
 
 ## robots.txt
 
@@ -67,4 +67,4 @@ A copy of the site that isn't the real one should stay out of search results, or
 - **Vercel previews** (any `VERCEL_ENV` other than `production`) are never indexed.
 - **A staging server:** set `SEARCH_INDEXING=off` (see [Settings](../developers/deployment/settings.mdx#search-engines-and-security-headers)).
 
-On such a copy, `robots.txt` asks every search engine to stay away from the whole site, the sitemap is empty, and every page says "don't index". Because `robots.txt` is worked out on every request, changing the setting on a running server applies at once; pages pick it up as they refresh.
+On such a copy, `robots.txt` asks every search engine to stay away from the whole site, the sitemap is empty, and every page says "don't index". Because `robots.txt` and the sitemap are worked out on every request, changing the setting on a running server applies to them at once. Each page picks it up the next time it refreshes: within about a minute, or sooner when something it shows is saved.

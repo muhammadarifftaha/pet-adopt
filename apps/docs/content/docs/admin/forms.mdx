@@ -85,6 +85,7 @@ The **Form** block sits under **Plugins** in the page builder, on ordinary pages
 | Padding | Top and bottom, like every block |
 
 - **In the page builder,** the form never sends, and a captcha shows as a placeholder, so no captcha service loads into the editor.
+- **Changes show at once:** after you edit, close or delete a form, or save the spam protection, the next visit to a page with the block shows the change. (A form builder installed from npm does this from the release after 0.1.1; with 0.1.1, pages catch up within about a minute.)
 - **If the form is deleted,** the block shows nothing on the site. A page never breaks because of a form.
 - **Errors:** when a visitor's answers have problems, a summary at the top lists them and takes focus, and each error sits beside its question.
 

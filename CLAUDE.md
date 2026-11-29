@@ -38,6 +38,7 @@ Use **pnpm** only. From the repository root:
 - **Server actions:** every exported action starts by checking a permission, validates its input, and returns an `ActionResult`. An action that changes something records it in the activity log. `check:backend` enforces both.
 - **Errors:** never log an error object from the data layer; use the logging helpers in `src/server/result.ts`.
 - **Transactions:** use `withTransaction` from `src/db/client.ts`, not Drizzle's own.
+- **Caching (Cache Components):** public reads go through `src/lib/queries.ts` as `'use cache'` functions with tags that saves expire (`safeRevalidate`); nothing in `src/server` or `src/db` is cached (they also run under `tsx`). Signed-in pages export `instant = false` and read the session or call `connection()` before the database or the clock.
 - **Anything a person can type that ends up in a page** (links, embeds, rich text, block options, theme values) goes through the existing validators and sanitisers. Do not render stored values as HTML or put them into class names unchecked.
 - **Anything the server connects to because someone typed an address** follows the existing checks for those settings. Read them before adding another.
 - **Uploads** are raster images only, stored in S3-compatible object storage. Keep code and docs provider-neutral.

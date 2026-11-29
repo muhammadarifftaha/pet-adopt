@@ -67,5 +67,5 @@ Works with PostgreSQL or hosted libSQL. Sessions, sign-in limits and settings ar
 
 Two things differ between servers for a short time:
 
-- **Pages:** each server keeps its own page cache, which refreshes as soon as you publish and also every 60 seconds. After you publish, the server that handled the request shows the change at once; the others catch up within 60 seconds.
+- **Pages:** each server keeps its own cache of pages and of what they show, not shared with the others. A change saved in the admin shows at once on the server that handled the save; the others refresh each page within about a minute. A cache shared by every server (Next.js's `cacheHandlers` setting) would let one save reach them all; the site does not provide one. After a restart, a server's cache fills again as pages are visited.
 - **Sign-in providers:** a change takes effect at once on the server that saved it and within 30 seconds on the others.

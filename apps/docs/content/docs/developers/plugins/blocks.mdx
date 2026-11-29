@@ -17,7 +17,7 @@ A block has two halves, because the page builder runs in the browser and a plugi
    - It may import a `'use client'` component (an interactive part `render` returns) and a `'use server'` actions file (for a `choice` option's `load`). Next.js sends the browser a reference to those, not their code.
    - The plugin exports it from an entry point of its own, such as `<package>/block`, and **never** from its main entry, which pulls in the server half.
 2. **Its loader** (`blockLoaders: { [blockName]: loader }` on the plugin): a server function that returns what the block shows.
-   - It runs for every visitor, and for the editor's preview, so it returns only what any visitor may see.
+   - Its result is shown to every visitor, and in the editor's preview, so it returns only what any visitor may see.
    - `render` receives the result as `data`. It is never saved with the page.
 
 A site lists each half in its own file, in `apps/web`:
@@ -204,7 +204,7 @@ Four keys change how the page builder and the site treat a block: `needsData`, `
 
 - **`needsData: true`:** the block draws nothing on the site without data from its loader. While it has none, its `heading` does not count as a heading of the page, so a page whose only heading would sit in an empty block still gets an `<h1>`. The Form block (a deleted form) and the Instagram feed block (no account connected) set it.
 - **`headingFromData: true`:** the block draws a heading whenever it has data, even with a blank `heading` option. The Form block falls back to the form's name. The page then counts it as a heading while there is data, so the first such block can be the page's `<h1>`.
-- **`dataOptions`:** the options the loader reads. The page builder then runs the loader again only when one of them changes (and when the block is first shown), and redraws with what it has for any other change. Without it, the loader runs after every change to the block, including each keystroke in a text option. An empty list says the loader reads no option. The public site always runs the loader. The Form block lists `['formId']`.
+- **`dataOptions`:** the options the loader reads. The page builder then runs the loader again only when one of them changes (and when the block is first shown), and redraws with what it has for any other change. Without it, the loader runs after every change to the block, including each keystroke in a text option. An empty list says the loader reads no option. The public site keeps what the loader returns for about a minute (see [The loader](#the-loader)). The Form block lists `['formId']`.
 - **`petPage: true`:** the block is also offered in the Pet page template, the one layout that draws every pet's page. The loader is not told which pet is shown, so set it only for blocks that make sense on every pet's page. The Form block sets it, for an adoption application under every pet.
 
 ## render
@@ -244,8 +244,10 @@ export type PluginBlockLoader = (props: Record<string, unknown>) => Promise<unkn
 - **A `choice` may name something gone.** The option is a plain id, but the record it names may have been deleted since the page was saved: look it up and return `null` when it is missing.
 - **It never breaks a page.** A loader that throws gives `null`, and the error is logged without its values. A plugin whose tables are not migrated gives `null` quietly.
 - **Only public data.** Anyone who can see a page with the block sees what the loader returns.
-- **Keep it fast.** It runs whenever a page with the block is drawn (pages are cached for about a minute). When it needs another service, keep a copy in your tables and refresh it now and then: the Instagram feed reads Instagram about once an hour and never while the site is being built.
-- **The site may be building.** A loader can run during `pnpm build`, often with no database. Return `null` then, and do not log: the Form block checks `process.env.NEXT_PHASE === 'phase-production-build'`.
+- **The site keeps its result** for about a minute, for every visitor, one copy for each set of options (`null` included). So the loader runs when that copy is refreshed, not on every visit: work it does as it reads happens at that pace, and anything it leaves running after it returns is not waited for. `host().revalidateSite()` drops every copy at once.
+- **Keep it fast.** A page waits for it. When it needs another service, keep a copy in your tables and refresh it now and then: the Instagram feed reads Instagram about once an hour and never while the site is being built.
+- **Never read the request.** The loader runs inside the site's cache, where the request cannot be read: `requirePermission`, `requireUser`, `requireAdmin` and `clientAddress` throw there, and the block gets `null`. What it reads through `host().choices()`, `privacyPolicy()` and `timeZone()` is followed: a change to pets, pages or settings refreshes the copy too.
+- **The site may be building.** A loader can run during `pnpm build`, often with no database. Return `null` then, and do not log: the Form block checks `process.env.NEXT_PHASE === 'phase-production-build'`. The site runs the loader again on the first request after the server starts.
 - **Declare one parameter.** A later SDK may pass a second argument, what the site knows about the page being drawn.
 
-**After a change visitors should see** (a new feed, new opening hours), call `host().revalidateSite()` in the server action that made it. Without it, a page can show the old state for up to a minute. See [Host services](./host-services.mdx).
+**After a change visitors should see** (a new feed, new opening hours), call `host().revalidateSite()` in the server action that made it, once the change succeeded. Without it, a page can show the old state for about a minute. It does nothing while a page is being drawn, so a loader cannot call it. See [Host services](./host-services.mdx).

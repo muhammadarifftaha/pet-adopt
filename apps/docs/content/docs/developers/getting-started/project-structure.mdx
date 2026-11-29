@@ -37,7 +37,6 @@ packages/plugin-sdk/      What plugins import (definePlugin, host(), types). Imp
 plugins/form-builder/     The form builder plugin
 plugins/instagram-feed/   The Instagram feed plugin (optional)
 plugins/adoption-tips/    A small example plugin (not published)
-docs/                     Deployment, plugin, theming and release guides
 ```
 
 A **route group** is a folder in brackets, such as `(admin)`: it groups routes under one layout without adding to the address.
@@ -59,6 +58,10 @@ Three packages are published to npm from the repository:
 ## How the pieces fit
 
 - **No separate API.** The admin calls the functions in `apps/web/src/server/actions/` directly (Next.js server actions: functions that run on the server but are called from the browser like ordinary functions). Each one checks the signed-in person's permission first, and returns `{ ok: true, data }` or `{ ok: false, error, fieldErrors }`. The public site reads through `src/lib/queries.ts`, which only ever returns published pages and listed pets.
+- **Caching** uses Next.js Cache Components.
+  - The reads in `src/lib/queries.ts` are `'use cache'` functions, tagged with what they read (the settings, pages, one page, pets, one pet, plugin block results). Every save in `src/server` expires its tags (`safeRevalidate` in `src/lib/revalidate.ts`), so the next request draws fresh content; otherwise a page refreshes in the background after a minute.
+  - `src/server` and `src/db` hold no cache directives, because they also run outside Next.js (seed, migrate, `check:backend`, the server's start).
+  - The admin, the builders, sign-in and setup are drawn per request. A new page there exports `instant = false` (its root layout does too; the page's own copy keeps `pnpm dev` quiet), and reads the session (or calls `await connection()`) before it touches the database or the clock: the build runs every page up to its first read of the request.
 - **One data layer, two databases.** `src/server` is written once.
   - Drizzle's SQLite and PostgreSQL table types differ, so the schema exists twice (`src/db/schema/`). `pnpm check:schemas` fails if the two drift apart.
   - Keep columns portable: integer ids, JSON for lists, plain text for options.

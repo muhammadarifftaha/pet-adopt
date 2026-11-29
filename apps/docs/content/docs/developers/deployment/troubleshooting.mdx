@@ -20,10 +20,11 @@ description: Common problems after a deploy, what this guide does not cover, and
 | The last admin lost their two-factor device | `pnpm --filter @pet-adopt/web admin:reset-2fa <email>` on the server |
 | The build fails at "migrate" | The build machine cannot reach the database. See [step 5](./index.mdx#5-build) |
 | Every visitor shares one set of sign-in limits, or the log says `Sign-in throttling cannot tell clients apart` | The client address settings do not match your proxy. See [Check the client address](./reverse-proxy.mdx#check-the-client-address) |
+| A saved change shows on some visits and not others, for up to a minute | Several servers, or a CDN, each keep their own copy of the page. See [More than one server](./backups-and-updates.mdx#more-than-one-server) and [Page caching](./reverse-proxy.mdx#page-caching) |
 
 The two recovery commands talk to the database in `apps/web/.env` directly, so run them where the site's `DATABASE_URL` works. `admin:reset-password` also signs the account out everywhere and lifts its sign-in lockout. `admin:reset-2fa` leaves the password as it is; if the person's role must use two-factor, they set it up again at once.
 
-Errors are written to the server's log only. Point your host's log collection or an error monitor at it; the site has none built in. `/health` answers as long as the server is running, so an uptime monitor can watch it.
+Errors are written to the server's log only. Point your host's log collection or an error monitor at it; the site has none built in. `/health` answers as long as the server is running, so an uptime monitor can watch it. Watch `/health`, not an admin address: in production, a signed-out request for an admin page answers 200 and the page itself sends the browser to the sign-in page, and an admin address that does not exist answers 200 with the "not found" screen.
 
 ## What this guide does not cover
 

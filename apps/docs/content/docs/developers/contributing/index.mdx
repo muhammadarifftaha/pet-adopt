@@ -29,6 +29,8 @@ pnpm check:schemas
 - Also run `pnpm check:backend`, ideally on both SQLite and PostgreSQL. [Scripts](../getting-started/scripts.mdx#checks) gives the command for each, and what it needs running.
 - If you changed the schema, edit **both** schema files and commit the output of `pnpm db:generate`.
 
+**If you touched a route, a layout or the public reads in `apps/web/src/lib/queries.ts`:** build and start the site, then run `pnpm --filter @pet-adopt/web check:routes` against it, ideally on PostgreSQL too. A mistake there can build cleanly and only fail at run time. [Scripts](../getting-started/scripts.mdx#checks) says what it needs.
+
 [Scripts](../getting-started/scripts.mdx) explains every command.
 
 ## Principles
@@ -42,6 +44,7 @@ pnpm check:schemas
 - **Server actions:** every exported action starts by checking a permission, validates its input, and returns an `ActionResult`. An action that changes something records it in the activity log. `pnpm check:backend` enforces both.
 - **Errors:** never log an error object from the data layer. Database errors carry the values of the query (records, emails, password hashes). Use the logging helpers in `apps/web/src/server/result.ts`.
 - **Transactions:** use `withTransaction` from `apps/web/src/db/client.ts`, not Drizzle's own.
+- **Caching:** public pages read through `apps/web/src/lib/queries.ts`, whose functions are cached with `'use cache'` and tags that every save expires. Nothing in `src/server` or `src/db` is cached: they also run outside Next.js (scripts, `check:backend`). Signed-in pages export `instant = false` and read the session (or call `connection()`) before they touch the database or the clock.
 - **Anything a person can type that ends up in a page** (links, embeds, rich text, block options, theme values) goes through the existing validators and sanitisers. Do not render stored values as HTML or put them into class names unchecked.
 - **Anything the server connects to because someone typed an address** (a sign-in provider, a mail server) follows the existing checks for those settings. Read them before adding another.
 - **Uploads** are raster images only, stored in S3-compatible object storage. Keep code and docs provider-neutral: never name a particular storage provider.
