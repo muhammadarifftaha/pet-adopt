@@ -136,6 +136,93 @@ jobs:
           fi
           exit "$status"
 
+  demo:
+    name: Demo mode
+    runs-on: ubuntu-latest
+    # One build of the site in demo mode, then a production server and its route checks.
+    timeout-minutes: 20
+    # The public demo (apps/web/src/lib/demo.ts). No DATABASE_URL, DATABASE_AUTH_TOKEN or S3_*
+    # setting at all: the demo refuses to start with any of them. Each process (the server, and each
+    # script below) keeps its own throwaway copy, a SQLite file in the temp folder and the pictures in
+    # memory, filled with the same sample content.
+    env:
+      PET_ADOPT_DEMO: '1'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - run: pnpm install --frozen-lockfile
+
+      # The switch, the refusal of real-data settings, a filled copy and a reset; no services needed
+      # (apps/web/scripts/check-demo.ts).
+      - run: pnpm --filter @pet-adopt/web check:demo
+
+      # Like a Vercel build of demo.pet-adopt.dev: no database to migrate or read (pages fall back
+      # to empty content and are drawn again on their first request), and the banner and `noindex`
+      # baked into the pages it prerenders.
+      - name: Build in demo mode
+        env:
+          NEXT_PUBLIC_SERVER_URL: http://127.0.0.1:3100
+        run: pnpm --filter @pet-adopt/web build
+
+      # check:routes reads its own copy of the sample content (the same six pets and About page the
+      # server fills), so it asks for a real pet and page. Then what demo mode adds: the banner on
+      # the public site and the sign-in page, and search engines kept away.
+      - name: Start the demo and check its routes
+        env:
+          NEXT_PUBLIC_SERVER_URL: http://127.0.0.1:3100
+          PORT: '3100'
+          BASE_URL: http://127.0.0.1:3100
+        run: |
+          # A production server needs a strong signing secret; this one lasts as long as the step.
+          BETTER_AUTH_SECRET="$(openssl rand -hex 32)"
+          export BETTER_AUTH_SECRET
+          log="$RUNNER_TEMP/next-start.log"
+          # Its own process group, so the whole server stops with the step.
+          setsid pnpm --filter @pet-adopt/web start > "$log" 2>&1 &
+          server=$!
+          trap 'kill -- "-$server" 2>/dev/null || true' EXIT
+          for _ in $(seq 1 60); do
+            curl -fsS "$BASE_URL/health" > /dev/null 2>&1 && break
+            sleep 1
+          done
+          if ! curl -fsS "$BASE_URL/health" > /dev/null 2>&1; then
+            echo "::error::the demo server did not answer /health within a minute"
+            cat "$log"
+            exit 1
+          fi
+          status=0
+          pnpm --filter @pet-adopt/web check:routes || status=$?
+          # pass|fail <name>: one line in check:routes' format.
+          result() {
+            if [ "$1" = pass ]; then echo "PASS  $2"; else echo "FAIL  $2"; status=1; fi
+          }
+          # A here-string, not a pipe: grep -q stops at the first match, and the writer of a pipe
+          # would then fail (SIGPIPE) under the step's pipefail.
+          has() { grep -Eqi -- "$2" <<< "$1"; }
+          home="$(curl -fsS "$BASE_URL/" || true)"
+          login="$(curl -fsS "$BASE_URL/admin/login" || true)"
+          robots="$(curl -fsS "$BASE_URL/robots.txt" || true)"
+          sitemap="$(curl -fsS "$BASE_URL/sitemap.xml" || true)"
+          if has "$home" 'This is the Pet Adopt demo\.'; then result pass 'the homepage shows the demo banner'; else result fail 'the homepage shows the demo banner'; fi
+          if has "$home" '<meta name="robots" content="noindex'; then result pass 'the homepage sends noindex'; else result fail 'the homepage sends noindex'; fi
+          if has "$login" 'This is the Pet Adopt demo\.'; then result pass 'the sign-in page shows the demo banner'; else result fail 'the sign-in page shows the demo banner'; fi
+          if has "$robots" '^disallow: /$'; then result pass 'robots.txt disallows everything'; else result fail 'robots.txt disallows everything'; fi
+          if has "$sitemap" '<urlset' && ! has "$sitemap" '<loc>'; then result pass 'sitemap.xml lists nothing'; else result fail 'sitemap.xml lists nothing'; fi
+          if [ "$status" -ne 0 ]; then
+            echo "--- server log ---"
+            cat "$log"
+          fi
+          exit "$status"
+
   packages:
     name: Pack the npm packages
     runs-on: ubuntu-latest
