@@ -239,8 +239,24 @@ function build(): Registry {
     })
   }
 
+  // See `storageOwners`: every copy of this module tells the others whose each storage object is.
+  for (const plugin of plugins) if (plugin.storage) storageOwners.set(plugin.storage, plugin.name)
+
   return { plugins, infos, screens, widgets, email, templateUsage, templateSeeds, blockLoaders: collectBlockLoaders(plugins, siteBlocks) }
 }
+
+// Next bundles the pages, the route handlers and instrumentation apart, so one server process can
+// hold more than one copy of this module and of each plugin, and with them more than one `storage`
+// object per plugin. The storage provider is one function for the whole process (the copy of
+// ./storage.ts that loaded last), so it can be handed a storage object that belongs to another
+// copy's plugin: comparing by identity in this copy's list alone then answered "does not belong to
+// any plugin" for a registered plugin (seen in a production build: a public page, then any
+// /api/auth request, then a form builder screen). So every copy records its plugins' storage
+// objects here, on globalThis, and any copy can name the owner. Only objects that a registered
+// plugin declares ever get in.
+const STORAGE_OWNERS = Symbol.for('pet-adopt.plugin-storage-owners')
+const shared = globalThis as unknown as Record<symbol, WeakMap<object, string> | undefined>
+const storageOwners = (shared[STORAGE_OWNERS] ??= new WeakMap<object, string>())
 
 let cached: Registry | undefined
 function registry(): Registry {
@@ -323,7 +339,7 @@ export function getPluginWidgets(): ResolvedWidget[] {
 
 /** The name of the registered plugin whose `storage` is this object, or null. */
 export function getPluginByStorage(storage: PluginStorage): string | null {
-  return registry().plugins.find((plugin) => plugin.storage === storage)?.name ?? null
+  return registry().plugins.find((plugin) => plugin.storage === storage)?.name ?? storageOwners.get(storage) ?? null
 }
 
 /** Each plugin that has tables of its own, with its migrations, in load order. */
