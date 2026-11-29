@@ -6,10 +6,7 @@
 //   - core: the database, the data layer, server actions, the plugin runtime (@pet-adopt/core);
 //   - site: the public renderer, the page builder's blocks (@pet-adopt/site);
 //   - admin: the admin screens, editors, sign-in and setup (@pet-adopt/admin);
-//   - glue: entry points (the generated route files in src/app, src/instrumentation.ts, scripts/),
-//     which may import anything.
-// The bodies behind the route files live in src/routes (route modules): a folder per area, placed in
-// the layer its package will be (site, admin, core).
+//   - glue: entry points (route files, src/instrumentation.ts, scripts/), which may import anything.
 // Nothing imports upwards, nothing imports an entry point, and code that may run in the browser
 // reaches core only through core/shared, `import type` and server actions ('use server' files).
 //
@@ -34,8 +31,7 @@ export const SHARED = [
 ]
 /** Core files that live outside core's folders today (moving them into packages comes later). */
 const CORE_FILES = [
-  'src/puck/actions.ts', 'src/puck/plugin-block-data.ts',
-  'src/puck/page-editor-actions.ts', // the page builder's save, publish and block reads ('use server')
+  'src/puck/actions.ts', 'src/puck/plugin-block-data.ts', 'src/app/(editor)/edit/[id]/actions.ts', 'src/app/(setup)/setup/storage-check.ts',
 ]
 const SITE_FILES = ['src/lib/color-mode.ts', 'src/lib/pet-placeholders.ts']
 const ADMIN_FILES = ['src/lib/utils.ts', 'src/lib/auth-provider-errors.ts', 'src/lib/pagination.ts']
@@ -59,15 +55,6 @@ const SERVER_MODULES = [
  * itself import them: core finds what they provide at run time and never imports them.
  */
 const REGISTRATIONS = ['src/puck/register-block-configs.ts']
-/**
- * Route modules: the page, layout and handler bodies behind the generated route files in src/app
- * (src/routes/<area>/...). They run on the server only, like the SERVER_MODULES above, without being
- * listed one by one: a file under src/routes is a server module unless it says 'use client' itself
- * (an error boundary's component), and then it is held to the browser's rule like any client file.
- * So nothing that a client component imports may live here without the directive: shared tables and
- * helpers go in src/lib (src/lib/admin/route-table.ts), client components in src/components.
- */
-const ROUTE_MODULE = /^src\/routes\/.+\.(ts|tsx)$/
 // Entry points: Next's route files, src/instrumentation.ts (core's future `register()`) and scripts
 // (core's future commands, run with the site registered: seed and check:backend import
 // src/puck/register-block-configs.ts for that). They may import every layer.
@@ -84,13 +71,9 @@ export function layerOf(rel) {
   if (SITE_FILES.includes(rel)) return 'site'
   if (ADMIN_FILES.includes(rel)) return 'admin'
   if (/^src\/(db|server|plugins)\//.test(rel)) return 'core'
-  // Route modules, by area: the public site; the admin, the builders, sign-in and setup; the machine routes.
-  if (/^src\/routes\/site\//.test(rel)) return 'site'
-  if (/^src\/routes\/(admin|editor|auth|setup)\//.test(rel)) return 'admin'
-  if (/^src\/routes\/handlers\//.test(rel)) return 'core'
   if (/^src\/(lib\/admin|lib\/zod-schema|components\/(admin|auth|setup))\//.test(rel)) return 'admin'
-  if (/^src\/(puck|components\/site)\//.test(rel)) return 'site'
-  // Nothing but generated route files lives under src/app (`pnpm check:glue`), and those are entry points.
+  if (/^src\/(puck|components\/site|app\/\(frontend\))\//.test(rel)) return 'site'
+  if (rel.startsWith('src/app/')) return 'admin' // client forms, editors, providers and search params beside the admin routes
   if (rel.startsWith('src/lib/')) return 'core'
   return null // outside the zones (config files at the app root, other packages that reuse this config)
 }
@@ -158,10 +141,7 @@ export const boundariesRule = {
     if (from === null || from === 'glue') return {}
     const own = context.sourceCode.ast.body.find((s) => s.type === 'ExpressionStatement' && s.directive)?.directive ?? null
     const ownClient = own === 'use client'
-    const ownServerModule = SERVER_MODULES.includes(rel) || (ROUTE_MODULE.test(rel) && !ownClient)
-    const browserBound = (from === 'site' || from === 'admin') && !ownServerModule
-    /** Whether an imported file is a server-only module: listed, or a route module without a directive. */
-    const isServerModule = (tRel, target) => SERVER_MODULES.includes(tRel) || (ROUTE_MODULE.test(tRel) && fileDirective(target) === null)
+    const browserBound = (from === 'site' || from === 'admin') && (ownClient || !SERVER_MODULES.includes(rel))
 
     function check(node, source, typeOnly) {
       if (!source || typeof source.value !== 'string') return
@@ -189,11 +169,9 @@ export const boundariesRule = {
         return
       }
       if (!MAY_IMPORT[from].includes(to)) return report(`${from} must not import ${to} (${tRel}).`)
-      // A route module is the body of a route file, so it may register like one (the page builder's
-      // does, to pick up an edited block config after a hot reload).
-      if (REGISTRATIONS.includes(tRel) && from !== 'site' && !ROUTE_MODULE.test(rel))
-        return report(`${tRel} hands the site's code to core: only entry points (src/instrumentation.ts, scripts, route files and their modules in src/routes) and the site import it.`)
-      if (browserBound && isServerModule(tRel, target))
+      if (REGISTRATIONS.includes(tRel) && from !== 'site')
+        return report(`${tRel} hands the site's code to core: only entry points (src/instrumentation.ts, scripts, route files) and the site import it.`)
+      if (browserBound && SERVER_MODULES.includes(tRel))
         return report(`${rel} may run in the browser${ownClient ? '' : ' (no SERVER_MODULES entry)'}: it must not import the server-only module ${tRel}.`)
       if (browserBound && to === 'core' && !action)
         report(`${rel} may run in the browser${ownClient ? '' : ' (no SERVER_MODULES entry)'}: import core only through core/shared, \`import type\` or a 'use server' file, not ${tRel}.`)

@@ -6,7 +6,7 @@ import type { inferParserType } from "nuqs/server";
 import {
   loadPetSearchParams,
   petSearchParsers,
-} from "@/lib/admin/pet-search-params";
+} from "@/app/(admin)/admin/pets/search-params";
 import { listPetsAction } from "@/server/actions/pets";
 import type { PetPage } from "@/server/types";
 import { PETS_CACHE_KEY } from "./pets-cache";

@@ -1188,7 +1188,7 @@ await check('theme variables for plugin authors: every documented one is in the 
       }
     }
   }
-  const fallback = declared(readFileSync('src/routes/site/styles.css', 'utf8').match(/:root\s*\{([^}]*)\}/)?.[1])
+  const fallback = declared(readFileSync('src/app/(frontend)/styles.css', 'utf8').match(/:root\s*\{([^}]*)\}/)?.[1])
   const docs = readFileSync('../docs/content/docs/developers/plugins/theming.mdx', 'utf8')
   for (const v of THEME_VARIABLES) {
     ok(fallback.has(v.name), `${v.name} is missing from the :root fallback in styles.css`)
@@ -2515,7 +2515,7 @@ await check('roles: the permission table is as agreed, every action checks a per
   const files = [
     ...readdirSync('src/server/actions').map((f) => `src/server/actions/${f}`),
     'src/puck/actions.ts',
-    'src/puck/page-editor-actions.ts',
+    'src/app/(editor)/edit/[id]/actions.ts',
     '../../plugins/form-builder/src/actions.ts',
     '../../plugins/instagram-feed/src/actions.ts',
   ]
@@ -2985,7 +2985,7 @@ await check('email templates: only allowed blocks and placeholders, no answers t
 })
 
 await check('email images: a WebP upload is sent as a lossless PNG copy (classic Outlook cannot show WebP), kept in storage and removed with the upload', async () => {
-  const { GET } = await import('../src/app/media/[...path]/route')
+  const { GET } = await import('../src/app/media/email/[name]/route')
   const ctx = await emailContext({})
   ok(emailImageSrc('/media/abc123.webp', ctx) === `${ctx.origin}/media/email/abc123.png`, 'a WebP image is linked as its PNG copy')
   ok(emailImageSrc('/media/abc123.jpg', ctx) === `${ctx.origin}/media/abc123.jpg` && emailImageSrc('/media/abc123.webp', { ...ctx, showPlaceholders: true }) === `${ctx.origin}/media/abc123.webp`, 'other formats, and the builder’s canvas, keep the original')
@@ -2994,7 +2994,7 @@ await check('email images: a WebP upload is sent as a lossless PNG copy (classic
   const media = await saveUpload({ data: webp, alt: 'A WebP logo' })
   const base = media.filename.replace(/\.webp$/, '')
   ok(media.filename.endsWith('.webp'), `stored as WebP: ${media.filename}`)
-  const call = (name: string) => GET(new Request(`http://localhost:3000/media/email/${name}`), { params: Promise.resolve({ path: ['email', name] }) })
+  const call = (name: string) => GET(new Request(`http://localhost:3000/media/email/${name}`), { params: Promise.resolve({ name }) })
   const response = await call(`${base}.png`)
   const body = Buffer.from(await response.arrayBuffer())
   ok(response.status === 200 && response.headers.get('content-type') === 'image/png' && body.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])), 'a PNG comes back')

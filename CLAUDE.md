@@ -11,8 +11,7 @@ Next.js (app router), React, TypeScript, Drizzle ORM (SQLite through libSQL, or 
 ## Layout (pnpm workspace + Turborepo)
 
 - `apps/web`: the Next.js app, backend included (`src/`, `scripts/`, `drizzle/`, `pet-adopt.config.ts`, `.env`).
-  - `src/app`: route files only, all generated (`scripts/glue/templates.ts`, listed in `.pet-adopt/manifest.json`): each re-exports a route module and states its segment config as literals. `(frontend)` is the public site, `(admin)` the admin, `(editor)` the builders, `(auth)` sign-in, `(setup)` the first-time setup.
-  - `src/routes`: the route modules (page, layout and handler bodies), a folder per area: `site` (with the public CSS), `admin`, `editor`, `auth`, `setup`, `handlers`. The admin and the builders sit behind catch-all routes: `src/lib/admin/route-table.ts` lists every address and its screen, and each screen is a module in `src/routes/admin/screens` or `src/routes/editor/screens`.
+  - `src/app`: routes. `(frontend)` is the public site, `(admin)` the admin, `(editor)` the builders.
   - `src/db`: the schema (one file per database, kept as twins), the client and migrations.
   - `src/server`: the data layer and its rules; `src/server/actions` holds the server actions the UI calls.
   - `src/puck`: the builder's blocks and their checks.
@@ -29,7 +28,7 @@ Use **pnpm** only. From the repository root:
 - `pnpm dev`, `pnpm build`
 - `pnpm typecheck`, `pnpm lint`: run both before finishing a change.
 - `pnpm check:schemas`: fails when the two database schemas drift apart.
-- `pnpm check:paths`, `pnpm check:glue`, `pnpm --filter @pet-adopt/web check:inlined`, `pnpm --filter @pet-adopt/web check:demo`: quick checks that need no database (addresses, the generated route files, other generated files, demo mode).
+- `pnpm check:paths`, `pnpm --filter @pet-adopt/web check:inlined`, `pnpm --filter @pet-adopt/web check:demo`: quick checks that need no database (addresses, generated files, demo mode).
 - `pnpm check:backend`: end-to-end checks of the data layer. Its script header lists what it needs; run it on SQLite and PostgreSQL after a data-layer change.
 - `pnpm db:generate`, `pnpm migrate`, `pnpm seed`
 - Add a dependency with `pnpm --filter <package> add <name>`, never at the root.
@@ -40,17 +39,16 @@ Use **pnpm** only. From the repository root:
 - **Server actions:** every exported action starts by checking a permission, validates its input, and returns an `ActionResult`. An action that changes something records it in the activity log. `check:backend` enforces both.
 - **Errors:** never log an error object from the data layer; use the logging helpers in `src/server/result.ts`.
 - **Transactions:** use `withTransaction` from `src/db/client.ts`, not Drizzle's own.
-- **Caching (Cache Components):** public reads go through `src/lib/queries.ts` as `'use cache'` functions with tags that saves expire (`safeRevalidate`); nothing in `src/server` or `src/db` is cached (they also run under `tsx`). Signed-in screens read the session or call `connection()` before the database or the clock; their route files state `instant = false`.
+- **Caching (Cache Components):** public reads go through `src/lib/queries.ts` as `'use cache'` functions with tags that saves expire (`safeRevalidate`); nothing in `src/server` or `src/db` is cached (they also run under `tsx`). Signed-in pages export `instant = false` and read the session or call `connection()` before the database or the clock.
 - **Anything a person can type that ends up in a page** (links, embeds, rich text, block options, theme values) goes through the existing validators and sanitisers. Do not render stored values as HTML or put them into class names unchecked.
 - **Anything the server connects to because someone typed an address** follows the existing checks for those settings. Read them before adding another.
 - **Uploads** are raster images only, stored in S3-compatible object storage. Keep code and docs provider-neutral.
-- **Addresses:** build `/pets`, `/admin` and `/media/` addresses with `src/lib/paths.ts`, never by hand. `pnpm check:paths` enforces it.
-- **Route files:** never edit a file under `src/app`. Change the route module in `src/routes`, or the template and then `pnpm --filter @pet-adopt/web check:glue --write`. A new admin screen is a row in the route table, a screen module and a line in that router's screen map (`screens.ts`, `email-screens.ts`, `authentication-screens.ts`: one per router, never shared); a new route is a route module and a template. Components and helpers go in `src/components` and `src/lib`, never in `src/app`.
+- **Addresses:** build `/pets`, `/admin` and `/media/` addresses with `src/lib/paths.ts`, never by hand outside route files. `pnpm check:paths` enforces it.
 - **Boundaries:** `pnpm lint` keeps the data layer, the public site and the admin apart (`apps/web/eslint-boundaries.mjs`). Fix a reported import by moving code, not by loosening the rule.
 - **Migrations:** `pnpm db:generate` also writes `src/db/migrations.ts`; commit it with the SQL.
 - **Demo mode** (`PET_ADOPT_DEMO=1`, `src/lib/demo.ts`): a public demo where every visitor shares one admin account on throwaway data. A new action that sends email, connects to a typed address, publishes a chosen file or could lock that account must refuse there (`assertNotDemo`, or `host().isDemo()` in a plugin), with a case in `check:demo`.
 - **Plugins** never import the app, and their tables carry the plugin's prefix.
-- **UI:** the admin uses `@pet-adopt/ui` and Tailwind; the public site uses plain CSS driven by theme variables (`src/routes/site/styles.css`). Every colour, radius, font and spacing value is a variable.
+- **UI:** the admin uses `@pet-adopt/ui` and Tailwind; the public site uses plain CSS driven by theme variables. Every colour, radius, font and spacing value is a variable.
 - **Accessibility:** WCAG 2.2 AA. Every control has a visible label, errors are tied to their fields, and nothing depends on drag alone.
 
 ## Conventions

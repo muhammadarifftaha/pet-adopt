@@ -28,7 +28,6 @@
     },
     "check:schemas": {},
     "check:paths": {},
-    "check:glue": {},
     "check:backend": {
       "cache": false
     }

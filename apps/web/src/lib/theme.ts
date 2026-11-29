@@ -2,7 +2,7 @@
  * The theming system: presets, colour maths and the CSS that applies a theme.
  *
  * Everything an admin can choose ends up as CSS custom properties on <html> (see themeCss).
- * The stylesheet in src/routes/site/styles.css only ever reads those variables, so adding or
+ * The stylesheet in src/app/(frontend)/styles.css only ever reads those variables, so adding or
  * changing a preset never touches component code.
  *
  * Pure TypeScript with no React or Payload imports, so the admin (field options and validation)
@@ -68,7 +68,7 @@ const readableOn = (bg: string) => (contrast('#ffffff', bg) >= contrast('#111111
 // Building blocks an admin can choose from
 // ---------------------------------------------------------------------------------------------
 
-// Font families come from the @fontsource-variable packages imported in src/routes/site/fonts.ts.
+// Font families come from the @fontsource-variable packages imported in src/app/(frontend)/fonts.ts.
 export const FONTS = {
   system: { label: 'System default', stack: "system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" },
   inter: { label: 'Inter (clean sans)', stack: "'Inter Variable', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" },

@@ -19,7 +19,6 @@
     "migrate": "tsx --env-file-if-exists=.env scripts/migrate.ts",
     "check:schemas": "tsx scripts/check-schemas.ts",
     "check:paths": "tsx scripts/check-paths.ts",
-    "check:glue": "tsx scripts/check-glue.ts",
     "check:backend": "tsx scripts/check-backend.ts",
     "check:demo": "cross-env PET_ADOPT_DEMO=1 tsx scripts/check-demo.ts",
     "check:routes": "tsx --env-file-if-exists=.env scripts/check-routes.ts",
