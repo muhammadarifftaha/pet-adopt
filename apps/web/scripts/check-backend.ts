@@ -3172,7 +3172,7 @@ async function providerRoundTrip(start: { url: string; headers: Headers }, cooki
   return { location: response.headers.get('location') ?? '', headers: withCookies(jar, response.headers) }
 }
 
-await check('sign-in providers: https only, secret encrypted, never an account or a link by email, connect then sign in (counts as two-factor), one link per provider account, archived and disabled refused, delete disconnects', async () => {
+await check('sign-in providers: https only, secret encrypted, never an account or a link by email, connect then sign in (counts as two-factor), one link per provider account, archived and disabled refused, delete disconnects, and the guard stays in front of a replaced fetch (refusing everything when it cannot)', async () => {
   const idp = await mockOidc()
   try {
     // Saving: endpoints are checked, the secret is only stored encrypted.
@@ -3234,6 +3234,50 @@ await check('sign-in providers: https only, secret encrypted, never an account o
       const viaRequest = await guarded(() => fetch(new Request(`${hopUrl}/doc`, { headers: { accept: 'application/json' } })))
       ok(viaRequest.ok, 'guarded: a Request object works too')
       ok((await fetch(`${hopUrl}/doc`)).ok, 'outside guarded(), fetch is untouched')
+      // globalThis.fetch replaced after the guard was installed, by a fetch that never calls it (a
+      // polyfill, undici's install(), Next.js's own fetch put back after a reload): the guard goes
+      // back in front on the next guarded() call, and the replacement still serves everything else.
+      // The only place in this script that replaces globalThis.fetch while calling guarded(): the
+      // guard reports each kind of replacement once per process.
+      {
+        const before = globalThis.fetch
+        const warnings: string[] = []
+        const errors: string[] = []
+        const { warn, error } = console
+        console.warn = (...args: unknown[]) => void warnings.push(args.map(String).join(' '))
+        console.error = (...args: unknown[]) => void errors.push(args.map(String).join(' '))
+        const seen: string[] = []
+        const replacement = (async (input: RequestInfo | URL) => {
+          seen.push(input instanceof Request ? input.url : String(input))
+          return new Response('from the replacement')
+        }) as typeof fetch
+        try {
+          globalThis.fetch = replacement
+          ok(/private network/.test(await reason(() => guarded(() => fetch('https://10.0.0.5/token')))), 'guarded: a private address is still refused after globalThis.fetch was replaced')
+          ok(/private network/.test(await reason(() => guarded(() => fetch(`${hopUrl}/redirect`)))), 'guarded: a redirect to a private address is still refused after the replacement')
+          ok(!seen.length && globalThis.fetch !== replacement, `guarded: back in front of the replacement, which saw no guarded request (${seen.join(', ')})`)
+          ok((await (await fetch('https://example.invalid/outside')).text()) === 'from the replacement' && seen.length === 1, 'outside guarded(), the replacement still answers')
+          ok(warnings.length === 1 && /replaced/.test(warnings[0]), `the replacement is reported once (${warnings.length})`)
+          globalThis.fetch = replacement
+          ok(/private network/.test(await reason(() => guarded(() => fetch('http://[fd00::1]/token')))) && warnings.length === 1, 'guarded: refused again after a second replacement, reported only once')
+          // Next.js's own patched fetch is a routine replacement: put back without a report.
+          const nextLike = Object.assign((async (input: RequestInfo | URL, init?: RequestInit) => replacement(input, init)) as typeof fetch, { __nextPatched: true })
+          globalThis.fetch = nextLike
+          ok(/private network/.test(await reason(() => guarded(() => fetch('https://10.0.0.5/token')))) && globalThis.fetch !== nextLike && warnings.length === 1, 'guarded: back in front of a Next.js-patched fetch, silently')
+          // A globalThis.fetch that cannot be written (here a getter that ignores assignment): nothing runs.
+          let ran = false
+          Object.defineProperty(globalThis, 'fetch', { configurable: true, enumerable: true, get: () => replacement, set: () => {} })
+          ok(/cannot be written/.test(await reason(async () => guarded(() => (ran = true)))) && !ran, 'guarded: refuses to run anything when globalThis.fetch cannot be written')
+          ok(/cannot be written/.test(await reason(async () => guarded(() => fetch('https://10.0.0.5/token')))) && seen.length === 1, 'guarded: a provider request is refused then, before it reaches any fetch')
+          ok(errors.length === 1 && /cannot be written/.test(errors[0]), `the refusal is reported once (${errors.length})`)
+          Object.defineProperty(globalThis, 'fetch', { configurable: true, enumerable: true, writable: true, value: before })
+          ok(/private network/.test(await reason(() => guarded(() => fetch('https://10.0.0.5/token')))) && globalThis.fetch === before, 'guarded: works again once globalThis.fetch can be written (the restored guard is reused)')
+        } finally {
+          console.warn = warn
+          console.error = error
+          Object.defineProperty(globalThis, 'fetch', { configurable: true, enumerable: true, writable: true, value: before })
+        }
+      }
       process.env.AUTH_PROVIDER_PRIVATE_ADDRESSES = '1'
       try {
         ok(!/private network/.test(await reason(() => guarded(() => fetch('http://10.255.255.1:8099/x', { signal: AbortSignal.timeout(300) })))), 'guarded: the switch lets private addresses through')
