@@ -24,6 +24,7 @@ import { and, eq, gt, like, lt } from 'drizzle-orm'
 import { cache } from 'react'
 
 import { getDatabase } from '@/db/client'
+import { adminPath } from '@/lib/paths'
 
 import { getAuth, SITE_URL } from './auth'
 import { getEmailSender } from './email'
@@ -42,7 +43,7 @@ const EXPIRED = 'This link has expired or was already used. Ask for the change a
 const REQUEST_RULE = { max: 5, windowMs: 60 * 60 * 1000 }
 
 const identifierFor = (token: string) => PREFIX + createHash('sha256').update(token).digest('hex')
-export const confirmEmailUrl = (token: string) => `${SITE_URL}/admin/confirm-email?token=${token}`
+export const confirmEmailUrl = (token: string) => `${SITE_URL}${adminPath('confirm-email')}?token=${token}`
 
 type Pending = { userId: string; email: string }
 const parse = (value: string): Pending | null => {

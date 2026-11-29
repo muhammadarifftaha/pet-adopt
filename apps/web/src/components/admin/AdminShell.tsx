@@ -11,6 +11,7 @@ import {
   SidebarProvider,
   SidebarTrigger,
 } from "@pet-adopt/ui/components/sidebar";
+import { adminPath } from "@/lib/paths";
 import { getSettings } from "@/lib/queries";
 import { resolveTheme } from "@/lib/theme";
 import { getPluginNav } from "@/plugins/registry";
@@ -53,7 +54,7 @@ export async function AdminShell({
       <Sidebar>
         <SidebarHeader>
           <Link
-            href="/admin"
+            href={adminPath()}
             className="flex min-w-0 items-center gap-2.5 rounded-md p-2 hover:bg-sidebar-accent"
           >
             {/* Decorative: the site name beside it is the link's text. */}
@@ -78,7 +79,7 @@ export async function AdminShell({
           <AdminNav
             items={ADMIN_NAV}
             pluginItems={getPluginNav()}
-            pluginsHref="/admin/plugins"
+            pluginsHref={adminPath("plugins")}
             role={user.role}
           />
         </SidebarContent>

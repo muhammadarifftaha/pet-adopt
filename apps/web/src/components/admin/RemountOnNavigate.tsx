@@ -3,6 +3,8 @@
 import { usePathname } from 'next/navigation'
 import React from 'react'
 
+import { adminPath } from '@/lib/paths'
+
 // With Cache Components on, Next keeps up to three visited routes per level mounted but hidden
 // (React <Activity>) instead of unmounting them. A screen then comes back as it was left: an unsaved
 // edit, an open dialog, a "Saved." line, a new-pet form still holding the pet just created, a form
@@ -16,7 +18,7 @@ import React from 'react'
 // focus. A change of query alone kept the same screen before the switch too.
 
 /** Sections with a layout of their own (a side menu): see RemountInSection. */
-const SECTIONS = ['/admin/email', '/admin/authentication']
+const SECTIONS = [adminPath('email'), adminPath('authentication')]
 
 const sectionKey = (path: string) => SECTIONS.find((section) => path === section || path.startsWith(`${section}/`)) ?? path
 

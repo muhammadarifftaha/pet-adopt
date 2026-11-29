@@ -5,6 +5,7 @@ import { usePathname } from "next/navigation";
 
 import { buttonVariants } from "@pet-adopt/ui/components/button";
 import { FaRegArrowAltCircleLeft } from "react-icons/fa";
+import { adminPath, sitePath } from "@/lib/paths";
 import { cn } from "@/lib/utils";
 
 // Navigation for the signed-out screens, structured to the WCAG / WAI-ARIA recommendations:
@@ -36,9 +37,9 @@ type Item = {
 
 // Add screens here (for example a "Back to site" link). Keep each label meaningful on its own.
 const ITEMS: Item[] = [
-  { href: "/", label: "Back to Site", Icon: FaRegArrowAltCircleLeft },
-  { href: "/admin/login", label: "Sign in" },
-  { href: "/admin/reset-password", label: "Password Reset" },
+  { href: sitePath(), label: "Back to Site", Icon: FaRegArrowAltCircleLeft },
+  { href: adminPath("login"), label: "Sign in" },
+  { href: adminPath("reset-password"), label: "Password Reset" },
 ];
 
 export function AuthNav({ label = "Account" }: { label?: string }) {

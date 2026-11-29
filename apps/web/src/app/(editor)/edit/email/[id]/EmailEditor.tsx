@@ -5,6 +5,7 @@ import { Puck, useGetPuck, type Data } from '@puckeditor/core'
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, useTransition } from 'react'
 
 import type { EmailPurpose, RenderContext } from '@/lib/email-template'
+import { adminPath } from '@/lib/paths'
 import { emailBuilderConfig, type EmailBuilderMetadata } from '@/puck/email-config'
 import { saveEmailTemplateAction, saveSystemEmailAction, sendEmailTemplateTestAction } from '@/server/actions/email-templates'
 
@@ -120,8 +121,7 @@ function HeaderActions() {
       {toast}
       {/* A plain link (a full page load, as the admin is another root layout anyway), so leaving with
           unsaved changes gets the browser's prompt. */}
-      {/* eslint-disable-next-line @next/next/no-html-link-for-pages */}
-      <a href="/admin/email/templates">All templates</a>
+      <a href={adminPath('email/templates')}>All templates</a>
       {readOnly ? (
         <span className="editor-msg">View only: your role cannot change email templates.</span>
       ) : (

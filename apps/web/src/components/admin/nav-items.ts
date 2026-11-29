@@ -1,5 +1,7 @@
 import type { Permission } from '@pet-adopt/plugin-sdk'
 
+import { adminPath } from '@/lib/paths'
+
 // The admin's screens, in the order they appear in the navigation. Keep labels meaningful on their
 // own and the order the same on every page (WCAG 3.2.3). An item with a `permission` is hidden from
 // roles without it (`can` in the plugin SDK); the pages and actions enforce it anyway.
@@ -27,21 +29,21 @@ export type AdminNavItem = {
 }
 
 export const ADMIN_NAV: AdminNavItem[] = [
-  { href: '/admin', label: 'Dashboard' },
-  { href: '/admin/pets', label: 'Pets', permission: 'pets:view', section: 'content' },
-  { href: '/admin/pages', label: 'Pages', permission: 'pages:view', section: 'content' },
-  { href: '/admin/media', label: 'Media', permission: 'media:view', section: 'content' },
+  { href: adminPath(), label: 'Dashboard' },
+  { href: adminPath('pets'), label: 'Pets', permission: 'pets:view', section: 'content' },
+  { href: adminPath('pages'), label: 'Pages', permission: 'pages:view', section: 'content' },
+  { href: adminPath('media'), label: 'Media', permission: 'media:view', section: 'content' },
   // Settings, in the order agreed with the owner: Email, Theme, Users, Authentication, Activity,
   // Site settings.
   // Email: sending (SMTP) and the email templates.
-  { href: '/admin/email', label: 'Email', permission: 'settings:view', section: 'settings' },
-  { href: '/admin/theme', label: 'Theme', permission: 'theme:view', section: 'settings' },
-  { href: '/admin/users', label: 'Users', permission: 'users:view', section: 'settings' },
+  { href: adminPath('email'), label: 'Email', permission: 'settings:view', section: 'settings' },
+  { href: adminPath('theme'), label: 'Theme', permission: 'theme:view', section: 'settings' },
+  { href: adminPath('users'), label: 'Users', permission: 'users:view', section: 'settings' },
   // Sign-in rules: which roles must use two-factor, and the archived accounts.
-  { href: '/admin/authentication', label: 'Authentication', permission: 'users:view', section: 'settings' },
+  { href: adminPath('authentication'), label: 'Authentication', permission: 'users:view', section: 'settings' },
   // Everyone sees their own entries; admins and audit see everyone's.
-  { href: '/admin/activity', label: 'Activity', permission: 'activity:own', section: 'settings' },
+  { href: adminPath('activity'), label: 'Activity', permission: 'activity:own', section: 'settings' },
   // "Site settings", not "Settings": it sits under the Settings heading.
-  { href: '/admin/settings', label: 'Site settings', permission: 'settings:view', section: 'settings' },
+  { href: adminPath('settings'), label: 'Site settings', permission: 'settings:view', section: 'settings' },
   // Account is in the user menu in the header (UserMenu), not here.
 ]

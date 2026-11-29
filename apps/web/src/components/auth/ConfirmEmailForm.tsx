@@ -5,6 +5,7 @@ import Link from "next/link";
 import { Button, buttonVariants } from "@pet-adopt/ui/components/button";
 import { Card, CardFooter, CardHeader } from "@pet-adopt/ui/components/card";
 import { callAction } from "@/lib/admin/call-action";
+import { adminPath } from "@/lib/paths";
 import { confirmEmailChangeAction } from "@/server/actions/email-change";
 
 /**
@@ -34,7 +35,7 @@ export function ConfirmEmailForm({ token, name, email, isChange }: { token: stri
           <p role="status">{isChange ? `From now on, sign in with ${email}. Your password stays the same.` : "Thank you. You can make changes in the admin now."}</p>
         </CardHeader>
         <CardFooter className="justify-end">
-          <Link href="/admin/account" className={buttonVariants()}>
+          <Link href={adminPath("account")} className={buttonVariants()}>
             Go to your account
           </Link>
         </CardFooter>

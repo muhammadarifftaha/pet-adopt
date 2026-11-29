@@ -7,6 +7,7 @@ import siteBlocks from '@pet-adopt/site-config/blocks'
 import { accessOf, accessPermission, type EmailSender, type EmailTemplateUse, type AnyPluginBlock, type Plugin, type PluginBlockLoader, type PluginEmailTemplate, type PluginAccess, type PluginMigration, type PluginScreen, type PluginStorage, type PluginWidget } from '@pet-adopt/plugin-sdk'
 import { IconError, toNavIcon } from './icon'
 import { storageProblems } from './storage-rules'
+import { adminPath } from '@/lib/paths'
 import { logError } from '@/server/result'
 // Register what plugins reach through the SDK: `storage.open()` and `host()`.
 import './host'
@@ -68,7 +69,7 @@ const PARAM_SEGMENT = /^:[a-zA-Z][a-zA-Z0-9]*$/
 /** A page builder block's name, as saved in pages (the same pattern as src/puck/plugin-blocks.tsx). */
 const BLOCK_NAME = /^[A-Z][A-Za-z0-9]{0,59}$/
 
-export const PLUGIN_BASE = '/admin/plugins'
+export const PLUGIN_BASE = adminPath('plugins')
 
 function flatten(list: Plugin[], out: Plugin[] = []): Plugin[] {
   for (const plugin of list) {
@@ -280,7 +281,7 @@ export async function getEmailTemplateUsage(): Promise<Map<number | string, Arra
       for (const use of await usage()) {
         const key = Number.isSafeInteger(use?.templateId) ? (use.templateId as number) : typeof use?.seedKey === 'string' ? use.seedKey : null
         if (key === null || typeof use.label !== 'string') continue
-        const href = typeof use.href === 'string' && use.href.startsWith('/admin/') ? use.href : undefined
+        const href = typeof use.href === 'string' && use.href.startsWith(`${adminPath()}/`) ? use.href : undefined
         byTemplate.set(key, [...(byTemplate.get(key) ?? []), { label: use.label.slice(0, 200), href }])
       }
     } catch (error) {

@@ -15,6 +15,8 @@
 // what is designed is what is sent. Stored data is rebuilt by `validateTemplate` from allowed
 // blocks and props only, and everything a person typed is escaped when it is rendered.
 
+import { emailImageUrl, MEDIA_PATH } from './paths'
+
 export const EMAIL_PURPOSES = ['password-reset', 'invite', 'email-verify', 'email-change', 'email-changed', 'account-deletion', 'test', 'team-notification', 'visitor-message'] as const
 export type EmailPurpose = (typeof EMAIL_PURPOSES)[number]
 
@@ -282,7 +284,7 @@ export function validateTemplate(raw: unknown, purpose: EmailPurpose): TemplateC
           const imageId = Number(image?.id)
           const imageUrl = typeof image?.url === 'string' ? image.url : ''
           const clean: EmailImage | null =
-            image && Number.isSafeInteger(imageId) && imageId > 0 && /^\/media\/[\w.-]{1,200}$/.test(imageUrl)
+            image && Number.isSafeInteger(imageId) && imageId > 0 && imageUrl.startsWith(MEDIA_PATH) && /^[\w.-]{1,200}$/.test(imageUrl.slice(MEDIA_PATH.length))
               ? { id: imageId, url: imageUrl, alt: (str(image.alt, 300) ?? '').trim() }
               : null
           if (image && !clean) errors.push(`${at}: choose the image from the media library.`)
@@ -366,8 +368,8 @@ export type RenderContext = {
  * keeps the original.
  */
 export function emailImageSrc(url: string, ctx: RenderContext): string {
-  const webp = /^\/media\/([a-z0-9][a-z0-9-]*)\.webp$/.exec(url)
-  const path = webp && !ctx.showPlaceholders ? `/media/email/${webp[1]}.png` : url
+  const webp = url.startsWith(MEDIA_PATH) ? /^([a-z0-9][a-z0-9-]*)\.webp$/.exec(url.slice(MEDIA_PATH.length)) : null
+  const path = webp && !ctx.showPlaceholders ? emailImageUrl(`${webp[1]}.png`) : url
   return path.startsWith('/') ? `${ctx.origin}${path}` : path
 }
 

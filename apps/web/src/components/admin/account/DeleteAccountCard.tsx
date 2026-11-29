@@ -18,6 +18,7 @@ import { Button } from "@pet-adopt/ui/components/button";
 import { Card, CardContent, CardHeader } from "@pet-adopt/ui/components/card";
 import { Field, FieldLabel } from "@pet-adopt/ui/components/field";
 import { Input } from "@pet-adopt/ui/components/input";
+import { adminPath } from "@/lib/paths";
 import { requestAccountDeletionAction } from "@/server/actions/auth";
 import type { SessionUser } from "@/server/types";
 
@@ -49,7 +50,7 @@ export function DeleteAccountCard({ user, graceDays, lastAdmin }: { user: Sessio
       if (!result.ok) return setError(result.fieldErrors?.password ?? result.error);
       // Signed out everywhere already: the sign-in page explains what happens next (a different
       // root layout, so a full page load).
-      router.replace("/admin/login?closed=1");
+      router.replace(adminPath("login?closed=1"));
     });
   }
 

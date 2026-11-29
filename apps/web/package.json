@@ -18,6 +18,7 @@
     "check:inlined": "tsx scripts/generate-inlined.ts --check",
     "migrate": "tsx --env-file-if-exists=.env scripts/migrate.ts",
     "check:schemas": "tsx scripts/check-schemas.ts",
+    "check:paths": "tsx scripts/check-paths.ts",
     "check:backend": "tsx scripts/check-backend.ts",
     "check:routes": "tsx --env-file-if-exists=.env scripts/check-routes.ts",
     "seed": "tsx --env-file-if-exists=.env scripts/seed.ts",

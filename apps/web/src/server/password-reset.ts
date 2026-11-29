@@ -17,6 +17,7 @@ import { and, eq, gt, like, lt } from 'drizzle-orm'
 import { asRole, type EmailSender, type Role } from '@pet-adopt/plugin-sdk'
 
 import { getDatabase } from '@/db/client'
+import { adminPath } from '@/lib/paths'
 
 import { getAuth, SITE_URL } from './auth'
 import { cancelPendingLinks } from './pending-links'
@@ -33,7 +34,7 @@ const TOKEN = /^[A-Za-z0-9_-]{43}$/
 
 const identifierFor = (token: string) => PREFIX + createHash('sha256').update(token).digest('hex')
 
-export const resetUrl = (token: string) => `${SITE_URL}/admin/reset-password?token=${token}`
+export const resetUrl = (token: string) => `${SITE_URL}${adminPath('reset-password')}?token=${token}`
 
 /** Makes a reset link for one person and cancels their earlier ones. */
 export async function createResetLink(userId: string): Promise<{ url: string; expiresAt: Date }> {

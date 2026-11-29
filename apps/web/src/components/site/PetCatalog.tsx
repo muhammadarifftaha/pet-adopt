@@ -3,6 +3,7 @@ import React from 'react'
 
 import { PetCard } from '@/components/site/PetCard'
 import { AGE_GROUPS, SEXES, SIZES, STATUSES } from '@/lib/options'
+import { petsPath } from '@/lib/paths'
 import type { CatalogData } from '@/lib/queries'
 
 // The pet catalogue: a filter form, one page of matching pets and Previous / Next links. Used by
@@ -10,7 +11,7 @@ import type { CatalogData } from '@/lib/queries'
 // editor), and the filters are a plain GET form to /pets, so every search lives in the URL and
 // works without JavaScript.
 
-export const CATALOG_PATH = '/pets'
+export const CATALOG_PATH = petsPath()
 
 function FilterSelect({
   name,

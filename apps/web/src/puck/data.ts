@@ -6,6 +6,8 @@ import type { Data } from '@puckeditor/core'
 
 import pluginBlocks from '@pet-adopt/site-config/blocks'
 
+import { petsPath } from '@/lib/paths'
+
 export const EMPTY_DATA: Data = { content: [], root: { props: {} }, zones: {} }
 
 /** Props that are filled in at render time and must never be saved into the page JSON. */
@@ -165,7 +167,7 @@ export const DEFAULT_HOME_DATA: Data = {
         subheading: 'Meet the pets looking for a loving home. Message us on WhatsApp to arrange a visit.',
         image: null,
         ctaLabel: 'Meet the pets',
-        ctaHref: '/pets',
+        ctaHref: petsPath(),
         showWhatsApp: true,
         align: 'center',
         height: 'md',

@@ -48,6 +48,7 @@ import {
   TableHeader,
   TableRow,
 } from "@pet-adopt/ui/components/table";
+import { adminPath, pagePath, petPath } from "@/lib/paths";
 import { cn } from "@/lib/utils";
 import { isSystemPageSlug, PET_PAGE_SLUG } from "@/puck/data";
 import {
@@ -64,7 +65,7 @@ import { PageDetails } from "./PageDetails";
 // can be restored or deleted for good; the server enforces the same rule.
 
 // The Pet page template has no address of its own: it draws every pet's page, /pets/<pet>.
-export const pagePath = (slug: string) => (slug === "home" ? "/" : slug === PET_PAGE_SLUG ? "/pets/<pet>" : `/${slug}`);
+export const pageAddress = (slug: string) => (slug === PET_PAGE_SLUG ? petPath("<pet>") : pagePath(slug));
 
 // Module scope: Table v9 needs stable features and columns.
 const features = tableFeatures({
@@ -126,7 +127,7 @@ const columns = helper.columns([
       row.original.state === "archived" ? (
         <span className="font-medium">{row.original.title}</span>
       ) : (
-        <Link href={`/admin/pages/${row.original.id}`} className="font-medium hover:underline">
+        <Link href={adminPath(`pages/${row.original.id}`)} className="font-medium hover:underline">
           {row.original.title}
         </Link>
       ),
@@ -136,7 +137,7 @@ const columns = helper.columns([
     sortFn: "alphanumeric",
     cell: ({ row }) => (
       <span className="flex flex-col">
-        <code className="text-sm">{pagePath(row.original.slug)}</code>
+        <code className="text-sm">{pageAddress(row.original.slug)}</code>
         {row.original.slug === "home" ? (
           <span className="text-xs text-muted-foreground">Homepage</span>
         ) : row.original.slug === PET_PAGE_SLUG ? (
@@ -154,7 +155,7 @@ const columns = helper.columns([
         <span className="text-sm text-muted-foreground">{row.original.state === "published" ? "On every pet’s page" : "Not live"}</span>
       ) : row.original.state === "published" ? (
         <a
-          href={pagePath(row.original.slug)}
+          href={pageAddress(row.original.slug)}
           target="_blank"
           rel="noopener noreferrer"
           className="inline-flex min-h-6 items-center gap-1 text-sm underline-offset-4 hover:underline"
@@ -332,7 +333,7 @@ function RowActions({ page }: { page: PageListItem }) {
   if (viewOnly) {
     return (
       <span className="flex items-center justify-end gap-2">
-        <Link href={`/admin/pages/${page.id}`} className={buttonVariants({ variant: "outline", size: "sm" })}>
+        <Link href={adminPath(`pages/${page.id}`)} className={buttonVariants({ variant: "outline", size: "sm" })}>
           <FiEye aria-hidden />
           View
           <span className="sr-only">the settings of {page.title}</span>
@@ -427,7 +428,7 @@ function RowActions({ page }: { page: PageListItem }) {
           Page builder goes straight to the layout. */}
       <Link
         id={actionId(page.id, "edit")}
-        href={`/admin/pages/${page.id}`}
+        href={adminPath(`pages/${page.id}`)}
         className={buttonVariants({ variant: "outline", size: "sm" })}
       >
         <FiEdit2 aria-hidden />

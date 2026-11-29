@@ -471,6 +471,7 @@ Run from the repo root.
 | `pnpm migrate` | Apply pending migrations (the site's and the plugins') |
 | `pnpm plugin:generate <folder> <name>` | Generate a plugin's migrations after changing its tables |
 | `pnpm check:schemas` | Fail if the SQLite and PostgreSQL schemas have drifted apart |
+| `pnpm check:paths` | Fail on a hand-written `/pets`, `/admin` or `/media/` address outside the route files (build them with `apps/web/src/lib/paths.ts`) |
 | `pnpm --filter @pet-adopt/web check:inlined` | Fail if `apps/web/src/db/migrations.ts` or the sample picture are out of date (`generate:inlined` rewrites them) |
 | `pnpm check:backend` | End-to-end backend check against a throwaway database (see the script's header) |
 | `pnpm --filter @pet-adopt/web check:routes` | Check a running production build: status codes, cache headers and real 404s (see the script's header) |
@@ -492,7 +493,7 @@ Run from the repo root.
 Issues and pull requests are welcome.
 
 1. Fork, then `pnpm install` and `pnpm dev` (see Quick start). Use pnpm only.
-2. Before opening a pull request, run `pnpm typecheck`, `pnpm lint` and `pnpm check:schemas`.
+2. Before opening a pull request, run `pnpm typecheck`, `pnpm lint`, `pnpm check:schemas` and `pnpm check:paths`.
 3. **If you touched the backend or a schema:**
    - Also run `pnpm check:backend`, ideally on both SQLite and PostgreSQL (the script's header explains how).
    - If you changed the schema, edit **both** schema files and commit the output of `pnpm db:generate`.

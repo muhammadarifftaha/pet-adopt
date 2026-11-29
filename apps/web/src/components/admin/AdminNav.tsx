@@ -16,6 +16,7 @@ import {
   SidebarMenuButton,
   SidebarMenuItem,
 } from '@pet-adopt/ui/components/sidebar'
+import { adminPath } from '@/lib/paths'
 import { cn } from '@/lib/utils'
 
 import type { AdminNavItem, NavIcon, NavIconNode } from './nav-items'
@@ -48,16 +49,16 @@ function NavIconSvg({ icon }: { icon: NavIcon }) {
 // server, and a component (a function) cannot be passed to a client component. Plugin screens get
 // the package icon.
 const ICONS: Record<string, IconType> = {
-  '/admin': FiHome,
-  '/admin/pets': FiHeart,
-  '/admin/pages': FiFileText,
-  '/admin/media': FiImage,
-  '/admin/theme': FiDroplet,
-  '/admin/settings': FiSettings,
-  '/admin/email': FiMail,
-  '/admin/users': FiUsers,
-  '/admin/authentication': FiLock,
-  '/admin/activity': FiActivity,
+  [adminPath()]: FiHome,
+  [adminPath('pets')]: FiHeart,
+  [adminPath('pages')]: FiFileText,
+  [adminPath('media')]: FiImage,
+  [adminPath('theme')]: FiDroplet,
+  [adminPath('settings')]: FiSettings,
+  [adminPath('email')]: FiMail,
+  [adminPath('users')]: FiUsers,
+  [adminPath('authentication')]: FiLock,
+  [adminPath('activity')]: FiActivity,
 }
 
 // A named nav landmark holding the sidebar's menus. Links keep `aria-current="page"` and a non-colour
@@ -83,7 +84,7 @@ export function AdminNav({
   const plugins = allowed(pluginItems)
 
   const matches = (href: string) =>
-    href === '/admin' ? pathname === href : pathname === href || pathname.startsWith(`${href}/`)
+    href === adminPath() ? pathname === href : pathname === href || pathname.startsWith(`${href}/`)
   const viewAll = pluginsHref && can(role, 'plugins:view') ? pluginsHref : null
   const currentHref = [...core, ...plugins]
     .map((item) => item.href)

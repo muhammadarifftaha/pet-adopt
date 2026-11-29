@@ -22,6 +22,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { useViewOnly } from "@/components/admin/view-only";
 import { ROLE_INFO, ROLES } from "@pet-adopt/plugin-sdk";
 import { archiveUserAction, removeUserAvatarAction } from "@/server/actions/users";
+import { adminPath } from "@/lib/paths";
 import { resetUserTwoFactorAction } from "@/server/actions/two-factor";
 import type { UserListItem } from "@/server/users";
 
@@ -117,7 +118,7 @@ export function UsersTable({ users, meId, minPasswordLength }: { users: UserList
           {archived.length ? (
             <>
               , plus{" "}
-              <Link href="/admin/authentication/archived" className="underline underline-offset-4">
+              <Link href={adminPath("authentication/archived")} className="underline underline-offset-4">
                 {archived.length} archived
               </Link>
             </>

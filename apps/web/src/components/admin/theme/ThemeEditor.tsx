@@ -29,6 +29,7 @@ import {
   type PresetKey,
 } from '@/lib/theme'
 import { callAction } from '@/lib/admin/call-action'
+import { adminPath } from '@/lib/paths'
 import { cn } from '@/lib/utils'
 import { activateThemeAction, updateThemeAction } from '@/server/actions/themes'
 import type { ThemeRecord } from '@/server/types'
@@ -318,7 +319,7 @@ export function ThemeEditor({ theme, isActive }: { theme: ThemeRecord; isActive:
           ) : (
             <Badge>In use on the site</Badge>
           )}
-          <Link href="/admin/theme" className={buttonVariants({ variant: 'ghost' })}>
+          <Link href={adminPath('theme')} className={buttonVariants({ variant: 'ghost' })}>
             Back to themes
           </Link>
           <p role="status" aria-live="polite" className="text-sm">

@@ -21,6 +21,7 @@ import { getDatabase, type Db, type Schema } from '@/db/client'
 import type * as S from '@/db/schema/sqlite'
 import { RESERVED_SLUGS } from '@/lib/options'
 import { TAGS } from '@/lib/cache'
+import { pagePath, petPageRoute, petsPath, sitePath } from '@/lib/paths'
 import { safeRevalidate } from '@/lib/revalidate'
 import { sanitizeLayout } from '@/puck/sanitize'
 import { DEFAULT_HOME_DATA, DEFAULT_PET_PAGE_DATA, DEFAULT_PETS_DATA, isPuckData, PET_PAGE_SLUG, isSystemPageSlug, stripControlChars, stripTransient } from '@/puck/data'
@@ -42,11 +43,10 @@ export const KEEP_VERSIONS = 50
 
 /**
  * What to refresh when a page changes: its address, or for the Pet page template (no address of its
- * own) every pet's page. The pattern is the route's folder path, route group included: without
- * `(frontend)` it matches no pet page (the `page:pet-page` tag reaches them too).
+ * own) every pet's page, through the route's pattern (`petPageRoute`; the `page:pet-page` tag
+ * reaches them too).
  */
-const toPath = (slug: string): string | [string, 'page'] =>
-  slug === 'home' ? '/' : slug === PET_PAGE_SLUG ? ['/(frontend)/pets/[slug]', 'page'] : `/${slug}`
+const toPath = (slug: string): string | [string, 'page'] => (slug === PET_PAGE_SLUG ? [petPageRoute(), 'page'] : pagePath(slug))
 /**
  * The cache tags to expire when what visitors see of a page changes (live, offline, renamed): the
  * cached reads of those addresses, and everything that lists live pages (sitemap, privacy policy).
@@ -737,9 +737,9 @@ type SystemPage = { slug: string; id: number; title: string; data: Data; path: s
 
 /** In order: the homepage is placed first, so it can never be the page that moves out of the way. */
 const SYSTEM_PAGES: SystemPage[] = [
-  { slug: HOME_SLUG, id: HOME_ID, title: 'Home', data: DEFAULT_HOME_DATA, path: '/', label: 'The homepage', fallback: 'homepage' },
-  { slug: PETS_SLUG, id: PETS_ID, title: 'Adoptable pets', data: DEFAULT_PETS_DATA, path: '/pets', label: 'The Pets page', fallback: 'catalogue' },
-  { slug: PET_PAGE_SLUG, id: PET_PAGE_ID, title: 'Pet page', data: DEFAULT_PET_PAGE_DATA, path: '/pets', label: 'The Pet page template', fallback: 'pet page layout' },
+  { slug: HOME_SLUG, id: HOME_ID, title: 'Home', data: DEFAULT_HOME_DATA, path: sitePath(), label: 'The homepage', fallback: 'homepage' },
+  { slug: PETS_SLUG, id: PETS_ID, title: 'Adoptable pets', data: DEFAULT_PETS_DATA, path: petsPath(), label: 'The Pets page', fallback: 'catalogue' },
+  { slug: PET_PAGE_SLUG, id: PET_PAGE_ID, title: 'Pet page', data: DEFAULT_PET_PAGE_DATA, path: petsPath(), label: 'The Pet page template', fallback: 'pet page layout' },
 ]
 
 /**

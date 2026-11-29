@@ -59,6 +59,8 @@ jobs:
       - run: pnpm typecheck
       - run: pnpm lint
       - run: pnpm check:schemas
+      # Every address of the site, the admin and uploads is built with apps/web/src/lib/paths.ts.
+      - run: pnpm check:paths
       # The generated src/db/migrations.ts and sample picture match drizzle/ and assets/.
       - run: pnpm --filter @pet-adopt/web check:inlined
 
