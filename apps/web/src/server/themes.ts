@@ -6,6 +6,7 @@ import { foldText } from '@pet-adopt/plugin-sdk'
 import { asc, eq, sql } from 'drizzle-orm'
 
 import { getDatabase } from '@/db/client'
+import { TAGS } from '@/lib/cache'
 import { safeRevalidate } from '@/lib/revalidate'
 import { PRESET_OPTIONS, contrastProblem, type ThemeSettings } from '@/lib/theme'
 
@@ -179,7 +180,8 @@ export async function activateTheme(raw: unknown): Promise<void> {
       .set({ activeThemeId: null, theme: preset as string, customize: false, primaryColor: null, updatedAt: new Date() })
       .where(eq(t.siteSettings.id, SETTINGS_ID))
   }
-  safeRevalidate([['/', 'layout']])
+  // getSettings lays the active theme over the settings, so its cached copy changes too.
+  safeRevalidate([['/', 'layout']], [TAGS.settings])
 }
 
 async function revalidateIfActive(id: number) {
@@ -189,5 +191,5 @@ async function revalidateIfActive(id: number) {
     .from(t.siteSettings)
     .where(eq(t.siteSettings.id, SETTINGS_ID))
     .limit(1)
-  if (settings?.activeThemeId === id) safeRevalidate([['/', 'layout']])
+  if (settings?.activeThemeId === id) safeRevalidate([['/', 'layout']], [TAGS.settings])
 }

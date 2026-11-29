@@ -111,7 +111,9 @@ class Gate {
    */
   private wait(deadline: number) {
     return new Promise<void>((resolve, reject) => {
-      const ms = deadline - Date.now()
+      // performance.now(), never Date.now(): this gate runs for every query, also while Next
+      // prerenders a page, and a clock read there is a build error under Cache Components.
+      const ms = deadline - performance.now()
       if (ms <= 0) return reject(busyError(this.timeoutMs))
       const wake = () => {
         clearTimeout(timer)
@@ -132,7 +134,8 @@ class Gate {
   }
 
   async share<T>(fn: () => Promise<T>): Promise<T> {
-    const deadline = Date.now() + this.timeoutMs
+    // performance.now(), not Date.now(): see wait() (a clock read during a prerender fails the build).
+    const deadline = performance.now() + this.timeoutMs
     while (this.exclusive || this.exclusiveWaiting > 0) await this.wait(deadline)
     this.shared++
     try {
@@ -143,7 +146,8 @@ class Gate {
   }
 
   async alone<T>(fn: () => Promise<T>): Promise<T> {
-    const deadline = Date.now() + this.timeoutMs
+    // performance.now(), not Date.now(): see wait() (a clock read during a prerender fails the build).
+    const deadline = performance.now() + this.timeoutMs
     this.exclusiveWaiting++
     try {
       while (this.exclusive || this.shared > 0) await this.wait(deadline)

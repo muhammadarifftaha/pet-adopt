@@ -1,8 +1,23 @@
 // What the public pages read. Thin wrappers over src/server (the data layer) that keep the
-// names the pages already use, add the "no database during `next build`" fallback, and make sure a
-// visitor can never ask for unlisted pets.
+// names the pages already use, add the "no database during `next build`" fallback, make sure a
+// visitor can never ask for unlisted pets, and cache what they return.
+//
+// Caching (Cache Components): every read a public page can reach is a 'use cache' function, tagged
+// with what it shows (src/lib/cache.ts TAGS) and kept a minute (publicLife). Every save expires the
+// tags it touches at once (safeRevalidate in the data layer), so a page shows a change on the next
+// request; the minute is the backstop for changes made where no tag can be expired (a script, another
+// server instance, a restart) and for pets' ages, which move with the calendar.
+//
+// Rules that keep this working:
+// - Cached arguments are primitives in a fixed order. Filter objects become one canonical key first
+//   ({ a, b } and { b, a }, or a key set to undefined, would each be another entry).
+// - What a cached function returns is plain data (Dates, objects, arrays): no class instances.
+// - No permission check here: a cached body does not run on a hit. Actions and pages check first.
+// - Errors are classified inside (`safely`): an error leaving a cached function loses its class and
+//   message in production.
+// - The data layer itself stays uncached: it also runs under tsx, in instrumentation.ts and in actions.
 import type { Metadata } from 'next'
-import { cache } from 'react'
+import { unstable_rethrow } from 'next/navigation'
 
 import {
   AGE_GROUPS,
@@ -28,7 +43,9 @@ import { describeError } from '@/server/result'
 import type { PetFilters } from '@/server/pets'
 import { displayLocation } from '@/server/places'
 import { DEFAULT_SETTINGS, getSettings as loadSettings } from '@/server/settings'
+import { anyPublicPageSlug, anyPublicPetSlug, sitemapEntries } from '@/server/sitemap'
 
+import { fallbackLife, publicLife, sitemapLife, tag, TAGS } from './cache'
 import { siteCountryCode } from './places'
 import type { MediaItem, Page, Pet, PetPage, PetSummary, SiteSetting } from '@/server/types'
 
@@ -59,31 +76,107 @@ function isDatabaseMissing(error: unknown): boolean {
   return false
 }
 
-async function safely<T>(fn: () => Promise<T>, fallback: T): Promise<T> {
+/**
+ * Runs a read and sets the lifetime of the cache entry it fills: `life` for real data, a
+ * one-second refresh for the build's empty fallback (the page is rebuilt on the first request after
+ * the server starts, instead of keeping the fallback for a minute). It must run INSIDE the cached
+ * function: an error thrown out of one fails the build even when the caller catches it.
+ * `life: null` is for the uncached reads (generateStaticParams), which set no lifetime.
+ */
+async function safely<T>(fn: () => Promise<T>, fallback: T, life: (() => void) | null = publicLife): Promise<T> {
   try {
-    return await fn()
+    const value = await fn()
+    life?.()
+    return value
   } catch (error) {
+    // Next's own signals (a prerender being cut short, say) go on untouched.
+    unstable_rethrow(error)
     if (isBuildPhase() && isDatabaseMissing(error)) {
       // Say so: a build that silently bakes in an empty site is hard to diagnose.
       console.warn(`Building without a usable database, using empty content: ${describeError(error)}`)
+      if (life) fallbackLife()
       return fallback
     }
-    throw error
+    // A real failure. Rethrown as its one-line description: Next logs an error that leaves a cached
+    // function as it is (even when the caller catches it), and a failed query's full message
+    // carries its bound values. It would lose its class on the way out anyway.
+    throw new Error(describeError(error))
   }
 }
 
-// Visitors never get unlisted pets or the admin search, whatever a caller passes.
-function publicFilters(filters: PetFilters): PetFilters {
-  const { includeUnlisted: _includeUnlisted, search: _search, ...rest } = filters
-  return rest
+/**
+ * The public pet filters as one cache argument: every key in a fixed order, no undefined, never the
+ * admin-only ones. Visitors never get unlisted pets or the admin search, whatever a caller passes.
+ */
+function filterKey(f: PetFilters): string {
+  const text = (value: unknown) => (typeof value === 'string' ? value : '')
+  const whole = (value: unknown) => {
+    const n = typeof value === 'number' ? value : typeof value === 'string' && value.trim() ? Number(value) : Number.NaN
+    return Number.isFinite(n) ? n : null
+  }
+  const key: FilterKey = [
+    text(f.species),
+    text(f.status),
+    text(f.sex),
+    text(f.ageGroup),
+    text(f.size),
+    text(f.location),
+    text(f.city),
+    text(f.state),
+    Boolean(f.featuredOnly),
+    whole(f.page),
+    whole(f.limit),
+  ]
+  return JSON.stringify(key)
 }
 
-// Memoised per request (React `cache`): a layout, its nested layouts and the page can all ask for
-// the settings and the database is read once. Outside a render it is a plain call.
-export const getSettings = cache(async (): Promise<SiteSetting> => safely(loadSettings, DEFAULT_SETTINGS))
+type FilterKey = [
+  species: string,
+  status: string,
+  sex: string,
+  ageGroup: string,
+  size: string,
+  location: string,
+  city: string,
+  state: string,
+  featuredOnly: boolean,
+  page: number | null,
+  limit: number | null,
+]
 
-/** The live privacy policy page (footer and forms link to it), or null. One read per request. */
-export const getPrivacyPolicy = cache(async (): Promise<PrivacyPolicy | null> => safely(loadPrivacyPolicy, null))
+/** The filters back from filterKey, as the data layer reads them (blank is the same as missing there). */
+function filtersOf(key: string): PetFilters {
+  const [species, status, sex, ageGroup, size, location, city, state, featuredOnly, page, limit] = JSON.parse(key) as FilterKey
+  const given = (value: string) => value || undefined
+  return {
+    species: given(species),
+    status: given(status) as PetStatus | undefined,
+    sex: given(sex),
+    ageGroup: given(ageGroup),
+    size: given(size),
+    location: given(location),
+    city: given(city),
+    state: given(state),
+    featuredOnly: featuredOnly || undefined,
+    page: page ?? undefined,
+    limit: limit ?? undefined,
+  }
+}
+
+/** The site settings (layouts, page metadata, the blocks' site details). Cached; one read serves every caller. */
+export async function getSettings(): Promise<SiteSetting> {
+  'use cache'
+  tag(TAGS.settings)
+  return safely(loadSettings, DEFAULT_SETTINGS)
+}
+
+/** The live privacy policy page (footer and forms link to it), or null. */
+export async function getPrivacyPolicy(): Promise<PrivacyPolicy | null> {
+  'use cache'
+  // The settings name the page; the page decides whether it is live and what it is called.
+  tag(TAGS.settings, TAGS.pages)
+  return safely(loadPrivacyPolicy, null)
+}
 
 /** Plain, serialisable shape used by pet cards (safe to send through server actions). */
 export type PetCardData = {
@@ -145,7 +238,13 @@ const EMPTY_PAGE: PetPage = {
 }
 
 export async function queryPets(filters: PetFilters = {}): Promise<PetPage> {
-  return safely(() => pets.queryPets(publicFilters(filters)), EMPTY_PAGE)
+  return petPageFor(filterKey(filters))
+}
+
+async function petPageFor(key: string): Promise<PetPage> {
+  'use cache'
+  tag(TAGS.pets)
+  return safely(() => pets.queryPets(filtersOf(key)), EMPTY_PAGE)
 }
 
 /**
@@ -199,6 +298,8 @@ const visible = (pet: Pet | null): pet is Pet => Boolean(pet && !pet.unlisted &&
 
 /** One pet for the Pet spotlight, or null when visitors should not see it (unlisted or adopted). */
 export async function getPetSpotlight(id: number): Promise<PetSpotlightData | null> {
+  'use cache'
+  tag(TAGS.pet(id))
   return safely(async () => {
     const pet = await pets.getPetById(id)
     return visible(pet) ? toSpotlight(pet) : null
@@ -207,8 +308,14 @@ export async function getPetSpotlight(id: number): Promise<PetSpotlightData | nu
 
 /** Full profiles for the Pet grid's profile layout (at most 12: each is a full pet). */
 export async function queryPetProfiles(filters: PetFilters = {}): Promise<PetSpotlightData[]> {
+  return petProfilesFor(filterKey({ ...filters, limit: Math.min(Number(filters.limit) || 6, 12) }))
+}
+
+async function petProfilesFor(key: string): Promise<PetSpotlightData[]> {
+  'use cache'
+  tag(TAGS.pets)
   return safely(async () => {
-    const list = await pets.queryPetList(publicFilters({ ...filters, limit: Math.min(Number(filters.limit) || 6, 12) }))
+    const list = await pets.queryPetList(filtersOf(key))
     const full = await Promise.all(list.map((summary) => pets.getPetById(summary.id)))
     return full.filter(visible).map(toSpotlight)
   }, [] as PetSpotlightData[])
@@ -230,6 +337,8 @@ export type PetPageData = PetSpotlightData & {
   timeline: TimelineEntry[]
 }
 
+// Called inside the cached getPetPage / getPetPagePreview. getSettings is cached itself (React's
+// cache() does not reach into a cached scope), so this does not read the settings again.
 async function toPetPage(pet: Pet): Promise<PetPageData> {
   // The country is named only for a pet outside the site's own country (see displayLocation).
   const [location, timeline] = await Promise.all([displayLocation(pet, siteCountryCode(await getSettings())), listTimeline(pet.id)])
@@ -252,14 +361,23 @@ async function toPetPage(pet: Pet): Promise<PetPageData> {
  * too (their page says so). Null when there is no such pet.
  */
 export async function getPetPage(slug: string): Promise<PetPageData | null> {
+  'use cache'
   return safely(async () => {
     const pet = await pets.getPetBySlug(slug)
-    return pet ? await toPetPage(pet) : null
+    // Not found: a pet saved later under this address must be seen, so any pet change expires it.
+    if (!pet) {
+      tag(TAGS.pets)
+      return null
+    }
+    tag(TAGS.pet(pet.id), TAGS.settings)
+    return toPetPage(pet)
   }, null)
 }
 
 /** Any pet by id, for previewing the Pet page template in the editor. */
 export async function getPetPagePreview(id: number): Promise<PetPageData | null> {
+  'use cache'
+  tag(TAGS.pet(id), TAGS.settings)
   return safely(async () => {
     const pet = await pets.getPetById(id)
     return pet ? await toPetPage(pet) : null
@@ -268,7 +386,13 @@ export async function getPetPagePreview(id: number): Promise<PetPageData | null>
 
 /** "More pets like this" for one pet (the ranking is pets.rankSimilarPets). */
 export async function similarPets(pet: { id: number; species: string; state: string | null }, limit: number): Promise<PetCardData[]> {
-  return safely(async () => (await pets.rankSimilarPets(pet, limit)).map(toPetCard), [] as PetCardData[])
+  return similarPetCards(pet.id, pet.species, pet.state ?? null, Number.isFinite(limit) ? limit : 3)
+}
+
+async function similarPetCards(id: number, species: string, state: string | null, limit: number): Promise<PetCardData[]> {
+  'use cache'
+  tag(TAGS.pets)
+  return safely(async () => (await pets.rankSimilarPets({ id, species, state }, limit)).map(toPetCard), [] as PetCardData[])
 }
 
 /** The query string of a catalogue page, as Next gives it. */
@@ -293,6 +417,7 @@ const oneOfOptions = (value: string | undefined, options: readonly { value: stri
 /**
  * The catalogue for a query string: filters parsed and checked (unknown values are ignored), then
  * one page of visible pets. No status in the URL means "available"; an empty status means "any".
+ * Parsed here, outside the cache, so tracking parameters and key order never make a new entry.
  */
 export async function queryCatalog(params: CatalogParams = {}): Promise<CatalogData> {
   // Species is free text (owners can add their own), so there is no fixed list to check against.
@@ -304,11 +429,14 @@ export async function queryCatalog(params: CatalogParams = {}): Promise<CatalogD
   const rawStatus = firstParam(params.status)
   const status = rawStatus === undefined ? PetStatus.Available : oneOfOptions(rawStatus, STATUSES)
   const page = Math.min(Math.max(1, Number.parseInt(firstParam(params.page) ?? '1', 10) || 1), 10_000)
+  return catalogPage(species, sex, ageGroup, size, status, location, page)
+}
 
-  const [result, speciesChoices] = await Promise.all([
-    queryPets({ species, sex, ageGroup, size, status: isPetStatus(status) ? status : undefined, location, page, limit: PAGE_SIZE }),
-    getSpeciesOptions(),
-  ])
+async function catalogPage(species: string, sex: string, ageGroup: string, size: string, status: string, location: string, page: number): Promise<CatalogData> {
+  'use cache'
+  tag(TAGS.pets)
+  const filters: PetFilters = { species, sex, ageGroup, size, status: isPetStatus(status) ? status : undefined, location, page, limit: PAGE_SIZE }
+  const [result, speciesChoices] = await safely<[PetPage, Option[]]>(() => Promise.all([pets.queryPets(filters), pets.getSpeciesOptions()]), [EMPTY_PAGE, []])
   // Keep the chosen species selectable even when no listed pet has it (a link to an empty species).
   const speciesOptions =
     !species || speciesChoices.some((o) => o.value === species) ? speciesChoices : [...speciesChoices, { label: labelFor(SPECIES, species), value: species }]
@@ -325,25 +453,72 @@ export async function queryCatalog(params: CatalogParams = {}): Promise<CatalogD
 
 /** Pet cards for page-builder grids. No paging, so it skips the extra COUNT query. */
 export async function queryPetCards(filters: PetFilters = {}): Promise<PetCardData[]> {
-  return safely(async () => (await pets.queryPetList(publicFilters(filters))).map(toPetCard), [] as PetCardData[])
+  return petCardsFor(filterKey(filters))
+}
+
+async function petCardsFor(key: string): Promise<PetCardData[]> {
+  'use cache'
+  tag(TAGS.pets)
+  return safely(async () => (await pets.queryPetList(filtersOf(key))).map(toPetCard), [] as PetCardData[])
 }
 
 /** Species of the pets visitors can see, for the catalog's filter. */
 export async function getSpeciesOptions(): Promise<Option[]> {
+  'use cache'
+  tag(TAGS.pets)
   return safely(() => pets.getSpeciesOptions(), [] as Option[])
 }
 
 /** Distinct states and cities of listed pets, for filter dropdowns. */
 export async function getLocationOptions(): Promise<{ states: string[]; cities: string[] }> {
+  'use cache'
+  tag(TAGS.pets)
   return safely(() => pets.getLocationOptions(), { states: [] as string[], cities: [] as string[] })
 }
 
 /** A pet by its address. Unlisted pets open too: the page is for people who have the link. */
 export async function getPetBySlug(slug: string): Promise<Pet | null> {
-  return safely(() => pets.getPetBySlug(slug), null)
+  'use cache'
+  return safely(async () => {
+    const pet = await pets.getPetBySlug(slug)
+    // As getPetPage: a miss is expired by any pet change, a pet by changes to it.
+    tag(pet ? TAGS.pet(pet.id) : TAGS.pets)
+    return pet
+  }, null)
 }
 
+/**
+ * What visitors see of a published page: its live address, title, search settings and layout.
+ * Never the draft (layout or settings): those stay out of the cache.
+ */
+export type PublishedPage = Pick<Page, 'id' | 'title' | 'slug' | 'seo'> & { puckData: unknown }
+
 /** Published version of a builder page, or null. */
-export async function getPublishedPage(slug: string): Promise<(Page & { puckData: unknown }) | null> {
-  return safely(() => loadPublishedPage(slug), null)
+export async function getPublishedPage(slug: string): Promise<PublishedPage | null> {
+  'use cache'
+  tag(TAGS.page(slug), TAGS.pages)
+  return safely(async () => {
+    const page = await loadPublishedPage(slug)
+    return page && { id: page.id, title: page.title, slug: page.slug, seo: page.seo, puckData: page.puckData }
+  }, null)
+}
+
+/** The entries of /sitemap.xml (src/server/sitemap.ts). Refreshed every 10 minutes, or when a pet or page changes. */
+export async function getSitemapEntries(): Promise<Awaited<ReturnType<typeof sitemapEntries>>> {
+  'use cache'
+  tag(TAGS.pets, TAGS.pages)
+  return safely(sitemapEntries, [], sitemapLife)
+}
+
+/**
+ * One listed pet's address, or null (none yet, or no database during the build). Uncached: for the
+ * pet page's generateStaticParams, so the build renders one real pet page and checks it.
+ */
+export async function onePetSlug(): Promise<string | null> {
+  return safely(anyPublicPetSlug, null, null)
+}
+
+/** One live page of the owners' own (not the homepage, the Pets page or the Pet page template), or null. Uncached, as onePetSlug. */
+export async function oneBuilderPageSlug(): Promise<string | null> {
+  return safely(anyPublicPageSlug, null, null)
 }

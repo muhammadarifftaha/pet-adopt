@@ -3,7 +3,7 @@
 // address), and every listed pet that is not adopted, with its main photo for image search. Adopted
 // pets stay out (searches should favour pets that can be adopted) but their pages stay indexable.
 // Unlisted pets are link-only and never listed.
-import { and, asc, eq, isNull, ne, notInArray } from 'drizzle-orm'
+import { and, asc, eq, isNotNull, isNull, ne, notInArray } from 'drizzle-orm'
 import type { MetadataRoute } from 'next'
 
 import { getDatabase } from '@/db/client'
@@ -55,4 +55,34 @@ export async function sitemapEntries(): Promise<MetadataRoute.Sitemap> {
     })),
   ]
   return entries.slice(0, MAX_URLS)
+}
+
+// One real address of each kind, for generateStaticParams (src/lib/queries.ts onePetSlug,
+// oneBuilderPageSlug): the build then renders a real pet page and a real builder page and catches
+// mistakes on that path. Plain lookups with no clock (pet summaries read today's date for ages).
+
+/** One listed pet's slug (the oldest), or null when there is none. */
+export async function anyPublicPetSlug(): Promise<string | null> {
+  const { db, t } = await getDatabase()
+  const [row] = await db.select({ slug: t.pets.slug }).from(t.pets).where(eq(t.pets.unlisted, false)).orderBy(asc(t.pets.id)).limit(1)
+  return row?.slug || null
+}
+
+/** One live page of the owners' own (never the homepage, the Pets page or the Pet page template), or null. */
+export async function anyPublicPageSlug(): Promise<string | null> {
+  const { db, t } = await getDatabase()
+  const [row] = await db
+    .select({ slug: t.pages.slug })
+    .from(t.pages)
+    .where(
+      and(
+        eq(t.pages.status, 'published'),
+        isNull(t.pages.archivedAt),
+        isNotNull(t.pages.puckPublished),
+        notInArray(t.pages.slug, ['home', 'pets', PET_PAGE_SLUG]),
+      ),
+    )
+    .orderBy(asc(t.pages.id))
+    .limit(1)
+  return row?.slug || null
 }

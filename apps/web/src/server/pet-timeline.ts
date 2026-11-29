@@ -15,6 +15,7 @@ import {
   type TimelineEntry,
   type TimelinePhoto,
 } from '@/lib/pet-timeline'
+import { TAGS } from '@/lib/cache'
 import { safeRevalidate } from '@/lib/revalidate'
 
 import { getMediaByIds } from './media'
@@ -120,8 +121,10 @@ async function parseEntry(raw: unknown, creating: boolean): Promise<Partial<Entr
   return v
 }
 
-const revalidatePet = (slug: string | undefined) => {
-  if (slug) safeRevalidate([`/pets/${slug}`])
+// The timeline shows only on the pet's own page: its path, and the tag of that pet's cached reads
+// (the tag even when the pet's slug could not be read).
+const revalidatePet = (petId: number, slug: string | undefined) => {
+  safeRevalidate(slug ? [`/pets/${slug}`] : [], [TAGS.pet(petId)])
 }
 
 /** Adds an entry to a pet's timeline (at most TIMELINE_MAX_ENTRIES per pet). */
@@ -143,7 +146,7 @@ export async function addTimelineEntry(petId: number, raw: unknown, userId: stri
     },
     { lock: `pets:${petId}:timeline` },
   )
-  revalidatePet(slug)
+  revalidatePet(petId, slug)
   const entry = await getTimelineEntry(id)
   if (!entry) throw new UserError('Timeline entry not found.')
   return entry
@@ -159,7 +162,7 @@ export async function updateTimelineEntry(entryId: number, raw: unknown): Promis
     .where(eq(t.petTimelineEntries.id, entryId))
     .returning({ petId: t.petTimelineEntries.petId })
   if (!row) throw new UserError('Timeline entry not found.')
-  revalidatePet((await timelinePet(row.petId))?.slug)
+  revalidatePet(row.petId, (await timelinePet(row.petId))?.slug)
   const entry = await getTimelineEntry(entryId)
   if (!entry) throw new UserError('Timeline entry not found.')
   return entry
@@ -173,6 +176,6 @@ export async function deleteTimelineEntry(entryId: number): Promise<{ petId: num
     .where(eq(t.petTimelineEntries.id, entryId))
     .returning({ petId: t.petTimelineEntries.petId, title: t.petTimelineEntries.title })
   if (!row) throw new UserError('Timeline entry not found.')
-  revalidatePet((await timelinePet(row.petId))?.slug)
+  revalidatePet(row.petId, (await timelinePet(row.petId))?.slug)
   return row
 }

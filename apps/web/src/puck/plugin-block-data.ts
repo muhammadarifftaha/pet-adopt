@@ -2,8 +2,14 @@
 // public site and for the editor's preview. Server-only. A plugin block never breaks a page: an
 // unknown block, a block with no loader, a plugin whose tables are not set up yet, a loader that
 // throws and a result that is not plain JSON all give null, and the block then decides what to show.
+//
+// Cached (Cache Components): the pet and page routes may read nothing uncached, and a plugin cannot be
+// relied on to cache itself, so the call into the loader is the cached function. Tag `plugin-blocks`,
+// expired by `host().revalidateSite()`; a minute's lifetime as every public read. A null (a failure,
+// tables not set up yet) is kept for that minute too, as the old 60 s page refresh kept it.
 import type { PluginBlockLoader } from '@pet-adopt/plugin-sdk'
 
+import { fallbackLife, publicLife, tag, TAGS } from '@/lib/cache'
 import { logError } from '@/server/result'
 // Register what plugins reach through the SDK (a no-op if the server start already did).
 import '@/plugins/host'
@@ -57,11 +63,29 @@ export async function runPluginBlockLoader(name: string, load: PluginBlockLoader
   }
 }
 
+/** The options as one cache argument: keys sorted, so the same options are always the same entry. */
+function stableJson(options: Record<string, unknown>): string {
+  return JSON.stringify(Object.fromEntries(Object.entries(options).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))))
+}
+
 export async function fetchPluginBlockData(name: unknown, props: unknown): Promise<unknown> {
   if (typeof name !== 'string') return null
   const options = plainBlockProps(props)
   if (!options) return null
+  // Looked up before the cache, so a name with no loader never makes an entry.
   const found = getPluginBlock(name)
+  if (!found?.load) return null
   // The loader gets the block's own options, checked as the block's drawing gets them.
-  return found?.load ? runPluginBlockLoader(name, found.load, pluginBlockOptions(found.block, options)) : null
+  return loadPluginBlock(name, stableJson(pluginBlockOptions(found.block, options)))
+}
+
+async function loadPluginBlock(name: string, optionsJson: string): Promise<unknown> {
+  'use cache'
+  tag(TAGS.pluginBlocks)
+  const found = getPluginBlock(name)
+  const result = found?.load ? await runPluginBlockLoader(name, found.load, JSON.parse(optionsJson) as Record<string, unknown>) : null
+  // During the build a null is most likely "no database yet": rebuild on the first request instead.
+  if (result === null && quiet()) fallbackLife()
+  else publicLife()
+  return result
 }
