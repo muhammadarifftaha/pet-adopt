@@ -12,10 +12,6 @@ import { EMPTY_DATA, isPuckData, PET_PAGE_SLUG } from '@/puck/data'
 import { toSiteMeta } from '@/puck/server'
 import { getPageById } from '@/server/pages'
 import { getSessionUser } from '@/server/session'
-// Hands the block configs to the data layer's save-time check whenever this route's modules load.
-// The server start (src/instrumentation.ts) did it once already; in `next dev` this is what brings an
-// edited block config to that check after a hot reload (a later registration replaces the earlier).
-import '@/puck/register-block-configs'
 
 import { PageEditor } from './PageEditor'
 

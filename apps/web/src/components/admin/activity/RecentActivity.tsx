@@ -2,7 +2,6 @@ import Link from 'next/link'
 
 import { Card, CardContent, CardHeader, CardTitle } from '@pet-adopt/ui/components/card'
 import { fieldLabel } from '@/lib/activity'
-import { adminPath } from '@/lib/paths'
 import { listRecentActivityAction } from '@/server/actions/activity'
 
 import { Time } from './ActivityLog'
@@ -23,7 +22,7 @@ export async function RecentActivity({ limit = 8 }: { limit?: number }) {
           <CardTitle id={headingId} className="text-sm font-medium">
             {scope === 'all' ? 'Recent activity' : 'Your recent activity'}
           </CardTitle>
-          <Link href={adminPath('activity')} className="text-sm underline underline-offset-4">
+          <Link href="/admin/activity" className="text-sm underline underline-offset-4">
             View all activity
           </Link>
         </CardHeader>

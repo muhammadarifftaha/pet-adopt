@@ -6,7 +6,6 @@ import { FiExternalLink, FiLoader, FiMoon, FiSun } from 'react-icons/fi'
 
 import { Switch } from '@pet-adopt/ui/components/switch'
 import { useEditorToast } from '../../EditorToast'
-import { adminPath, pagePath, petPath } from '@/lib/paths'
 import type { PetPageData } from '@/lib/queries'
 import { loadPluginBlockAction, type PetChoice } from '@/puck/actions'
 import { config } from '@/puck/config'
@@ -129,8 +128,8 @@ const VIEWPORTS = [
 function useLivePath(): string | null {
   const { liveSlug, status, readOnly, petPicker } = useEditor()
   if (status !== 'published' || readOnly === 'archived') return null
-  if (petPicker) return petPicker.pet ? petPath(petPicker.pet.slug) : null
-  return pagePath(liveSlug)
+  if (petPicker) return petPicker.pet ? `/pets/${petPicker.pet.slug}` : null
+  return liveSlug === 'home' ? '/' : `/${liveSlug}`
 }
 
 // "View live" in Puck's left rail, beside Blocks and Outline. Puck's rail items are clickable divs
@@ -235,7 +234,7 @@ function PetPicker() {
       </select>
       {petPicker.pet ? (
         // In a new tab, so unsaved work here is kept; the preview reloads the pet when this tab is back.
-        <a className="editor-pet-edit" href={adminPath(`pets/${petPicker.pet.id}`)} target="_blank" rel="noreferrer">
+        <a className="editor-pet-edit" href={`/admin/pets/${petPicker.pet.id}`} target="_blank" rel="noreferrer">
           Edit {petPicker.pet.name}
           <FiExternalLink aria-hidden />
           <span className="sr-only"> (opens in a new tab)</span>
@@ -259,7 +258,7 @@ function HeaderActions() {
   const saveBlocked = running !== null || nothingToSave
   return (
     <div className="editor-actions">
-      <a href={adminPath(`pages/${pageId}`)} className="editor-back" aria-label="Back to page settings">
+      <a href={`/admin/pages/${pageId}`} className="editor-back" aria-label="Back to page settings">
         ← Back
       </a>
       {readOnly ? (
@@ -572,7 +571,7 @@ export function PageEditor({ pageId, title, slug, liveSlug: initialLiveSlug, sta
       metadata={metadata}
       onChange={saver.onChange}
       headerTitle={title}
-      headerPath={isPetPage ? petPath('…') : pagePath(slug)}
+      headerPath={isPetPage ? '/pets/…' : slug === 'home' ? '/' : `/${slug}`}
       // The canvas is an iframe (Puck copies this page's styles into it), so the viewport switcher
       // under it shows the site at phone and tablet widths with its real @media rules.
       iframe={IFRAME}

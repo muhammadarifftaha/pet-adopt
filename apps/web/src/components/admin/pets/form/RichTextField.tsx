@@ -26,7 +26,6 @@ import {
   richTextLength,
   type RichTextDoc,
 } from "@/lib/rich-text";
-import { petPath } from "@/lib/paths";
 import { cn } from "@/lib/utils";
 
 import { fieldId, type FormControl } from "./fields";
@@ -408,7 +407,7 @@ function LinkForm({ editor, onClose }: { editor: Editor; onClose: () => void }) 
           Link address<span className="font-normal text-muted-foreground"> (required)</span>
         </FieldLabel>
         <FieldDescription id="pet-link-href-description">
-          For example {petPath("mochi")} or https://example.com/vet
+          For example /pets/mochi or https://example.com/vet
         </FieldDescription>
         <Input
           id="pet-link-href"

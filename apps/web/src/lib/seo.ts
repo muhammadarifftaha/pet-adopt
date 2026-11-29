@@ -6,7 +6,6 @@ import type { Metadata } from 'next'
 import type { MediaItem } from '@/server/types'
 
 import { isDemo } from './demo'
-import { petPath, petsPath, sitePath } from './paths'
 
 /** The site's own address (production requires NEXT_PUBLIC_SERVER_URL; see instrumentation.ts). */
 export const SITE_URL = (process.env.NEXT_PUBLIC_SERVER_URL || 'http://localhost:3000').replace(/\/+$/, '')
@@ -110,9 +109,9 @@ export function organizationLd(settings: {
 /** The trail Home › Pets › <pet> for a pet's page (schema.org BreadcrumbList). */
 export function petBreadcrumbsLd(petsTitle: string, pet: { name: string; slug: string }) {
   const items = [
-    { name: 'Home', path: sitePath() },
-    { name: petsTitle, path: petsPath() },
-    { name: pet.name, path: petPath(pet.slug) },
+    { name: 'Home', path: '/' },
+    { name: petsTitle, path: '/pets' },
+    { name: pet.name, path: `/pets/${pet.slug}` },
   ]
   return {
     '@context': 'https://schema.org',

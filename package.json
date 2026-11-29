@@ -14,7 +14,6 @@
     "lint": "turbo run lint",
     "typecheck": "turbo run typecheck",
     "check:schemas": "turbo run check:schemas",
-    "check:paths": "turbo run check:paths",
     "check:backend": "turbo run check:backend",
     "db:generate": "pnpm --filter @pet-adopt/web db:generate",
     "migrate": "pnpm --filter @pet-adopt/web migrate",

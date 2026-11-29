@@ -59,10 +59,6 @@ jobs:
       - run: pnpm typecheck
       - run: pnpm lint
       - run: pnpm check:schemas
-      # Every address of the site, the admin and uploads is built with apps/web/src/lib/paths.ts.
-      - run: pnpm check:paths
-      # The generated src/db/migrations.ts and sample picture match drizzle/ and assets/.
-      - run: pnpm --filter @pet-adopt/web check:inlined
 
       # As a host's first build often is: no database yet. Pages fall back to empty content and must
       # still build, and the build must not create the SQLite file. The real build below replaces

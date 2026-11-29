@@ -14,7 +14,6 @@ import {
   resetPasswordWithTokenAction,
 } from "@/server/actions/password-reset";
 import { callAction } from "@/lib/admin/call-action";
-import { adminPath } from "@/lib/paths";
 import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel } from "@pet-adopt/ui/components/field";
 import { Input } from "@pet-adopt/ui/components/input";
 import { Button, buttonVariants } from "@pet-adopt/ui/components/button";
@@ -28,7 +27,7 @@ import { Card, CardContent, CardFooter, CardHeader } from "@pet-adopt/ui/compone
 
 /** A link styled like a button, kept a real link (see AuthNav). */
 const signInLink = (
-  <Link href={adminPath("login")} className={buttonVariants({ variant: "outline" })}>
+  <Link href="/admin/login" className={buttonVariants({ variant: "outline" })}>
     Back to sign in
   </Link>
 );
@@ -173,7 +172,7 @@ export function NewPasswordForm({
         </CardHeader>
         <CardFooter>
           <Field orientation="horizontal" className="w-full justify-end">
-            <Link href={adminPath("login")} className={buttonVariants()}>
+            <Link href="/admin/login" className={buttonVariants()}>
               Sign In
             </Link>
           </Field>

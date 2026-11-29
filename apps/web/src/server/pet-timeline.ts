@@ -16,7 +16,6 @@ import {
   type TimelinePhoto,
 } from '@/lib/pet-timeline'
 import { TAGS } from '@/lib/cache'
-import { petPath } from '@/lib/paths'
 import { safeRevalidate } from '@/lib/revalidate'
 
 import { getMediaByIds } from './media'
@@ -125,7 +124,7 @@ async function parseEntry(raw: unknown, creating: boolean): Promise<Partial<Entr
 // The timeline shows only on the pet's own page: its path, and the tag of that pet's cached reads
 // (the tag even when the pet's slug could not be read).
 const revalidatePet = (petId: number, slug: string | undefined) => {
-  safeRevalidate(slug ? [petPath(slug)] : [], [TAGS.pet(petId)])
+  safeRevalidate(slug ? [`/pets/${slug}`] : [], [TAGS.pet(petId)])
 }
 
 /** Adds an entry to a pet's timeline (at most TIMELINE_MAX_ENTRIES per pet). */

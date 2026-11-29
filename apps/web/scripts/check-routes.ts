@@ -24,8 +24,6 @@
 // One line per check; exits 1 when any fails. GET requests and database reads only.
 import { randomBytes } from 'node:crypto'
 
-// In demo mode this process fills its own throwaway copy, which saves pages (the blocks check them).
-import '../src/puck/register-block-configs'
 import { closeDatabase } from '../src/db/client'
 import { anyPublicPageSlug, anyPublicPetSlug, sitemapEntries } from '../src/server/sitemap'
 

@@ -9,7 +9,7 @@ import { listMediaAction } from '@/server/actions/media'
 import type { listMedia } from '@/server/media'
 
 import { MEDIA_CACHE_KEY } from './media-cache'
-import { unwrapResult } from '@/lib/unwrap-result'
+import { unwrapResult } from './unwrap-client'
 
 export type MediaListFilters = inferParserType<typeof mediaSearchParsers>
 export type MediaListPage = Awaited<ReturnType<typeof listMedia>>

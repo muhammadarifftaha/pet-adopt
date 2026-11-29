@@ -83,6 +83,13 @@ const nextConfig: NextConfig = {
   // folder) ship TypeScript, so Next compiles them. Worked out from package.json, so adding a plugin
   // never needs an edit here. A plugin from npm ships compiled JavaScript and is left out.
   transpilePackages: localSourcePackages(),
+  // Files the server reads from disk at run time, which Next cannot see (the paths are built from
+  // the working directory): the SQLite migrations, applied when a local file or the demo's
+  // throwaway copy is opened, and the picture the sample pets are drawn from. A host that packs
+  // each route with only its traced files (serverless) would otherwise leave them out.
+  outputFileTracingIncludes: {
+    '/**': ['./drizzle/sqlite/**/*', './assets/sample-pet.png'],
+  },
   experimental: {
     // Uploads go through server actions; the app allows images up to 10 MB.
     serverActions: { bodySizeLimit: '11mb' },
@@ -126,16 +133,6 @@ const nextConfig: NextConfig = {
   // plugins/ and packages/ live outside this app, so Turbopack must be able to read them.
   turbopack: {
     root: path.resolve(dirname, '../..'),
-    // The engine reads this site's plugin list and plugin blocks through two fixed names instead of a
-    // path into the site, so it can move into a package (withPetAdopt() will set this alias then).
-    // Here both names point at this app's own files, in every module graph: pages, server actions,
-    // instrumentation and the browser. Paths are relative to this folder. tsconfig.json's "paths"
-    // maps the same two names for the type checker and for tsx (the scripts and check:backend): keep
-    // the two lists in step. The stand-in package, packages/site-config, throws if it is ever loaded.
-    resolveAlias: {
-      '@pet-adopt/site-config/config': './pet-adopt.config.ts',
-      '@pet-adopt/site-config/blocks': './pet-adopt.blocks.ts',
-    },
   },
 }
 

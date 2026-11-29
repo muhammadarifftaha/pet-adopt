@@ -21,12 +21,10 @@ import { getDatabase, type Db, type Schema } from '@/db/client'
 import type * as S from '@/db/schema/sqlite'
 import { RESERVED_SLUGS } from '@/lib/options'
 import { TAGS } from '@/lib/cache'
-import { pagePath, petPageRoute, petsPath, sitePath } from '@/lib/paths'
 import { safeRevalidate } from '@/lib/revalidate'
 import { sanitizeLayout } from '@/puck/sanitize'
 import { DEFAULT_HOME_DATA, DEFAULT_PET_PAGE_DATA, DEFAULT_PETS_DATA, isPuckData, PET_PAGE_SLUG, isSystemPageSlug, stripControlChars, stripTransient } from '@/puck/data'
 
-import { getBlockConfigs } from './block-configs'
 import { getMediaByIds } from './media'
 import { asRecord, Fields, isUniqueViolation, UserError, ValidationError } from './result'
 import type { MediaItem, Page, PageState, PageStatus, PageVersionSummary } from './types'
@@ -43,10 +41,11 @@ export const KEEP_VERSIONS = 50
 
 /**
  * What to refresh when a page changes: its address, or for the Pet page template (no address of its
- * own) every pet's page, through the route's pattern (`petPageRoute`; the `page:pet-page` tag
- * reaches them too).
+ * own) every pet's page. The pattern is the route's folder path, route group included: without
+ * `(frontend)` it matches no pet page (the `page:pet-page` tag reaches them too).
  */
-const toPath = (slug: string): string | [string, 'page'] => (slug === PET_PAGE_SLUG ? [petPageRoute(), 'page'] : pagePath(slug))
+const toPath = (slug: string): string | [string, 'page'] =>
+  slug === 'home' ? '/' : slug === PET_PAGE_SLUG ? ['/(frontend)/pets/[slug]', 'page'] : `/${slug}`
 /**
  * The cache tags to expire when what visitors see of a page changes (live, offline, renamed): the
  * cached reads of those addresses, and everything that lists live pages (sitemap, privacy policy).
@@ -305,29 +304,14 @@ function atVersion(t: { pages: { updatedAt: Parameters<typeof gte>[0] } }, versi
   return and(gte(t.pages.updatedAt, new Date(version)), lt(t.pages.updatedAt, new Date(version + 1)))
 }
 
-const BLOCKS_NOT_LOADED =
-  "The page builder's blocks are not loaded on the server, so nothing was saved. Restart the server; if this keeps happening, tell the site's developer."
-let reportedBlocksNotLoaded = false
-
-/**
- * Every block the builders know: the page blocks and the Pet page template's own. The site hands
- * them over (src/server/block-configs.ts); this module never imports them. Without them nothing is
- * saved, because a save that skipped the check below could store options that break a page.
- */
-function blockConfig(): Config {
-  const configs = getBlockConfigs()
-  if (!configs) {
-    // Said once in the server's log as well, for whoever runs it: the person saving only sees the refusal.
-    if (!reportedBlocksNotLoaded) {
-      reportedBlocksNotLoaded = true
-      console.error(
-        "The page builder's blocks are not loaded, so page saves are refused: nothing called provideBlockConfigs. " +
-          'The server registers them in src/instrumentation.ts, and a script that saves pages must import src/puck/register-block-configs.ts.',
-      )
-    }
-    throw new UserError(BLOCKS_NOT_LOADED)
-  }
-  return { components: { ...configs.page.components, ...configs.petPage.components } } as unknown as Config
+/** Every block the builders know: the page blocks and the Pet page template's own. */
+let allBlocks: Promise<Config> | null = null
+function blockConfig(): Promise<Config> {
+  // Loaded on first use: the block files import the pickers, which import this module's actions.
+  allBlocks ??= Promise.all([import('@/puck/config'), import('@/puck/pet-page-config')]).then(
+    ([pages, pet]) => ({ components: { ...pages.config.components, ...pet.petPageConfig.components } }) as unknown as Config,
+  )
+  return allBlocks
 }
 
 async function cleanLayout(data: unknown) {
@@ -336,7 +320,7 @@ async function cleanLayout(data: unknown) {
   // A NUL anywhere in the JSON makes PostgreSQL refuse the whole save. Then every block's options
   // are checked against its fields (src/puck/sanitize.ts): a value of the wrong kind would stop the
   // page from drawing, and a made-up choice would end up in a class name.
-  return sanitizeLayout(stripTransient(stripControlChars(data)), blockConfig())
+  return sanitizeLayout(stripTransient(stripControlChars(data)), await blockConfig())
 }
 
 /** Why a guarded update matched nothing: gone, archived, or changed by someone else. */
@@ -737,9 +721,9 @@ type SystemPage = { slug: string; id: number; title: string; data: Data; path: s
 
 /** In order: the homepage is placed first, so it can never be the page that moves out of the way. */
 const SYSTEM_PAGES: SystemPage[] = [
-  { slug: HOME_SLUG, id: HOME_ID, title: 'Home', data: DEFAULT_HOME_DATA, path: sitePath(), label: 'The homepage', fallback: 'homepage' },
-  { slug: PETS_SLUG, id: PETS_ID, title: 'Adoptable pets', data: DEFAULT_PETS_DATA, path: petsPath(), label: 'The Pets page', fallback: 'catalogue' },
-  { slug: PET_PAGE_SLUG, id: PET_PAGE_ID, title: 'Pet page', data: DEFAULT_PET_PAGE_DATA, path: petsPath(), label: 'The Pet page template', fallback: 'pet page layout' },
+  { slug: HOME_SLUG, id: HOME_ID, title: 'Home', data: DEFAULT_HOME_DATA, path: '/', label: 'The homepage', fallback: 'homepage' },
+  { slug: PETS_SLUG, id: PETS_ID, title: 'Adoptable pets', data: DEFAULT_PETS_DATA, path: '/pets', label: 'The Pets page', fallback: 'catalogue' },
+  { slug: PET_PAGE_SLUG, id: PET_PAGE_ID, title: 'Pet page', data: DEFAULT_PET_PAGE_DATA, path: '/pets', label: 'The Pet page template', fallback: 'pet page layout' },
 ]
 
 /**

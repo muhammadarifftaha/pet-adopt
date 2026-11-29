@@ -9,7 +9,7 @@ import { FiExternalLink, FiMoon, FiRotateCcw, FiSun } from "react-icons/fi";
 import { Badge } from "@pet-adopt/ui/components/badge";
 import { Button } from "@pet-adopt/ui/components/button";
 import { Skeleton } from "@pet-adopt/ui/components/skeleton";
-import { unwrapResult } from "@/lib/unwrap-result";
+import { unwrapResult } from "@/lib/admin/unwrap-client";
 import { listPageVersionsAction, restorePageVersionAction } from "@/server/actions/pages";
 import type { PageListItem } from "@/server/pages";
 import type { PageVersionKind } from "@/server/types";

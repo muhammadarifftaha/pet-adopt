@@ -44,9 +44,8 @@ import {
 } from "@/lib/admin/pet-form";
 import { callAction } from "@/lib/admin/call-action";
 import { SPECIES_CACHE_KEY, useInvalidatePets } from "@/lib/admin/pets-cache";
-import { unwrapResult } from "@/lib/unwrap-result";
+import { unwrapResult } from "@/lib/admin/unwrap-client";
 import { GOOD_WITH, SEXES, SIZES, SPECIES, STATUSES, TEMPERAMENTS } from "@/lib/options";
-import { adminPath } from "@/lib/paths";
 import { cn } from "@/lib/utils";
 import { petFormSchema, type PetFormValues } from "@/lib/zod-schema/pet";
 import { listSpeciesOptionsAction, savePetAction } from "@/server/actions/pets";
@@ -163,7 +162,7 @@ export function PetForm({
         router.refresh();
       } else {
         allowNavigation();
-        router.push(adminPath(`pets/${result.data.id}`));
+        router.push(`/admin/pets/${result.data.id}`);
       }
       return;
     }
@@ -425,7 +424,7 @@ export function PetForm({
             {pet ? "Save changes" : "Add pet"}
           </Button>
         )}
-        <Link href={adminPath("pets")} className={buttonVariants({ variant: "outline" })}>
+        <Link href="/admin/pets" className={buttonVariants({ variant: "outline" })}>
           {pet ? "Back to pets" : "Cancel"}
         </Link>
         <p role="status" aria-live="polite" className="text-sm">

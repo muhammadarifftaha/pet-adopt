@@ -10,6 +10,11 @@ What changed in each release, newest first. The format follows [Keep a Changelog
 
 - **Demo mode:** `PET_ADOPT_DEMO=1` runs the site as a public demo, as at [demo.pet-adopt.dev](https://demo.pet-adopt.dev): no database or storage of its own (each server keeps a throwaway copy with the sample content, filled again every `DEMO_RESET_MINUTES`, default 60), the admin open to every visitor with one button, a banner on every page, and no search engine indexing. Email, uploads, the forms' spam protection and anything that could lock visitors out of the shared account are turned off, public forms show their thank-you without storing the answers, and the server refuses to start while a database or storage setting is present. `check:demo` and a CI job cover it. See [The public demo](https://pet-adopt.dev/docs/developers/contributing/demo).
 
+### Fixed
+
+- A plugin's screens could fail with "This plugin storage does not belong to any plugin" until the server restarted, after a public page and then a sign-in request were the first things a new server answered.
+- The pet form showed the Timeline card under every tab; it now sits at the end of the Photos and story tab.
+
 ### Plugins
 
 - **`host().isDemo()`** (`@pet-adopt/plugin-sdk`): whether the site runs as the public demo. The Instagram feed plugin uses it to refuse connecting an account, its app keys, refreshing and pins there, and the form builder to switch its spam protection off; those plugin versions need an SDK with it.

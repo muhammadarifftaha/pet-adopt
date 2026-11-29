@@ -1,12 +1,6 @@
-// Pure, and part of the data layer's set (src/server/pages.ts, settings.ts and sitemap.ts use it):
-// it imports Puck's types only and never the block configs (src/puck/config.tsx,
-// pet-page-config.tsx), which the site hands over instead (src/server/block-configs.ts). The
-// site's list of plugin blocks comes through the `@pet-adopt/site-config/blocks` alias.
 import type { Data } from '@puckeditor/core'
 
-import pluginBlocks from '@pet-adopt/site-config/blocks'
-
-import { petsPath } from '@/lib/paths'
+import pluginBlocks from '../../pet-adopt.blocks'
 
 export const EMPTY_DATA: Data = { content: [], root: { props: {} }, zones: {} }
 
@@ -167,7 +161,7 @@ export const DEFAULT_HOME_DATA: Data = {
         subheading: 'Meet the pets looking for a loving home. Message us on WhatsApp to arrange a visit.',
         image: null,
         ctaLabel: 'Meet the pets',
-        ctaHref: petsPath(),
+        ctaHref: '/pets',
         showWhatsApp: true,
         align: 'center',
         height: 'md',

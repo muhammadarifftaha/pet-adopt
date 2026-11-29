@@ -3,16 +3,15 @@
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
 
-import { adminPath } from '@/lib/paths'
 import { cn } from '@/lib/utils'
 
 // The Authentication page's side menu: Two-factor (which roles must use it), Sign-in providers
 // (OAuth 2 / OIDC) and Archived accounts.
 // Plain links with aria-current (each screen is its own address), drawn like Email's side menu.
 const ITEMS = [
-  { href: adminPath('authentication'), label: 'Two-factor' },
-  { href: adminPath('authentication/providers'), label: 'Sign-in providers' },
-  { href: adminPath('authentication/archived'), label: 'Archived accounts' },
+  { href: '/admin/authentication', label: 'Two-factor' },
+  { href: '/admin/authentication/providers', label: 'Sign-in providers' },
+  { href: '/admin/authentication/archived', label: 'Archived accounts' },
 ] as const
 
 export function AuthenticationNav() {

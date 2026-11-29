@@ -10,7 +10,7 @@ import {
 import { listPetsAction } from "@/server/actions/pets";
 import type { PetPage } from "@/server/types";
 import { PETS_CACHE_KEY } from "./pets-cache";
-import { unwrapResult } from "@/lib/unwrap-result";
+import { unwrapResult } from "./unwrap-client";
 
 export type PetListFilters = inferParserType<typeof petSearchParsers>;
 

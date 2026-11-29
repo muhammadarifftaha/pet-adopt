@@ -21,7 +21,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@pet-adopt/ui/componen
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@pet-adopt/ui/components/dialog";
 import { Skeleton } from "@pet-adopt/ui/components/skeleton";
 import { useViewOnly } from "@/components/admin/view-only";
-import { unwrapResult } from "@/lib/unwrap-result";
+import { unwrapResult } from "@/lib/admin/unwrap-client";
 import { listPageVersionsAction, restoreAndPublishPageVersionAction, restorePageVersionAction } from "@/server/actions/pages";
 import type { PageVersionSummary } from "@/server/types";
 import { useWhen } from "@/components/admin/site-time";

@@ -3,14 +3,13 @@
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
 
-import { adminPath } from '@/lib/paths'
 import { cn } from '@/lib/utils'
 
 // The Email page's side menu: Sending (the SMTP settings and a test email) and Templates. Plain
 // links with aria-current (each screen is its own address), drawn like Site settings' side menu.
 const ITEMS = [
-  { href: adminPath('email'), label: 'Sending' },
-  { href: adminPath('email/templates'), label: 'Templates' },
+  { href: '/admin/email', label: 'Sending' },
+  { href: '/admin/email/templates', label: 'Templates' },
 ] as const
 
 export function EmailNav() {

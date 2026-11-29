@@ -20,7 +20,6 @@ import { Input } from '@pet-adopt/ui/components/input'
 import { Textarea } from '@pet-adopt/ui/components/textarea'
 import { useInvalidateMedia } from '@/lib/admin/media-cache'
 import { cleanMediaName, MEDIA_NAME_MAX } from '@/lib/media-name'
-import { adminPath } from '@/lib/paths'
 import { deleteMediaAction, updateMediaDetailsAction } from '@/server/actions/media'
 
 // The image page's controls: rename (the display name; the stored file keeps its random name) and
@@ -94,7 +93,7 @@ export function MediaDetails({
       const result = await deleteMediaAction(id)
       if (result.ok) {
         void invalidateMedia()
-        router.push(adminPath('media'))
+        router.push('/admin/media')
         router.refresh()
       } else {
         setDeleteError(result.error)
