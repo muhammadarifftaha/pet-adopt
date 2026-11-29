@@ -9,19 +9,23 @@ import { Button } from "@pet-adopt/ui/components/button";
 import { Card, CardContent, CardHeader } from "@pet-adopt/ui/components/card";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@pet-adopt/ui/components/dialog";
 import { Label } from "@pet-adopt/ui/components/label";
+import { DemoNotice } from "@/components/admin/DemoNotice";
 import { UserAvatar } from "@/components/admin/UserAvatar";
+import { useDemo } from "@/components/admin/demo-mode";
 import { removeAvatarAction, uploadAvatarAction } from "@/server/actions/auth";
 import type { SessionUser } from "@/server/types";
 
 // The Account page's profile picture: choose a photo, pick the square to keep (drag, zoom with the
 // slider or the arrow keys), save. The server keeps only that square at 256 px
-// (src/server/avatars.ts). Remove goes back to the initials.
+// (src/server/avatars.ts). Remove goes back to the initials. In the demo, uploading is turned off
+// (every visitor shares the account): a note stands in for the upload button.
 
 const ACCEPT = "image/jpeg,image/png,image/webp,image/gif";
 const MAX_BYTES = 10_000_000;
 
 export function ProfilePicture({ user }: { user: SessionUser }) {
   const router = useRouter();
+  const demo = useDemo();
   const inputRef = React.useRef<HTMLInputElement>(null);
   const [picked, setPicked] = React.useState<{ file: File; url: string } | null>(null);
   const [crop, setCrop] = React.useState({ x: 0, y: 0 });
@@ -91,17 +95,21 @@ export function ProfilePicture({ user }: { user: SessionUser }) {
       <CardContent className="flex flex-wrap items-center gap-4">
         <UserAvatar name={user.name} email={user.email} image={user.image} className="size-16" />
         <div className="flex flex-wrap gap-2">
-          <Button type="button" variant="outline" onClick={() => inputRef.current?.click()} aria-disabled={pending || undefined}>
-            <FiUpload aria-hidden />
-            {user.image ? "Change picture" : "Upload picture"}
-          </Button>
+          {demo ? (
+            <DemoNotice what="Uploading a picture" why="every visitor shares this account" />
+          ) : (
+            <Button type="button" variant="outline" onClick={() => inputRef.current?.click()} aria-disabled={pending || undefined}>
+              <FiUpload aria-hidden />
+              {user.image ? "Change picture" : "Upload picture"}
+            </Button>
+          )}
           {user.image ? (
             <Button type="button" variant="ghost" onClick={remove} aria-disabled={pending || undefined}>
               <FiTrash2 aria-hidden />
               Remove
             </Button>
           ) : null}
-          <input ref={inputRef} type="file" accept={ACCEPT} className="sr-only" tabIndex={-1} aria-hidden="true" onChange={choose} />
+          {demo ? null : <input ref={inputRef} type="file" accept={ACCEPT} className="sr-only" tabIndex={-1} aria-hidden="true" onChange={choose} />}
         </div>
         {message ? (
           <p role={message.isError ? "alert" : "status"} className={`w-full text-sm ${message.isError ? "text-destructive" : ""}`}>

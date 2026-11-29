@@ -46,6 +46,8 @@
 .media-picker-upload, .media-picker-library { display: flex; flex-direction: column; gap: 6px; font-size: 13px; color: var(--puck-color-text); }
 .media-picker-upload { margin-bottom: 12px; padding-bottom: 12px; border-bottom: 1px solid var(--puck-color-grey-09); }
 .media-picker-subtitle { margin: 0; font-weight: 600; }
+/* The public demo: uploads are turned off, and this note stands where the upload form would be. */
+.media-picker-demo { margin: 0 0 12px; padding: 6px 8px; border: 1px solid var(--puck-color-grey-09); border-radius: 6px; background: var(--puck-color-white); color: var(--puck-color-text); font-size: 13px; }
 .media-picker-upload p, .media-picker-library p { margin: 0; }
 .media-picker-hint { color: var(--puck-color-text-muted); font-size: 12px; }
 .media-picker-panel input[type='text'], .media-picker-panel input[type='search'] { padding: 6px; border: 1px solid var(--puck-color-grey-08); border-radius: 6px; background: var(--puck-color-white); color: var(--puck-color-text); font: inherit; }

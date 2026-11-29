@@ -20,6 +20,7 @@ import { headers } from 'next/headers'
 
 import { getDatabase, type Db, type Schema } from '@/db/client'
 import { isActivityArea, type ActivityArea } from '@/lib/activity'
+import { isDemo } from '@/lib/demo'
 
 import { getPageById } from './pages'
 import { logError, UserError } from './result'
@@ -68,6 +69,8 @@ export function activityRetentionDays(): number {
 }
 
 async function requestClient(): Promise<string | null> {
+  // The public demo hands its admin (and so this log, with its CSV) to every visitor: no addresses.
+  if (isDemo()) return null
   try {
     return clientAddress(await headers())
   } catch {

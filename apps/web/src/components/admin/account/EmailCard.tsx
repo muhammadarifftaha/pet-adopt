@@ -13,10 +13,13 @@ import { Input } from "@pet-adopt/ui/components/input";
 import { cancelEmailChangeAction, requestEmailChangeAction, type EmailChangeStatus } from "@/server/actions/email-change";
 import type { SessionUser } from "@/server/types";
 import { useWhen } from "@/components/admin/site-time";
+import { DemoNotice } from "@/components/admin/DemoNotice";
+import { useDemo } from "@/components/admin/demo-mode";
 
 // The Account page's email: the address you sign in with. A change needs your current password and
 // is confirmed from the new address (src/server/email-change.ts); the old one gets a notice. Without
-// email on the site, an admin changes it instead.
+// email on the site, an admin changes it instead. In the demo nobody changes it (every visitor shares
+// the account, and an admin cannot change it either): a note says so.
 
 const schema = z.object({
   email: z.email("Enter a valid email address"),
@@ -26,6 +29,7 @@ type Values = z.infer<typeof schema>;
 
 export function EmailCard({ user, status }: { user: SessionUser; status: EmailChangeStatus }) {
   const when = useWhen();
+  const demo = useDemo();
   const router = useRouter();
   const [message, setMessage] = React.useState<string | null>(null);
   const [cancelling, startCancel] = React.useTransition();
@@ -72,7 +76,8 @@ export function EmailCard({ user, status }: { user: SessionUser; status: EmailCh
         <p role="status" className="text-sm empty:sr-only">
           {message}
         </p>
-        {pending ? (
+        {demo ? <DemoNotice what="Changing the email" why="every visitor shares this account" /> : null}
+        {pending && !demo ? (
           <div className="flex flex-wrap items-center gap-3 rounded-md border p-3 text-sm">
             <span className="mr-auto">
               Waiting for confirmation from <strong className="break-all">{pending.email}</strong> until {when(pending.expiresAt)}.
@@ -82,7 +87,7 @@ export function EmailCard({ user, status }: { user: SessionUser; status: EmailCh
             </Button>
           </div>
         ) : null}
-        {status.canChange ? (
+        {demo ? null : status.canChange ? (
           <form id="account-email-form" noValidate onSubmit={form.handleSubmit(onSubmit)}>
             {/* For password managers: which account the password belongs to. */}
             <input type="email" name="username" autoComplete="username" value={user.email} readOnly hidden />
@@ -120,7 +125,7 @@ export function EmailCard({ user, status }: { user: SessionUser; status: EmailCh
           <p className="text-sm">This site cannot send email, so an admin changes your email for you (Users screen).</p>
         )}
       </CardContent>
-      {status.canChange ? (
+      {status.canChange && !demo ? (
         <CardFooter className="justify-end">
           <Button type="submit" form="account-email-form" aria-disabled={form.formState.isSubmitting || undefined}>
             {form.formState.isSubmitting ? "Sending…" : "Send confirmation link"}

@@ -1,5 +1,6 @@
 'use server'
 
+import { assertNotDemo } from '@/lib/demo'
 import { isEmailAddress } from '@/lib/email-address'
 import { isEmailPurpose, isSystemPurpose, PURPOSE_INFO, type EmailPurpose } from '@/lib/email-template'
 import { sendFailureReason } from '@/lib/mail-error'
@@ -121,6 +122,8 @@ export async function restoreSeededTemplateAction(id: number): Promise<ActionRes
  */
 export async function sendEmailTemplateTestAction(purpose: EmailPurpose, data: unknown, to: string): Promise<ActionResult<{ to: string }>> {
   return run(async () => {
+    // The demo sends no email (getEmailSender answers null there): say so, not "set it up".
+    assertNotDemo('Sending email')
     const user = await requirePermission('settings:edit')
     if (!isEmailPurpose(purpose)) throw new UserError('Unknown kind of email.')
     const address = typeof to === 'string' ? to.trim() : ''

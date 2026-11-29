@@ -18,16 +18,20 @@ import { Button } from "@pet-adopt/ui/components/button";
 import { Card, CardContent, CardHeader } from "@pet-adopt/ui/components/card";
 import { Field, FieldLabel } from "@pet-adopt/ui/components/field";
 import { Input } from "@pet-adopt/ui/components/input";
+import { DemoNotice } from "@/components/admin/DemoNotice";
+import { useDemo } from "@/components/admin/demo-mode";
 import { adminPath } from "@/lib/paths";
 import { requestAccountDeletionAction } from "@/server/actions/auth";
 import type { SessionUser } from "@/server/types";
 
 // Delete your own account (src/server/users.ts, requestOwnDeletion): closed at once, deleted for good
 // after the grace period, when your name also leaves the activity log. An admin can restore it until
-// then. Asks for the password in a confirmation dialog.
+// then. Asks for the password in a confirmation dialog. In the demo it is not possible (every visitor
+// shares the account): a note stands in for the button.
 
 export function DeleteAccountCard({ user, graceDays, lastAdmin }: { user: SessionUser; graceDays: number; lastAdmin: boolean }) {
   const router = useRouter();
+  const demo = useDemo();
   const [blockedNote, setBlockedNote] = React.useState(false);
   const [open, setOpen] = React.useState(false);
   const [password, setPassword] = React.useState("");
@@ -64,7 +68,9 @@ export function DeleteAccountCard({ user, graceDays, lastAdmin }: { user: Sessio
         </p>
       </CardHeader>
       <CardContent className="flex flex-col gap-3">
-        {lastAdmin ? (
+        {demo ? (
+          <DemoNotice what="Deleting the account" why="every visitor shares this account" />
+        ) : lastAdmin ? (
           // Said before anything is asked: the server refuses it anyway (src/server/users.ts).
           <>
             <p className="rounded-md border border-destructive/50 bg-muted p-3 text-sm">

@@ -15,13 +15,28 @@
  *   SKIP_BUILD_MIGRATE=1               skipped: for builds that cannot reach the database (a
  *                                      Docker image built without it). Run `pnpm migrate` before
  *                                      starting the server then.
+ *   the demo (PET_ADOPT_DEMO=1)        skipped: each server instance makes its own throwaway copy.
+ *                                      With DATABASE_URL, DATABASE_AUTH_TOKEN or an S3_* setting
+ *                                      present the build stops instead, as the server would refuse
+ *                                      to start (src/lib/demo.ts).
  *
  * turbo.json does not cache `build`: a cache hit would skip this step.
  */
 import { isRemoteSqlite, resolveDatabaseUrl } from '../src/db/client'
+import { demoProblem, isDemo } from '../src/lib/demo'
 import { describeError } from '../src/server/result'
 
 const flag = (name: string) => ['1', 'true'].includes(process.env[name]?.trim().toLowerCase() ?? '')
+
+if (isDemo()) {
+  const problem = demoProblem()
+  if (problem) {
+    console.error(`Build: ${problem}`)
+    process.exit(1)
+  }
+  console.log('Build: the demo (PET_ADOPT_DEMO=1) makes a throwaway database on each server instance, so there is nothing to migrate.')
+  process.exit(0)
+}
 
 if (flag('SKIP_BUILD_MIGRATE')) {
   console.log('Build: SKIP_BUILD_MIGRATE is set, so migrations are not run. Run `pnpm migrate` before starting the server.')

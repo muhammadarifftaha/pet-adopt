@@ -2,11 +2,13 @@
 
 import { ROLE_INFO } from '@pet-adopt/plugin-sdk'
 
+import { DEMO_ACCOUNT, isDemo, notInDemo } from '@/lib/demo'
+
 import { quoted, recordActivity, type Actor } from '../activity'
 import { removeAvatar } from '../avatars'
 import { cancelEmailChange, sendEmailChangeNotice } from '../email-change'
 import { sendInvite, type InviteResult } from '../invites'
-import { run, UserError, type ActionResult } from '../result'
+import { asRecord, run, UserError, type ActionResult } from '../result'
 import { requirePermission } from '../session'
 import { archiveUser, createUser, deleteUser, listUsers, resetPassword, restoreUser, updateUser, type UserListItem } from '../users'
 
@@ -21,6 +23,22 @@ const userId = (value: unknown): string => {
 
 async function findUser(id: string): Promise<UserListItem | null> {
   return (await listUsers()).find((user) => user.id === id) ?? null
+}
+
+// Demo mode: every visitor is signed in as the one shared demo account, so nothing here may lock it
+// or take it over (role, email, password, archiving, deleting, its picture). Only its name can
+// change. Other accounts are created, edited and removed as usual (invites give a link to copy,
+// because the demo sends no email).
+const DEMO_WHY = 'every visitor shares it'
+
+/** The shared account of the running demo (always false outside the demo). */
+function isDemoAccount(user: UserListItem | null): boolean {
+  return isDemo() && user !== null && user.email.toLowerCase() === DEMO_ACCOUNT.email
+}
+
+/** In the demo, refuses `what` when `id` is the demo account. Does nothing (and reads nothing) otherwise. */
+async function refuseForDemoAccount(id: string, what: string): Promise<void> {
+  if (isDemo() && isDemoAccount(await findUser(id))) throw notInDemo(what, DEMO_WHY)
 }
 
 async function record(actor: Actor, action: string, subject: UserListItem | null, id: string, summary: string, fields?: string[]) {
@@ -84,7 +102,16 @@ export async function updateUserAction(id: string, input: unknown): Promise<Acti
     const actor = await requirePermission('users:edit')
     const target = userId(id)
     const before = await findUser(target)
-    const { email } = await updateUser(target, input, { canChangeRole: true })
+    const demoAccount = isDemoAccount(before)
+    if (demoAccount && before) {
+      // The screen sends the role and email back unchanged; anything else is refused, not ignored.
+      const asked = asRecord(input)
+      const role = typeof asked.role === 'string' ? asked.role : before.role
+      const address = typeof asked.email === 'string' ? asked.email.trim().toLowerCase() : before.email.toLowerCase()
+      if (role !== before.role || address !== before.email.toLowerCase()) throw notInDemo('Changing the role or email of the demo account', DEMO_WHY)
+    }
+    // The demo account: its name only (role and email are not even read).
+    const { email } = await updateUser(target, input, { canChangeRole: !demoAccount })
     const after = await findUser(target)
     const outcome: UpdateUserOutcome = { invite: null, noticesSent: null }
     const fields = [before?.name !== after?.name && 'name', before?.role !== after?.role && 'role', email && 'email'].filter((field): field is string => Boolean(field))
@@ -113,6 +140,7 @@ export async function resetUserPasswordAction(id: string, input: unknown): Promi
   return run(async () => {
     const actor = await requirePermission('users:edit')
     const target = userId(id)
+    await refuseForDemoAccount(target, 'A new password for the demo account')
     await resetPassword(target, input)
     const user = await findUser(target)
     await record(actor, 'user.password', user, target, `Set a new password for ${quoted(user?.name)} and signed them out everywhere`)
@@ -127,6 +155,7 @@ export async function archiveUserAction(id: string): Promise<ActionResult> {
   return run(async () => {
     const actor = await requirePermission('users:edit')
     const target = userId(id)
+    await refuseForDemoAccount(target, 'Archiving the demo account')
     await archiveUser(target, { by: actor.id })
     const user = await findUser(target)
     await record(actor, 'user.archive', user, target, `Archived the account ${quoted(user?.name)} (signed out everywhere, cannot sign in)`)
@@ -152,6 +181,7 @@ export async function deleteUserAction(id: string): Promise<ActionResult> {
   return run(async () => {
     const actor = await requirePermission('users:edit')
     const target = userId(id)
+    await refuseForDemoAccount(target, 'Deleting the demo account')
     const ghost = await deleteUser(target)
     await recordActivity({ actor, action: 'user.delete', area: 'users', summary: `Deleted the account ${quoted(ghost.label)} and anonymised its history`, subject: ghost })
   })
@@ -164,6 +194,7 @@ export async function removeUserAvatarAction(id: string): Promise<ActionResult> 
     const target = userId(id)
     const user = await findUser(target)
     if (!user) throw new UserError('User not found.')
+    if (isDemoAccount(user)) throw notInDemo("Removing the demo account's picture", DEMO_WHY)
     if (await removeAvatar(target)) await record(actor, 'user.avatar', user, target, `Removed the profile picture of ${quoted(user.name)}`)
   })
 }

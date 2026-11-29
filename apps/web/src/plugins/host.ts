@@ -6,6 +6,7 @@ import { provideHost } from '@pet-adopt/plugin-sdk'
 import { headers } from 'next/headers'
 
 import { tag, TAGS } from '@/lib/cache'
+import { isDemo } from '@/lib/demo'
 import { isEmailAddress } from '@/lib/email-address'
 import { PetStatus } from '@/lib/options'
 import { adminPath } from '@/lib/paths'
@@ -82,6 +83,7 @@ provideHost({
     return (await getSettings()).timeZone
   },
   siteUrl: () => SITE_URL,
+  isDemo: () => isDemo(),
   // Every public page: a plugin's block can be on any of them. The tag expires every cached block
   // loader result (src/puck/plugin-block-data.ts), wherever it is read (the editor's preview too).
   revalidateSite: () => {

@@ -4,6 +4,8 @@ import { FiAlertTriangle, FiCheckCircle, FiMail } from 'react-icons/fi'
 
 import { Badge } from '@pet-adopt/ui/components/badge'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@pet-adopt/ui/components/card'
+import { DemoNotice } from '@/components/admin/DemoNotice'
+import { isDemo } from '@/lib/demo'
 import { adminPath } from '@/lib/paths'
 import { getEmailPlugin, type PluginInfo } from '@/plugins/registry'
 import type { SessionUser } from '@/server/types'
@@ -12,7 +14,8 @@ import { SendTestEmail } from './SendTestEmail'
 
 // The built-in page of a plugin that has no home screen of its own (/admin/plugins/<name>): what
 // it is, what it adds to the admin, and, for the plugin that sends the site's email, its setup
-// (from the plugin's `email.status()`, which never includes secrets) and a test send.
+// (from the plugin's `email.status()`, which never includes secrets) and a test send (not in the
+// demo, which sends no email: a note instead).
 
 export function PluginOverview({ info, user }: { info: PluginInfo; user: SessionUser }) {
   const email = info.email ? getEmailPlugin() : null
@@ -81,7 +84,11 @@ export function PluginOverview({ info, user }: { info: PluginInfo; user: Session
               </div>
             ) : null}
             {/* Sending is a change of sorts (it uses the provider): admins and developers, not audit. */}
-            {can(user.role, 'settings:edit') ? <SendTestEmail defaultTo={user.email} disabled={!ready} /> : null}
+            {!can(user.role, 'settings:edit') ? null : isDemo() ? (
+              <DemoNotice what="Sending email" />
+            ) : (
+              <SendTestEmail defaultTo={user.email} disabled={!ready} />
+            )}
           </CardContent>
         </Card>
       ) : null}

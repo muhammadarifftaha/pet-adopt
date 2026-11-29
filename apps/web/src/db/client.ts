@@ -13,14 +13,21 @@
 // written once against the SQLite-typed objects and this file hands them the right ones at runtime.
 // Both query builders share the same API (select / insert / update / delete / where / returning),
 // and `scripts/check-schemas.ts` plus the dual-database test run guard against the two drifting.
+//
+// Demo mode (PET_ADOPT_DEMO=1, src/lib/demo.ts) ignores DATABASE_URL: each server instance keeps a
+// throwaway SQLite file in the system's temporary folder, filled with the sample content
+// (src/server/demo-site.ts) and made again every DEMO_RESET_MINUTES. See "Demo mode" below.
 import { AsyncLocalStorage } from 'node:async_hooks'
-import { existsSync, mkdirSync } from 'node:fs'
+import { randomBytes } from 'node:crypto'
+import { existsSync, mkdirSync, rmSync } from 'node:fs'
+import os from 'node:os'
 import path from 'node:path'
 
 import { sql } from 'drizzle-orm'
 import type { Client, InStatement, Transaction } from '@libsql/client'
 import type { LibSQLDatabase } from 'drizzle-orm/libsql'
 
+import { demoProblem, demoResetMinutes, isDemo } from '@/lib/demo'
 import { logError } from '@/server/result'
 
 import * as pgSchema from './schema/pg'
@@ -73,6 +80,9 @@ export type Database = {
 export const DEFAULT_SQLITE_URL = 'file:../../data/pet-adopt.db'
 
 export function resolveDatabaseUrl(): { dialect: Dialect; url: string } {
+  // The demo never reads DATABASE_URL: it refuses to run while one is set, and otherwise uses this
+  // instance's throwaway copy (a fresh file per process and per reset).
+  if (isDemo()) return { dialect: 'sqlite', url: `file:${demoFile()}` }
   const url = process.env.DATABASE_URL || DEFAULT_SQLITE_URL
   if (/^postgres(ql)?:\/\//.test(url)) return { dialect: 'pg', url }
   if (/^(file:|sqlite:)/.test(url) || isRemoteSqlite(url) || !url.includes('://')) return { dialect: 'sqlite', url }
@@ -339,7 +349,7 @@ async function openPostgres(url: string): Promise<Database> {
   }
 }
 
-type Holder = { promise?: Promise<Database>; reboundTo?: Schema }
+type Holder = { promise?: Promise<Database>; reboundTo?: Schema; demo?: DemoState }
 // Kept on globalThis so hot reloads in development reuse the connection.
 const holder = ((globalThis as { __petAdoptDb?: Holder }).__petAdoptDb ??= {})
 
@@ -354,8 +364,15 @@ const tablesFor = (dialect: Dialect): Schema => (dialect === 'pg' ? (pgSchema as
  * ("Cannot convert undefined or null to object"). So the tables are re-bound to the current module
  * when it changes, and a local SQLite file applies any new migrations then too. In production the module never
  * changes, so this is one identity check.
+ *
+ * In demo mode it hands out this instance's throwaway copy, filled first and made again once it is
+ * older than DEMO_RESET_MINUTES (see "Demo mode" below).
  */
 export async function getDatabase(): Promise<Database> {
+  return isDemo() ? demoDatabase() : currentDatabase()
+}
+
+async function currentDatabase(): Promise<Database> {
   const database = await openOnce()
   const t = tablesFor(database.dialect)
   if (database.t === t) return database
@@ -415,5 +432,229 @@ function openOnce(): Promise<Database> {
 export async function closeDatabase() {
   const current = holder.promise
   holder.promise = undefined
+  if (isDemo()) return closeDemoCopy(current)
   if (current) await (await current).close()
+}
+
+// ---- Demo mode -------------------------------------------------------------------------------------
+//
+// PET_ADOPT_DEMO=1 (src/lib/demo.ts): this instance's own throwaway copy of the site. Nothing here
+// runs with the switch off.
+//
+//   - The copy is a SQLite file in os.tmpdir() with a fresh name per process and per reset, opened
+//     like any local file (WAL, the site's and plugins' migrations on open). `next build` creates
+//     nothing: the file is missing, so the public reads fall back to their build-time defaults.
+//   - The first getDatabase() fills it (src/server/demo-site.ts), and so does the first one after it
+//     is DEMO_RESET_MINUTES old: one copy is made at a time and every caller waits for it.
+//   - The fill runs where getDatabase() hands it the copy being filled (the `fill` scope below), so
+//     the data layer it calls does not wait for the fill itself.
+//   - A caller inside an open transaction keeps the copy that transaction runs on.
+//   - The fill runs outside any request (`outside`, captured when this module is first loaded, which
+//     is in register(), before the server answers anything): a reset is set off by whatever request
+//     reaches the database first, which can be a cached read or a background prerender, where Next
+//     refuses clock reads and page refreshes. Outside, the fill is like `pnpm seed`.
+//   - The replaced copy is closed and deleted RETIRE_AFTER_MS later, so a request that fetched it just
+//     before the swap finishes on it instead of failing on a closed client.
+
+type DemoState = {
+  /** The current copy's file (made on first use). */
+  file?: string
+  /** Settles once the current copy is open and filled. Replaced by each new copy. */
+  ready?: Promise<void>
+  /** performance.now() when the current copy was filled; unset while one is being made. */
+  filledAt?: number
+  /** The copy being filled, for the data layer the fill calls. */
+  fill: AsyncLocalStorage<Database>
+  /** The copy an open transaction runs on. */
+  tx: AsyncLocalStorage<{ database: Database; open: boolean }>
+  /** Runs a function outside any request (see above). */
+  outside: <R>(fn: () => R) => R
+  /** Each copy with its transactions tracked (see withDemoScope). */
+  wrapped: WeakMap<Database, Database>
+  /** Replaced copies' files, deleted after RETIRE_AFTER_MS or when the process exits. */
+  retiring: Set<string>
+  /** check:demo shortens RETIRE_AFTER_MS (expireDemoCopyForChecks). */
+  retireAfterMs?: number
+}
+
+/** How long a replaced copy stays open for requests that fetched it just before the swap. */
+const RETIRE_AFTER_MS = 30_000
+/** A reset that failed is tried again this much later (the current copy is kept meanwhile). */
+const RETRY_RESET_MS = 60_000
+/** The only files the demo ever deletes: its own copies in the temporary folder. */
+const DEMO_FILE = /^pet-adopt-demo-\d+-[0-9a-f]{12}\.db$/
+
+function demoState(): DemoState {
+  if (!holder.demo) {
+    const state: DemoState = {
+      fill: new AsyncLocalStorage(),
+      tx: new AsyncLocalStorage(),
+      outside: AsyncLocalStorage.snapshot(),
+      wrapped: new WeakMap(),
+      retiring: new Set(),
+    }
+    holder.demo = state
+    // Leave nothing behind in the temporary folder when the process ends normally.
+    process.once('exit', () => {
+      for (const file of [state.file, ...state.retiring]) removeDemoFiles(file)
+    })
+  }
+  return holder.demo
+}
+// Taken when this module is first loaded (in register(), outside any request), not on first use.
+if (isDemo()) demoState()
+
+function demoFile(): string {
+  const problem = demoProblem()
+  if (problem) throw new Error(problem)
+  const demo = demoState()
+  return (demo.file ??= path.join(os.tmpdir(), `pet-adopt-demo-${process.pid}-${randomBytes(6).toString('hex')}.db`))
+}
+
+/** Deletes a copy's file and SQLite's files beside it. Never anything but a demo copy. */
+function removeDemoFiles(file: string | undefined) {
+  if (!file || path.dirname(file) !== os.tmpdir() || !DEMO_FILE.test(path.basename(file))) return
+  for (const suffix of ['', '-wal', '-shm', '-journal']) {
+    try {
+      rmSync(file + suffix, { force: true })
+    } catch (error) {
+      logError(error, `Could not delete the demo copy ${path.basename(file)}${suffix}`)
+    }
+  }
+}
+
+const copyAge = (demo: DemoState) => (demo.filledAt === undefined ? 0 : performance.now() - demo.filledAt)
+
+async function demoDatabase(): Promise<Database> {
+  const demo = demoState()
+  const filling = demo.fill.getStore()
+  if (filling) return filling
+  const tx = demo.tx.getStore()
+  if (tx?.open) return tx.database
+  // `next build`: open the (missing) file and fail, as any missing local database does.
+  if (isBuildPhase()) return currentDatabase()
+  for (;;) {
+    // A new copy is made at first, and once the current one is too old. While one is being made
+    // (filledAt unset), every caller waits for it.
+    if (!demo.ready || (demo.filledAt !== undefined && copyAge(demo) >= demoResetMinutes() * 60_000)) {
+      const previous = demo.ready ? holder.promise : undefined
+      demo.filledAt = undefined
+      const making = demo.outside(() => makeDemoCopy(demo, previous))
+      demo.ready = making
+      // No copy to fall back on: forget the failure, so the next caller tries again.
+      making.catch(() => {
+        if (demo.ready === making) demo.ready = undefined
+      })
+    }
+    const ready = demo.ready
+    await ready
+    // Another copy was started while this caller waited (only after a failure): wait for that one.
+    if (demo.ready === ready) return withDemoScope(await currentDatabase())
+  }
+}
+
+/**
+ * Opens a new copy in a new file and fills it. On success the previous copy (if any) is retired; on
+ * failure the new file is deleted, and the previous copy is kept for RETRY_RESET_MS more, or, with
+ * none to keep, the next caller tries again.
+ */
+async function makeDemoCopy(demo: DemoState, previous: Promise<Database> | undefined): Promise<void> {
+  const previousFile = demo.file
+  let site: typeof import('@/server/demo-site') | undefined
+  try {
+    const problem = demoProblem()
+    if (problem) throw new Error(problem)
+    site = await import('@/server/demo-site')
+    holder.promise = undefined
+    holder.reboundTo = undefined
+    demo.file = undefined
+    site.beginDemoCopy()
+    const database = await currentDatabase()
+    await demo.fill.run(database, () => site!.fillDemoSite())
+    site.finishDemoCopy()
+    demo.filledAt = performance.now()
+  } catch (error) {
+    const failed = holder.promise
+    const failedFile = demo.file
+    holder.promise = undefined
+    if (failed && failed !== previous) await failed.then((database) => database.close()).catch(() => undefined)
+    if (failedFile !== previousFile) removeDemoFiles(failedFile)
+    site?.abandonDemoCopy()
+    if (previous) {
+      logError(error, 'Could not make a fresh copy of the demo; the current one is kept and the reset is tried again in a minute')
+      holder.promise = previous
+      demo.file = previousFile
+      demo.filledAt = performance.now() - demoResetMinutes() * 60_000 + RETRY_RESET_MS
+      return
+    }
+    demo.file = undefined
+    throw error
+  }
+  if (previous && previousFile) retireDemoCopy(demo, previous, previousFile)
+}
+
+function retireDemoCopy(demo: DemoState, previous: Promise<Database>, file: string) {
+  demo.retiring.add(file)
+  const timer = setTimeout(() => {
+    void previous
+      .then((database) => database.close())
+      .catch(() => undefined)
+      .finally(() => {
+        removeDemoFiles(file)
+        demo.retiring.delete(file)
+      })
+  }, demo.retireAfterMs ?? RETIRE_AFTER_MS)
+  timer.unref?.()
+}
+
+/**
+ * The copy with its transactions tracked: getDatabase() inside one returns this copy, even after a
+ * new one replaced it, so a reset never pulls the database out from under an open transaction.
+ */
+function withDemoScope(database: Database): Database {
+  const demo = demoState()
+  let scoped = demo.wrapped.get(database)
+  if (!scoped) {
+    const tracked: Database = {
+      ...database,
+      withTransaction: (fn, options) => {
+        const scope = { database: tracked, open: true }
+        return demo.tx.run(scope, () => database.withTransaction(fn, options)).finally(() => {
+          scope.open = false
+        })
+      },
+    }
+    demo.wrapped.set(database, tracked)
+    scoped = tracked
+  }
+  return scoped
+}
+
+/** closeDatabase() in demo mode: closes and deletes this copy and empties the pictures (scripts, checks). */
+async function closeDemoCopy(current: Promise<Database> | undefined) {
+  const demo = demoState()
+  const file = demo.file
+  demo.file = undefined
+  demo.ready = undefined
+  demo.filledAt = undefined
+  holder.reboundTo = undefined
+  if (current) await current.then((database) => database.close()).catch(() => undefined)
+  removeDemoFiles(file)
+  const { dropDemoCopy } = await import('@/server/demo-site')
+  dropDemoCopy()
+}
+
+/**
+ * For check:demo: makes the next getDatabase() replace the copy, as if it were DEMO_RESET_MINUTES
+ * old. `retireAfterMs` shortens how long the replaced copy stays open before it is deleted.
+ */
+export function expireDemoCopyForChecks(opts: { retireAfterMs?: number } = {}): void {
+  const demo = demoState()
+  if (opts.retireAfterMs !== undefined) demo.retireAfterMs = opts.retireAfterMs
+  if (demo.filledAt !== undefined) demo.filledAt = performance.now() - demoResetMinutes() * 60_000
+}
+
+/** The current demo copy's file, for logs and checks (null outside demo mode or before it exists). */
+export function demoCopyFile(): string | null {
+  return isDemo() ? (holder.demo?.file ?? null) : null
 }

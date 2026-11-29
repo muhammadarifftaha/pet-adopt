@@ -16,6 +16,7 @@ import { ROLE_INFO, asRole, type EmailSender, type Role } from '@pet-adopt/plugi
 import { and, eq, gt, like, lt } from 'drizzle-orm'
 
 import { getDatabase } from '@/db/client'
+import { isDemo } from '@/lib/demo'
 import { adminPath } from '@/lib/paths'
 
 import { getAuth, SITE_URL } from './auth'
@@ -72,7 +73,8 @@ export async function createInvite(userId: string): Promise<{ url: string; expir
 export async function sendInvite(userId: string, inviterName: string, sender?: EmailSender | null): Promise<InviteResult> {
   const { url, expiresAt, user } = await createInvite(userId)
   const via = sender === undefined ? await getEmailSender() : sender
-  if (!via) return { sent: false, url, expiresAt, problem: 'This site cannot send email yet (Settings > Email).' }
+  // The demo sends no email (getEmailSender answers null there), and nothing can set it up.
+  if (!via) return { sent: false, url, expiresAt, problem: isDemo() ? 'Email is turned off in the demo.' : 'This site cannot send email yet (Settings > Email).' }
   try {
     const email = await renderPurposeEmail({
       purpose: 'invite',

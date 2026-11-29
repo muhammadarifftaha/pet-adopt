@@ -2,6 +2,18 @@
 export async function register() {
   if (process.env.NEXT_RUNTIME !== 'nodejs') return
 
+  // Demo mode (PET_ADOPT_DEMO=1, src/lib/demo.ts): anyone can open the admin, so the server refuses
+  // to start while a setting points at a real database or bucket, in development and production
+  // alike. The data layer refuses them too (src/db/client.ts, src/server/storage.ts).
+  const { demoProblem, isDemo } = await import('@/lib/demo')
+  const demo = isDemo()
+  if (demo) {
+    const problem = demoProblem()
+    if (problem) throw new Error(problem)
+    // Loaded here, outside any request: the demo's resets run in this context (see client.ts).
+    await import('@/db/client')
+  }
+
   // A configuration mistake must stop a production server from starting, not be logged and
   // ignored: otherwise the public pages work, every sign-in fails, and nothing says why. This
   // throws for a weak or missing BETTER_AUTH_SECRET, and loading the module throws for a missing
@@ -11,7 +23,8 @@ export async function register() {
 
   // Uploads live only in S3-compatible storage. Production refuses to start with missing or
   // malformed S3_* settings; development says so once and keeps going (pages work, images 502).
-  {
+  // The demo keeps its pictures in memory and has no S3_* settings to check.
+  if (!demo) {
     const { s3Settings } = await import('@/server/storage')
     try {
       s3Settings()
@@ -38,20 +51,36 @@ export async function register() {
   // share production's database (which migrate-on-build.ts keeps away from on purpose).
   if (process.env.NEXT_PHASE === 'phase-production-build') return
 
-  // The first account. Unattended installs set SEED_ADMIN_EMAIL and SEED_ADMIN_PASSWORD and get it
-  // made here. Otherwise, while no account exists, the setup link (src/server/setup.ts) is printed
-  // to this log: only someone who can read it can claim the new site.
-  try {
-    const { ensureOwner } = await import('@/server/users')
-    await ensureOwner()
-    const { announceSetupLink, ensureSetupLink } = await import('@/server/setup')
-    const link = await ensureSetupLink()
-    if (link) announceSetupLink(link)
-  } catch (error) {
-    // Most likely the schema is not there yet (run `pnpm migrate` first on Postgres). Log a short
-    // description, never the error object: database errors carry the bound values.
-    const { logError } = await import('@/server/result')
-    logError(error, 'Could not create the first account or the setup link')
+  if (demo) {
+    // The demo has its account from the start (the shared one visitors open the admin as), so
+    // there is no first account to make from SEED_ADMIN_* and no setup link. Opening the database
+    // makes and fills this instance's throwaway copy; any later request would do it too, so a
+    // failure here is logged and tried again then.
+    try {
+      const { demoCopyFile, getDatabase } = await import('@/db/client')
+      const { demoResetEvery } = await import('@/lib/demo')
+      await getDatabase()
+      console.log(`Demo mode: a throwaway copy of the sample site in ${demoCopyFile()}, pictures in memory, made again ${demoResetEvery()}.`)
+    } catch (error) {
+      const { logError } = await import('@/server/result')
+      logError(error, 'Could not make the demo copy')
+    }
+  } else {
+    // The first account. Unattended installs set SEED_ADMIN_EMAIL and SEED_ADMIN_PASSWORD and get it
+    // made here. Otherwise, while no account exists, the setup link (src/server/setup.ts) is printed
+    // to this log: only someone who can read it can claim the new site.
+    try {
+      const { ensureOwner } = await import('@/server/users')
+      await ensureOwner()
+      const { announceSetupLink, ensureSetupLink } = await import('@/server/setup')
+      const link = await ensureSetupLink()
+      if (link) announceSetupLink(link)
+    } catch (error) {
+      // Most likely the schema is not there yet (run `pnpm migrate` first on Postgres). Log a short
+      // description, never the error object: database errors carry the bound values.
+      const { logError } = await import('@/server/result')
+      logError(error, 'Could not create the first account or the setup link')
+    }
   }
 
   // Search text is folded in JavaScript, so rows saved before migration 0011 are filled here.

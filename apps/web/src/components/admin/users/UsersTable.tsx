@@ -15,6 +15,7 @@ import {
   AlertDialogTitle,
   AlertDialogTrigger,
 } from "@pet-adopt/ui/components/alert-dialog";
+import { DemoNotice } from "@/components/admin/DemoNotice";
 import { UserAvatar } from "@/components/admin/UserAvatar";
 import { Badge } from "@pet-adopt/ui/components/badge";
 import { Button } from "@pet-adopt/ui/components/button";
@@ -32,11 +33,24 @@ import { useWhen } from "@/components/admin/site-time";
 
 // The admin list of accounts. Every rule (the last admin stays, roles, password length) is
 // enforced on the server; the screen shows its messages and warns before you lock yourself out.
-// Results go to one status line: polite for success, an alert for failures.
+// Results go to one status line: polite for success, an alert for failures. In the public demo,
+// `demoAccountId` is the shared account everyone is signed in as: its row keeps Edit (the name only)
+// and a short note instead of the other buttons.
 
 type Announce = (message: string, isError?: boolean) => void;
 
-export function UsersTable({ users, meId, minPasswordLength }: { users: UserListItem[]; meId: string; minPasswordLength: number }) {
+export function UsersTable({
+  users,
+  meId,
+  minPasswordLength,
+  demoAccountId = null,
+}: {
+  users: UserListItem[];
+  meId: string;
+  minPasswordLength: number;
+  /** The demo account, in the public demo only (null otherwise). */
+  demoAccountId?: string | null;
+}) {
   const when = useWhen();
   const router = useRouter();
   // `id` changes with every message, so the same text twice is announced twice.
@@ -71,6 +85,16 @@ export function UsersTable({ users, meId, minPasswordLength }: { users: UserList
   };
   const actions = (user: UserListItem) => {
     const isMe = user.id === meId;
+    if (user.id === demoAccountId) {
+      return (
+        <>
+          <EditUserDialog user={user} isMe={isMe} demoAccount onDone={done} />
+          <DemoNotice as="span" className="px-2 py-1 text-xs">
+            Shared demo account: only its name can change.
+          </DemoNotice>
+        </>
+      );
+    }
     return (
       <>
         <EditUserDialog user={user} isMe={isMe} onDone={done} />

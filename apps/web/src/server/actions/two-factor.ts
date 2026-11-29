@@ -7,6 +7,8 @@ import { asRole, ROLE_INFO } from '@pet-adopt/plugin-sdk'
 import { headers } from 'next/headers'
 import QRCode from 'qrcode'
 
+import { assertNotDemo } from '@/lib/demo'
+
 import { quoted, recordActivity } from '../activity'
 import { getAuth } from '../auth'
 import { authErrorCode, isAuthError } from '../auth-errors'
@@ -46,6 +48,10 @@ export type TwoFactorSetup = {
 
 const CODE_HINT = 'Enter the 6-digit code from your authenticator app, or one of your backup codes.'
 
+// Demo mode: every visitor signs in as the one shared account, so nobody may put a code on it (or
+// take it off, or decide who needs one). Each action below refuses first, before any other work.
+const DEMO_WHY = 'every visitor shares one account'
+
 function text(raw: Record<string, unknown>, key: string): string {
   const value = raw[key]
   return typeof value === 'string' ? value : ''
@@ -82,6 +88,7 @@ async function withPassword<T>(user: SessionUser, password: string, call: () => 
  */
 export async function verifyTwoFactorAction(input: { code: string; trustDevice?: boolean }): Promise<ActionResult<SessionUser>> {
   return run(async () => {
+    assertNotDemo('Two-factor sign-in', DEMO_WHY)
     const raw = asRecord(input)
     const typed = text(raw, 'code').slice(0, 100)
     const trustDevice = raw.trustDevice === true
@@ -161,6 +168,7 @@ export async function getTwoFactorStatusAction(): Promise<ActionResult<TwoFactor
  */
 export async function startTwoFactorSetupAction(input: { password: string }): Promise<ActionResult<TwoFactorSetup>> {
   return run(async () => {
+    assertNotDemo('Two-factor sign-in', DEMO_WHY)
     const user = await requireUser()
     if (user.twoFactorEnabled) throw new UserError('Two-factor sign-in is already on.')
     const password = text(asRecord(input), 'password')
@@ -188,6 +196,7 @@ export async function startTwoFactorSetupAction(input: { password: string }): Pr
 /** Step two: `{ code }` from the app. Turns two-factor on; other trusted browsers are forgotten. */
 export async function confirmTwoFactorSetupAction(input: { code: string }): Promise<ActionResult> {
   return run(async () => {
+    assertNotDemo('Two-factor sign-in', DEMO_WHY)
     const user = await requireUser()
     if (user.twoFactorEnabled) return
     const code = normalizeTotpCode(text(asRecord(input), 'code').slice(0, 100))
@@ -213,6 +222,7 @@ export async function confirmTwoFactorSetupAction(input: { code: string }): Prom
 /** `{ password }`. Not possible while your role requires two-factor. Forgets trusted browsers. */
 export async function disableTwoFactorAction(input: { password: string }): Promise<ActionResult> {
   return run(async () => {
+    assertNotDemo('Two-factor sign-in', DEMO_WHY)
     const user = await requireUser()
     if (!user.twoFactorEnabled) return
     if (await roleRequiresTwoFactor(user.role)) {
@@ -229,6 +239,7 @@ export async function disableTwoFactorAction(input: { password: string }): Promi
 /** `{ password }`. Ten new backup codes; the old ones stop working. */
 export async function regenerateBackupCodesAction(input: { password: string }): Promise<ActionResult<{ backupCodes: string[] }>> {
   return run(async () => {
+    assertNotDemo('Two-factor sign-in', DEMO_WHY)
     const user = await requireUser()
     if (!user.twoFactorEnabled) throw new UserError('Turn on two-factor sign-in first.')
     const password = text(asRecord(input), 'password')
@@ -255,6 +266,7 @@ export async function getTwoFactorRolesAction(): Promise<ActionResult<Role[]>> {
  */
 export async function saveTwoFactorRolesAction(input: { roles: string[] }): Promise<ActionResult<Role[]>> {
   return run(async () => {
+    assertNotDemo('Requiring two-factor sign-in', DEMO_WHY)
     const actor = await requirePermission('users:edit')
     const { before, after } = await saveTwoFactorRoles(asRecord(input).roles)
     if (before.join() !== after.join()) {
@@ -277,6 +289,7 @@ export async function saveTwoFactorRolesAction(input: { roles: string[] }): Prom
  */
 export async function resetUserTwoFactorAction(id: string): Promise<ActionResult> {
   return run(async () => {
+    assertNotDemo('Two-factor sign-in', DEMO_WHY)
     const actor = await requirePermission('users:edit')
     if (typeof id !== 'string' || !id || id.length > 64) throw new UserError('User not found.')
     if (id === actor.id) throw new UserError('Turn off your own two-factor sign-in on your Account page.')

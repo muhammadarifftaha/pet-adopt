@@ -9,6 +9,7 @@ import sharp from 'sharp'
 
 import { getDatabase } from '@/db/client'
 import { PetStatus } from '@/lib/options'
+import { pagePath, petsPath } from '@/lib/paths'
 import { slugify } from '@/lib/slugify'
 import { mix, resolveTheme } from '@/lib/theme'
 
@@ -223,6 +224,28 @@ export async function addSamplePets(log: (line: string) => void = () => {}): Pro
 
 const ABOUT_SLUG = 'about'
 const ABOUT_TITLE = 'About'
+
+/**
+ * The sample site's settings (an updateSettings payload): `pnpm seed` fills them in while the
+ * settings are still the defaults, and the demo (src/server/demo-site.ts) on every fresh copy.
+ */
+export function sampleSiteSettings() {
+  return {
+    siteName: 'Happy Tails Rescue',
+    tagline: 'Every pet deserves a loving home',
+    theme: 'sunrise',
+    // Placeholder number: replace it in Site settings.
+    whatsappNumber: '0120000000',
+    whatsappMessage: "Hi! I'm interested in adopting {pet}.",
+    address: '12 Jalan Contoh\n47400 Petaling Jaya\nSelangor',
+    openingHours: 'Sat & Sun, 10am - 5pm\nWeekdays by appointment',
+    nav: [
+      { label: 'Pets', href: petsPath() },
+      { label: 'About', href: pagePath(ABOUT_SLUG) },
+    ],
+    footerText: 'Adopt, do not shop.',
+  }
+}
 
 /** The sample About page's layout. Its block ids are fixed (the page builder makes random ones). */
 const ABOUT_LAYOUT = {

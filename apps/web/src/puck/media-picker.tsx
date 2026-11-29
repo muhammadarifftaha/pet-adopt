@@ -7,6 +7,7 @@ import useSWR, { useSWRConfig } from 'swr'
 import { listMediaAction, uploadMediaAction } from '@/server/actions/media'
 import type { MediaItem } from '@/server/types'
 
+import { useEditorDemo } from './demo-mode'
 import type { MediaValue } from './types'
 
 /** Images per page of the library. */
@@ -93,6 +94,8 @@ export function MediaPicker({
 }
 
 function PickerPanel({ id, onChoose }: { id: string; onChoose: (doc: MediaItem) => void }) {
+  // The public demo turns uploads off (the server refuses them): a short notice replaces the form.
+  const demo = useEditorDemo()
   const { mutate } = useSWRConfig()
   const [search, setSearch] = useState('')
   const [page, setPage] = useState(1)
@@ -149,70 +152,74 @@ function PickerPanel({ id, onChoose }: { id: string; onChoose: (doc: MediaItem) 
   const lastPage = data?.totalPages ?? 1
   return (
     <div id={id} className="media-picker-panel">
-      <div className="media-picker-upload" role="group" aria-labelledby={`${id}-upload-title`}>
-        <p id={`${id}-upload-title`} className="media-picker-subtitle">
-          Upload a new image
-        </p>
-        {errors.general ? (
-          <p role="alert" className="media-picker-error">
-            {errors.general}
+      {demo ? (
+        <p className="media-picker-demo">Uploading images is turned off in the demo: the library comes with the sample pictures.</p>
+      ) : (
+        <div className="media-picker-upload" role="group" aria-labelledby={`${id}-upload-title`}>
+          <p id={`${id}-upload-title`} className="media-picker-subtitle">
+            Upload a new image
           </p>
-        ) : null}
-        <label htmlFor={altId}>Description of the image (required)</label>
-        <input
-          ref={altRef}
-          id={altId}
-          type="text"
-          value={alt}
-          autoComplete="off"
-          aria-required="true"
-          aria-invalid={errors.alt ? true : undefined}
-          aria-describedby={`${altId}-hint${errors.alt ? ` ${altId}-error` : ''}`}
-          onChange={(event) => {
-            setAlt(event.target.value)
-            if (errors.alt) setErrors((current) => ({ ...current, alt: undefined }))
-          }}
-        />
-        <span id={`${altId}-hint`} className="media-picker-hint">
-          Read aloud to people who cannot see it, for example “Orange kitten asleep on a blue blanket”.
-        </span>
-        {errors.alt ? (
-          <span id={`${altId}-error`} role="alert" className="media-picker-error">
-            {errors.alt}
+          {errors.general ? (
+            <p role="alert" className="media-picker-error">
+              {errors.general}
+            </p>
+          ) : null}
+          <label htmlFor={altId}>Description of the image (required)</label>
+          <input
+            ref={altRef}
+            id={altId}
+            type="text"
+            value={alt}
+            autoComplete="off"
+            aria-required="true"
+            aria-invalid={errors.alt ? true : undefined}
+            aria-describedby={`${altId}-hint${errors.alt ? ` ${altId}-error` : ''}`}
+            onChange={(event) => {
+              setAlt(event.target.value)
+              if (errors.alt) setErrors((current) => ({ ...current, alt: undefined }))
+            }}
+          />
+          <span id={`${altId}-hint`} className="media-picker-hint">
+            Read aloud to people who cannot see it, for example “Orange kitten asleep on a blue blanket”.
           </span>
-        ) : null}
-        <label htmlFor={fileId}>Image file (required)</label>
-        <input
-          ref={fileRef}
-          id={fileId}
-          name="file"
-          type="file"
-          accept={ACCEPT}
-          aria-required="true"
-          aria-invalid={errors.file ? true : undefined}
-          aria-describedby={`${fileId}-hint${errors.file ? ` ${fileId}-error` : ''}`}
-          onChange={() => {
-            if (errors.file) setErrors((current) => ({ ...current, file: undefined }))
-          }}
-        />
-        <span id={`${fileId}-hint`} className="media-picker-hint">
-          JPEG, PNG, WebP or GIF, up to 10 MB.
-        </span>
-        {errors.file ? (
-          <span id={`${fileId}-error`} role="alert" className="media-picker-error">
-            {errors.file}
+          {errors.alt ? (
+            <span id={`${altId}-error`} role="alert" className="media-picker-error">
+              {errors.alt}
+            </span>
+          ) : null}
+          <label htmlFor={fileId}>Image file (required)</label>
+          <input
+            ref={fileRef}
+            id={fileId}
+            name="file"
+            type="file"
+            accept={ACCEPT}
+            aria-required="true"
+            aria-invalid={errors.file ? true : undefined}
+            aria-describedby={`${fileId}-hint${errors.file ? ` ${fileId}-error` : ''}`}
+            onChange={() => {
+              if (errors.file) setErrors((current) => ({ ...current, file: undefined }))
+            }}
+          />
+          <span id={`${fileId}-hint`} className="media-picker-hint">
+            JPEG, PNG, WebP or GIF, up to 10 MB.
           </span>
-        ) : null}
-        <div>
-          <button type="button" aria-disabled={uploading} onClick={() => void upload()}>
-            {uploading ? 'Uploading…' : 'Upload and use'}
-          </button>
+          {errors.file ? (
+            <span id={`${fileId}-error`} role="alert" className="media-picker-error">
+              {errors.file}
+            </span>
+          ) : null}
+          <div>
+            <button type="button" aria-disabled={uploading} onClick={() => void upload()}>
+              {uploading ? 'Uploading…' : 'Upload and use'}
+            </button>
+          </div>
         </div>
-      </div>
+      )}
 
       <div className="media-picker-library" role="group" aria-labelledby={`${id}-library-title`}>
         <p id={`${id}-library-title`} className="media-picker-subtitle">
-          Or choose from the library
+          {demo ? 'Choose from the library' : 'Or choose from the library'}
         </p>
         <label htmlFor={searchId}>Search images by name or description</label>
         <input
@@ -233,7 +240,7 @@ function PickerPanel({ id, onChoose }: { id: string; onChoose: (doc: MediaItem) 
         {isLoading && !data ? (
           <p role="status">Loading images…</p>
         ) : data && !data.docs.length ? (
-          <p>{query ? 'No images match that search.' : 'No uploads yet. Add one above.'}</p>
+          <p>{query ? 'No images match that search.' : demo ? 'No images in the library.' : 'No uploads yet. Add one above.'}</p>
         ) : data ? (
           <ul className="media-picker-grid" aria-busy={isLoading || undefined}>
             {data.docs.map((doc) => (

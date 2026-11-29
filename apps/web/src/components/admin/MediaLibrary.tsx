@@ -5,6 +5,8 @@ import React from 'react'
 import { FiSearch } from 'react-icons/fi'
 
 import { mediaSearchParsers } from '@/app/(admin)/admin/media/search-params'
+import { DemoNotice } from '@/components/admin/DemoNotice'
+import { useDemo } from '@/components/admin/demo-mode'
 import { EmptyState } from '@/components/admin/EmptyState'
 import { MediaGrid } from '@/components/admin/MediaGrid'
 import { MediaPager } from '@/components/admin/MediaPager'
@@ -18,13 +20,15 @@ import { useMediaList, type MediaListSeed } from '@/lib/admin/use-media-list'
 // &perPage=) through nuqs, written shallowly (the server is not asked), and the images are fetched
 // and cached with SWR (`useMediaList`). The server page only seeds the first render. The search box
 // matches the image's name and its description; typing updates the URL after a short pause, Enter
-// at once, and a new search goes back to page 1.
+// at once, and a new search goes back to page 1. In the demo uploads are turned off: a note above the
+// grid replaces the Upload button (the library comes with the sample pictures).
 
 const SEARCH_DEBOUNCE_MS = 300
 
 export function MediaLibrary({ initialFilters, initialData }: MediaListSeed) {
   const { filters, data, error, isLoading, mutate } = useMediaList({ initialFilters, initialData })
   const [query, setQuery] = useQueryStates(mediaSearchParsers)
+  const demo = useDemo()
 
   // A page past the end (the last images on it were deleted, or an old link): step back.
   const lastPage = data && data.totalDocs > 0 && data.page > data.totalPages ? data.totalPages : null
@@ -77,18 +81,19 @@ export function MediaLibrary({ initialFilters, initialData }: MediaListSeed) {
   const searching = filters.search.trim() !== ''
   return (
     <>
+      {demo ? <DemoNotice className="mb-4" what="Uploading images" why="the library comes with the sample pictures" /> : null}
       <MediaGrid
         items={data.docs.map((item) => ({ id: item.id, thumbnailUrl: item.thumbnailUrl, alt: item.alt, name: item.name }))}
         pageKey={`${filters.page}-${filters.perPage}-${filters.search}`}
         // Dim only while a new search or page loads (the previous one stays shown), not on background refetches.
         busy={isLoading && data.docs.length > 0}
-        toolbarStart={<UploadPhotosDialog />}
+        toolbarStart={demo ? undefined : <UploadPhotosDialog />}
         toolbarEnd={search}
         empty={
           searching ? (
             <EmptyState title="No images match">Nothing is named or described “{filters.search.trim()}”. Try another word.</EmptyState>
           ) : (
-            <EmptyState title="No images yet">Upload a photo to get started.</EmptyState>
+            <EmptyState title="No images yet">{demo ? 'The sample pictures come back when the demo resets.' : 'Upload a photo to get started.'}</EmptyState>
           )
         }
       />

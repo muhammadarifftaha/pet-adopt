@@ -1,7 +1,9 @@
 import type { Metadata } from "next";
 import React from "react";
 
+import { DemoBanner } from "@/components/demo/DemoBanner";
 import { ThemeStyle } from "@/components/site/ThemeStyle";
+import { demoResetMinutes, isDemo } from "@/lib/demo";
 import { getSettings, siteIcons } from "@/lib/queries";
 
 // Same styling setup as the (admin) layout: Tailwind and the shadcn tokens bridged to the site
@@ -52,9 +54,11 @@ export default async function AuthLayout({
         >
           Skip to main content
         </a>
+        {/* The public demo (PET_ADOPT_DEMO=1) says so above the header, after the skip link. */}
+        {isDemo() ? <DemoBanner resetMinutes={demoResetMinutes()} /> : null}
         <header className="w-full flex items-start justify-between py-2 px-4 border-b border-border text-muted-foreground">
           <p className="text-sm">{settings.siteName} </p>
-          <AuthNav />
+          <AuthNav demo={isDemo()} />
         </header>
         <main id="main-content" tabIndex={-1} className="flex flex-auto items-center justify-center px-4 py-12 w-full">
           {/* A fresh screen on every navigation, as before Cache Components: "Check your email"

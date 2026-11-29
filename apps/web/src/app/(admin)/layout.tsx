@@ -2,7 +2,9 @@ import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import React from "react";
 
+import { DemoBanner } from "@/components/demo/DemoBanner";
 import { ThemeStyle } from "@/components/site/ThemeStyle";
+import { demoResetMinutes, isDemo } from "@/lib/demo";
 import { getSettings, siteIcons } from "@/lib/queries";
 import { getSessionUser } from "@/server/session";
 import { needsTwoFactorSetup } from "@/server/two-factor";
@@ -62,6 +64,8 @@ export default async function AdminRootLayout({
       </head>
       {/* The page background, text colour and font come from the shadcn tokens, which follow the theme. */}
       <body className="min-h-screen bg-background font-sans text-foreground antialiased">
+        {/* The public demo (PET_ADOPT_DEMO=1) says so at the top of every admin screen. */}
+        {isDemo() ? <DemoBanner resetMinutes={demoResetMinutes()} besideSidebar /> : null}
         <Providers userId={user.id} timeZone={settings.timeZone}>
           {setupFirst ? <TwoFactorRequired user={user} siteName={settings.siteName} /> : children}
         </Providers>

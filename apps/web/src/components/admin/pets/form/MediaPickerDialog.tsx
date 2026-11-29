@@ -16,6 +16,8 @@ import {
 import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel } from "@pet-adopt/ui/components/field";
 import { Input } from "@pet-adopt/ui/components/input";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@pet-adopt/ui/components/tabs";
+import { DemoNotice } from "@/components/admin/DemoNotice";
+import { useDemo } from "@/components/admin/demo-mode";
 import { callAction } from "@/lib/admin/call-action";
 import { MEDIA_CACHE_KEY, useInvalidateMedia } from "@/lib/admin/media-cache";
 import { unwrapResult } from "@/lib/unwrap-result";
@@ -44,6 +46,7 @@ function useDebounced<T>(value: T, ms: number) {
 // Pick images from the media library, or upload a new one. A real dialog (focus is trapped, Escape
 // closes it, focus returns to the button that opened it), and every image is a checkbox, so it works
 // with a keyboard and a screen reader: no drag and drop, no clickable pictures without a name.
+// In the demo uploads are turned off: the Upload new tab holds a note instead of the form.
 export function MediaPickerDialog({
   open,
   onOpenChange,
@@ -92,6 +95,7 @@ function PickerBody({
   onCancel: () => void;
 }) {
   const invalidateMedia = useInvalidateMedia();
+  const demo = useDemo();
   const single = max === 1;
 
   const [tab, setTab] = React.useState("library");
@@ -277,57 +281,61 @@ function PickerBody({
         </TabsContent>
 
         <TabsContent value="upload" className="pt-2">
-          <form onSubmit={upload} noValidate className="flex flex-col gap-4">
-            {uploadErrors.general ? (
-              <p role="alert" className="text-sm text-destructive">
-                {uploadErrors.general}
-              </p>
-            ) : null}
-            <FieldGroup>
-              <Field data-invalid={uploadErrors.file ? true : undefined}>
-                <FieldLabel htmlFor="media-upload-file">
-                  Image file<span className="font-normal text-muted-foreground"> (required)</span>
-                </FieldLabel>
-                <FieldDescription id="media-upload-file-description">
-                  JPEG, PNG, WebP or GIF, up to 10 MB.
-                </FieldDescription>
-                <Input
-                  id="media-upload-file"
-                  ref={fileRef}
-                  type="file"
-                  accept="image/jpeg,image/png,image/webp,image/gif"
-                  aria-required="true"
-                  aria-invalid={Boolean(uploadErrors.file)}
-                  aria-describedby={`media-upload-file-description${uploadErrors.file ? " media-upload-file-error" : ""}`}
-                />
-                <FieldError id="media-upload-file-error" errors={[{ message: uploadErrors.file }]} />
-              </Field>
-              <Field data-invalid={uploadErrors.alt ? true : undefined}>
-                <FieldLabel htmlFor="media-upload-alt">
-                  Description of the image<span className="font-normal text-muted-foreground"> (required)</span>
-                </FieldLabel>
-                <FieldDescription id="media-upload-alt-description">
-                  Read aloud to people who cannot see the picture, for example “Orange kitten asleep on a blue blanket”.
-                </FieldDescription>
-                <Input
-                  id="media-upload-alt"
-                  value={alt}
-                  onChange={(event) => setAlt(event.target.value)}
-                  autoComplete="off"
-                  aria-required="true"
-                  aria-invalid={Boolean(uploadErrors.alt)}
-                  aria-describedby={`media-upload-alt-description${uploadErrors.alt ? " media-upload-alt-error" : ""}`}
-                />
-                <FieldError id="media-upload-alt-error" errors={[{ message: uploadErrors.alt }]} />
-              </Field>
-            </FieldGroup>
-            <div>
-              {/* aria-disabled, not disabled: focus stays on the button (and in the dialog) while it works. */}
-              <Button type="submit" aria-disabled={uploading || undefined}>
-                {uploading ? "Uploading…" : "Upload image"}
-              </Button>
-            </div>
-          </form>
+          {demo ? (
+            <DemoNotice what="Uploading images" why="the library comes with the sample pictures" />
+          ) : (
+            <form onSubmit={upload} noValidate className="flex flex-col gap-4">
+              {uploadErrors.general ? (
+                <p role="alert" className="text-sm text-destructive">
+                  {uploadErrors.general}
+                </p>
+              ) : null}
+              <FieldGroup>
+                <Field data-invalid={uploadErrors.file ? true : undefined}>
+                  <FieldLabel htmlFor="media-upload-file">
+                    Image file<span className="font-normal text-muted-foreground"> (required)</span>
+                  </FieldLabel>
+                  <FieldDescription id="media-upload-file-description">
+                    JPEG, PNG, WebP or GIF, up to 10 MB.
+                  </FieldDescription>
+                  <Input
+                    id="media-upload-file"
+                    ref={fileRef}
+                    type="file"
+                    accept="image/jpeg,image/png,image/webp,image/gif"
+                    aria-required="true"
+                    aria-invalid={Boolean(uploadErrors.file)}
+                    aria-describedby={`media-upload-file-description${uploadErrors.file ? " media-upload-file-error" : ""}`}
+                  />
+                  <FieldError id="media-upload-file-error" errors={[{ message: uploadErrors.file }]} />
+                </Field>
+                <Field data-invalid={uploadErrors.alt ? true : undefined}>
+                  <FieldLabel htmlFor="media-upload-alt">
+                    Description of the image<span className="font-normal text-muted-foreground"> (required)</span>
+                  </FieldLabel>
+                  <FieldDescription id="media-upload-alt-description">
+                    Read aloud to people who cannot see the picture, for example “Orange kitten asleep on a blue blanket”.
+                  </FieldDescription>
+                  <Input
+                    id="media-upload-alt"
+                    value={alt}
+                    onChange={(event) => setAlt(event.target.value)}
+                    autoComplete="off"
+                    aria-required="true"
+                    aria-invalid={Boolean(uploadErrors.alt)}
+                    aria-describedby={`media-upload-alt-description${uploadErrors.alt ? " media-upload-alt-error" : ""}`}
+                  />
+                  <FieldError id="media-upload-alt-error" errors={[{ message: uploadErrors.alt }]} />
+                </Field>
+              </FieldGroup>
+              <div>
+                {/* aria-disabled, not disabled: focus stays on the button (and in the dialog) while it works. */}
+                <Button type="submit" aria-disabled={uploading || undefined}>
+                  {uploading ? "Uploading…" : "Upload image"}
+                </Button>
+              </div>
+            </form>
+          )}
         </TabsContent>
       </Tabs>
 

@@ -1,6 +1,7 @@
 import { LoginForm } from "@/components/auth/LoginForm";
 import { ProviderSignIn } from "@/components/auth/ProviderSignIn";
 import { errorCode, providerSignInError } from "@/lib/auth-provider-errors";
+import { demoResetEvery, isDemo } from "@/lib/demo";
 import { listEnabledProviders } from "@/server/auth-providers";
 import { safeRedirectPath } from "@/lib/links";
 import { getSettings } from "@/lib/queries";
@@ -11,6 +12,8 @@ import { getSessionUser } from "@/server/session";
 import { DELETION_GRACE_DAYS } from "@/server/users";
 import { hasAccounts } from "@/server/setup";
 import { logError } from "@/server/result";
+
+import { DemoSignIn } from "./DemoSignIn";
 
 // Per request, and may wait for its data: see `instant` in the root layout.
 export const instant = false;
@@ -25,6 +28,16 @@ export default async function AdminLoginPage({
   await connection();
   // Someone who is already signed in has nothing to do here.
   if (await getSessionUser()) goTo(safeRedirectPath((await searchParams).redirect));
+  // The public demo (src/lib/demo.ts): one button that opens the admin as the shared demo account,
+  // instead of the password form and the providers (both are refused there).
+  if (isDemo()) {
+    const { redirect } = await searchParams;
+    return (
+      <div className="w-full h-full flex flex-col items-center justify-center gap-4 p-4">
+        <DemoSignIn redirectTo={safeRedirectPath(redirect)} resetEvery={demoResetEvery()} />
+      </div>
+    );
+  }
   // A new site has no accounts: the first one is made with the setup link (src/server/setup.ts).
   // If that cannot be read, show the form: signing in then reports the problem.
   const accounts = await hasAccounts().catch((failure: unknown) => {

@@ -6,6 +6,7 @@ import React, { createContext, useCallback, useContext, useEffect, useMemo, useR
 
 import type { EmailPurpose, RenderContext } from '@/lib/email-template'
 import { adminPath } from '@/lib/paths'
+import { useEditorDemo } from '@/puck/demo-mode'
 import { emailBuilderConfig, type EmailBuilderMetadata } from '@/puck/email-config'
 import { saveEmailTemplateAction, saveSystemEmailAction, sendEmailTemplateTestAction } from '@/server/actions/email-templates'
 
@@ -78,6 +79,8 @@ function HeaderActions() {
   const [running, setRunning] = useState<'save' | 'test' | null>(null)
   const [to, setTo] = useState(defaultTo)
   const { show, toast } = useEditorToast()
+  // The public demo sends no email: a short note stands in for Send test (the server refuses it).
+  const demo = useEditorDemo()
 
   const failed = (verb: string, result: { error: string; fieldErrors?: Record<string, string> }) => {
     const problems = problemsOf(result.fieldErrors)
@@ -126,13 +129,19 @@ function HeaderActions() {
         <span className="editor-msg">View only: your role cannot change email templates.</span>
       ) : (
         <>
-          <label className="email-test-label" htmlFor="email-test-to">
-            Send test to
-          </label>
-          <input id="email-test-to" className="email-test-to" type="email" value={to} onChange={(event) => setTo(event.target.value)} autoComplete="email" />
-          <button type="button" aria-disabled={pending} onClick={sendTest}>
-            {pending && running === 'test' ? 'Sending…' : 'Send test'}
-          </button>
+          {demo ? (
+            <span className="editor-msg">Sending a test is turned off in the demo.</span>
+          ) : (
+            <>
+              <label className="email-test-label" htmlFor="email-test-to">
+                Send test to
+              </label>
+              <input id="email-test-to" className="email-test-to" type="email" value={to} onChange={(event) => setTo(event.target.value)} autoComplete="email" />
+              <button type="button" aria-disabled={pending} onClick={sendTest}>
+                {pending && running === 'test' ? 'Sending…' : 'Send test'}
+              </button>
+            </>
+          )}
           <button
             ref={saveButton}
             type="button"

@@ -14,6 +14,7 @@ import { lookup } from 'node:dns/promises'
 import { isIP } from 'node:net'
 
 import { getDatabase } from '@/db/client'
+import { isDemo } from '@/lib/demo'
 import { getEmailPlugin } from '@/plugins/registry'
 
 import { isPrivateAddress } from './avatars'
@@ -425,8 +426,13 @@ export async function sendsToLocalServer(): Promise<boolean> {
 /**
  * The site's email sender, or null when nothing is set up (the site then does not offer email, such
  * as reset links, rather than offer it and fail). A ready email plugin wins; otherwise built-in SMTP.
+ *
+ * Always null in the demo (src/lib/demo.ts), whatever the settings, the environment or the plugins
+ * say: anyone can use its admin, so it must never send mail. The site then behaves as one without
+ * email (no confirmed-email rule, invites as links to copy, forms send nothing).
  */
 export async function getEmailSender(): Promise<EmailSender | null> {
+  if (isDemo()) return null
   const plugin = getEmailPlugin()
   if (plugin && (!plugin.sender.status || plugin.sender.status().ready)) return plugin.sender
   const smtp = await resolveSmtp()

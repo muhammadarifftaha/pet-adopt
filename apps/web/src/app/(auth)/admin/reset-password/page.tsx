@@ -6,6 +6,7 @@ import {
   RequestResetForm,
   ResetUnavailable,
 } from "@/components/auth/ResetPasswordForm";
+import { isDemo } from "@/lib/demo";
 import { getSettings } from "@/lib/queries";
 import { getEmailSender } from "@/server/email";
 import { MIN_PASSWORD_LENGTH } from "@/server/auth";
@@ -34,7 +35,14 @@ export default async function ResetPasswordPage({
   const canEmail = (await getEmailSender()) !== null;
 
   let content: React.ReactNode;
-  if (token === undefined) {
+  if (token === undefined && isDemo()) {
+    // The public demo: everyone opens the admin with one button and nobody signs in with a password.
+    content = (
+      <ResetUnavailable title="Reset your password">
+        Resetting a password is turned off in the demo: every visitor shares one account, and the Sign in page opens it without a password.
+      </ResetUnavailable>
+    );
+  } else if (token === undefined) {
     content = canEmail ? (
       <RequestResetForm siteName={settings.siteName} />
     ) : (

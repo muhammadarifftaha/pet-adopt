@@ -16,11 +16,11 @@
 // block against them, and is refused until they are registered.
 import '../src/puck/register-block-configs'
 import { closeDatabase, isRemoteSqlite, resolveDatabaseUrl } from '../src/db/client'
-import { adminPath, pagePath, petsPath } from '../src/lib/paths'
+import { adminPath } from '../src/lib/paths'
 import { getSettings, updateSettings } from '../src/server/settings'
 import { ensureSystemPages } from '../src/server/pages'
 import { describeError } from '../src/server/result'
-import { addSampleAboutPage, addSamplePets } from '../src/server/sample-content'
+import { addSampleAboutPage, addSamplePets, sampleSiteSettings } from '../src/server/sample-content'
 import { ensureOwner } from '../src/server/users'
 
 async function seedSettings() {
@@ -31,21 +31,7 @@ async function seedSettings() {
     return
   }
 
-  await updateSettings({
-    siteName: 'Happy Tails Rescue',
-    tagline: 'Every pet deserves a loving home',
-    theme: 'sunrise',
-    // Placeholder number: replace it in Site settings.
-    whatsappNumber: '0120000000',
-    whatsappMessage: "Hi! I'm interested in adopting {pet}.",
-    address: '12 Jalan Contoh\n47400 Petaling Jaya\nSelangor',
-    openingHours: 'Sat & Sun, 10am - 5pm\nWeekdays by appointment',
-    nav: [
-      { label: 'Pets', href: petsPath() },
-      { label: 'About', href: pagePath('about') },
-    ],
-    footerText: 'Adopt, do not shop.',
-  })
+  await updateSettings(sampleSiteSettings())
   console.log('Filled in sample site settings')
 }
 
