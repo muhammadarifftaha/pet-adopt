@@ -8,6 +8,15 @@ import {
   CardHeader,
   CardTitle,
 } from "@pet-adopt/ui/components/card";
+import {
+  AlertDialog,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@pet-adopt/ui/components/alert-dialog";
 import Image from "next/image";
 import { StatusBadge } from "../StatusBadge";
 import { capitalize } from "es-toolkit";
@@ -15,12 +24,51 @@ import Link from "next/link";
 import { FiEdit, FiEye, FiMapPin, FiTrash } from "react-icons/fi";
 import { useViewOnly } from "@/components/admin/view-only";
 import { Button, buttonVariants } from "@pet-adopt/ui/components/button";
+import { callAction } from "@/lib/admin/call-action";
+import { useInvalidatePets } from "@/lib/admin/pets-cache";
+import { deletePetAction } from "@/server/actions/pets";
 import { PetSummary } from "@/server/types";
 
-export function PetCard({ pet }: { pet: PetSummary }) {
+export function PetCard({
+  pet,
+  onDeleted,
+  focusAfterDelete,
+}: {
+  pet: PetSummary;
+  /** Told after the pet is deleted, to announce it (the card is about to disappear). */
+  onDeleted?: (name: string) => void;
+  /** Where focus goes once the pet is deleted: the card, and the button that opened the dialog, go away. */
+  focusAfterDelete?: React.RefObject<HTMLElement | null>;
+}) {
   // Roles that can view pets but not change them (audit) get View, and no Delete.
   const viewOnly = useViewOnly();
   const photo = pet.photos[0]?.thumbnailUrl;
+  const invalidatePets = useInvalidatePets();
+  const [confirming, setConfirming] = React.useState(false);
+  const [error, setError] = React.useState<string | null>(null);
+  const [deleting, startDeleting] = React.useTransition();
+  const deleted = React.useRef(false);
+
+  // The dialog stays open while the pet is deleted, so a refusal ("Confirm your email first", a
+  // pet someone else already deleted) is shown where the person is looking, and they can try again.
+  function remove() {
+    if (deleting) return;
+    setError(null);
+    startDeleting(async () => {
+      // callAction: a call that never arrives (network, redeploy) becomes a message, not an error page.
+      const result = await callAction(deletePetAction(pet.id));
+      if (!result.ok) {
+        setError(result.error);
+        return;
+      }
+      deleted.current = true;
+      onDeleted?.(pet.name);
+      setConfirming(false);
+      // The lists are cached in the browser (SWR): refetch them, and the card leaves the grid.
+      await invalidatePets();
+    });
+  }
+
   return (
     <Card key={pet.id} className="relative mx-auto w-full pt-0">
       {/* The pet's name is right below, so the photo adds nothing for a screen reader. */}
@@ -56,13 +104,50 @@ export function PetCard({ pet }: { pet: PetSummary }) {
           <span className="sr-only">{pet.name}</span>
         </Link>
         {viewOnly ? null : (
-          <Button variant="destructive" className="cursor-pointer">
+          <Button variant="destructive" className="cursor-pointer" onClick={() => setConfirming(true)}>
             <FiTrash className="h-4 w-4" aria-hidden />
             Delete
             <span className="sr-only">{pet.name}</span>
           </Button>
         )}
       </CardFooter>
+
+      {viewOnly ? null : (
+        <AlertDialog
+          open={confirming}
+          onOpenChange={(open) => {
+            // Not while the delete is on its way: closing then would hide its outcome.
+            if (deleting) return;
+            setConfirming(open);
+            if (!open) setError(null);
+          }}
+        >
+          <AlertDialogContent
+            // After a delete the trigger is gone; otherwise focus goes back to it as usual.
+            finalFocus={() => (deleted.current && focusAfterDelete?.current ? focusAfterDelete.current : true)}
+          >
+            <AlertDialogHeader>
+              <AlertDialogTitle>Delete {pet.name}?</AlertDialogTitle>
+              <AlertDialogDescription>
+                {pet.name} and their timeline updates are removed for good, and their page stops working. Their photos stay in the
+                media library.
+              </AlertDialogDescription>
+            </AlertDialogHeader>
+            {error ? (
+              <p role="alert" className="text-sm text-destructive">
+                {error}
+              </p>
+            ) : null}
+            <AlertDialogFooter>
+              <AlertDialogCancel>Keep {pet.name}</AlertDialogCancel>
+              {/* aria-disabled, not disabled: focus stays on the button while it works. */}
+              <Button variant="destructive" onClick={remove} aria-disabled={deleting || undefined}>
+                {deleting ? "Deleting…" : `Delete ${pet.name}`}
+              </Button>
+            </AlertDialogFooter>
+          </AlertDialogContent>
+        </AlertDialog>
+      )}
     </Card>
   );
 }

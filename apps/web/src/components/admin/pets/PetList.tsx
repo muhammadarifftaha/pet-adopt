@@ -1,5 +1,6 @@
 "use client";
 import React from "react";
+import { useSearchParams } from "next/navigation";
 import { EmptyState } from "@/components/admin/EmptyState";
 import { Button } from "@pet-adopt/ui/components/button";
 import { useInvalidatePets } from "@/lib/admin/pets-cache";
@@ -18,6 +19,12 @@ export function PetList(seed: PetListSeed) {
   // skeleton would never show.
   const { data, error, isValidating } = usePetList(seed);
   const invalidate = useInvalidatePets();
+  // "Deleted Mochi." in the status line after a delete, and focus moved there (the card and its
+  // button are gone). Shown for the filters it happened under: changing them clears it.
+  const statusRef = React.useRef<HTMLParagraphElement>(null);
+  const filters = useSearchParams().toString();
+  const [deletedNotice, setDeletedNotice] = React.useState<{ text: string; filters: string } | null>(null);
+  const notice = deletedNotice && deletedNotice.filters === filters ? deletedNotice.text : null;
 
   if (!data) {
     return error ? (
@@ -34,8 +41,9 @@ export function PetList(seed: PetListSeed) {
 
   return (
     <>
-      {/* Announced politely when the count changes after a filter. */}
-      <p aria-live="polite" className="mb-4 text-sm text-muted-foreground">
+      {/* Announced politely when the count changes after a filter, and after a delete. */}
+      <p ref={statusRef} tabIndex={-1} aria-live="polite" className="mb-4 text-sm text-muted-foreground outline-none">
+        {notice ? `${notice} ` : ""}
         {data.totalDocs} in total{isValidating ? " · Updating…" : ""}
       </p>
 
@@ -55,7 +63,12 @@ export function PetList(seed: PetListSeed) {
       ) : (
         <div className={PET_GRID}>
           {data.docs.map((pet) => (
-            <PetCard key={pet.id} pet={pet} />
+            <PetCard
+              key={pet.id}
+              pet={pet}
+              focusAfterDelete={statusRef}
+              onDeleted={(name) => setDeletedNotice({ text: `Deleted ${name}.`, filters })}
+            />
           ))}
         </div>
       )}
