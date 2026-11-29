@@ -10,6 +10,17 @@ What changed in each release, newest first. The format follows [Keep a Changelog
 
 - **Demo mode:** `PET_ADOPT_DEMO=1` runs the site as a public demo, as at [demo.pet-adopt.dev](https://demo.pet-adopt.dev): no database or storage of its own (each server keeps a throwaway copy with the sample content, filled again every `DEMO_RESET_MINUTES`, default 60), the admin open to every visitor with one button, a banner on every page, and no search engine indexing. Email, uploads, the forms' spam protection and anything that could lock visitors out of the shared account are turned off, public forms show their thank-you without storing the answers, and the server refuses to start while a database or storage setting is present. `check:demo` and a CI job cover it. See [The public demo](https://pet-adopt.dev/docs/developers/contributing/demo).
 
+### The site
+
+- **Route files are generated.** `apps/web/src/app` now holds 32 short files that each re-export a route module from `apps/web/src/routes` and state their segment settings; the admin and the builders sit behind catch-all routes driven by `src/lib/admin/route-table.ts`. `pnpm check:glue` (also in CI) fails when a file under `src/app` differs from its template. Pages, titles and permissions are unchanged.
+- **Unknown addresses under `/admin` and `/edit`** answer 200 with the "not found" page inside, as an unknown pet or page id already did (signed-out visitors go to the sign-in page). They answered 404. `/edit` on its own shows the builders' "not found" page, not the public site's.
+- **The admin's first page loads more JavaScript** (about 700 KB gzipped, from 335 to 600 KB depending on the page), and then nothing more as you move between its screens. Email and Authentication are unchanged.
+- **Fixed:** a plugin's screens could fail with "This plugin storage does not belong to any plugin" until the server restarted, after a public page and then a sign-in request were the first things a new server answered.
+
+### Upgrading
+
+- **A site with its own files under `apps/web/src/app`** must move them: pages and handlers to a route module in `src/routes` with a template, components and helpers to `src/components` or `src/lib`. `pnpm check:glue` names each file.
+
 ### Plugins
 
 - **`host().isDemo()`** (`@pet-adopt/plugin-sdk`): whether the site runs as the public demo. The Instagram feed plugin uses it to refuse connecting an account, its app keys, refreshing and pins there, and the form builder to switch its spam protection off; those plugin versions need an SDK with it.
