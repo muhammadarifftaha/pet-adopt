@@ -4,9 +4,9 @@ What changed in each release, newest first. The format follows [Keep a Changelog
 
 **Versions:** the project is below 1.0, so a minor version (0.2.0) may need action from you when you update, and a patch version (0.1.1) never does. Anything that needs action is listed under **Upgrading** in that release. Each release is a git tag (`v0.1.0`), and the npm packages carry the same version number. To update a site, see [Updating](https://pet-adopt.dev/docs/developers/deployment/backups-and-updates#updating) in the deployment guide.
 
-## Unreleased
+## 0.2.0 (29 Nov 2026)
 
-The site moves to Next.js Cache Components. Visitors see the same pages; a few things change for whoever runs the site.
+The site moves to Next.js Cache Components. Visitors see the same pages; a few things change for whoever runs the site (see **Upgrading**). A minor version for that reason; the npm packages only have small changes, and share the number.
 
 ### The site
 
@@ -15,6 +15,8 @@ The site moves to Next.js Cache Components. Visitors see the same pages; a few t
 - **Link-preview services and Bing** (WhatsApp, Facebook, X, Bingbot and the like) get a page drawn for each request, not the cached copy. A CDN in front hides that.
 - **Search engines:** `robots.txt` and `sitemap.xml` follow `SEARCH_INDEXING` on every request; a page's own `noindex` follows it after that page's next refresh. The sitemap now refreshes as soon as a pet or a page changes, and otherwise at most every 10 minutes.
 - **Fixed:** publishing the Pet page template refreshes every pet's page at once (it used to wait for the minute's refresh).
+- **Fixed:** the **Delete** button on the pet list deletes the pet, after a confirmation that says what goes (the pet, its timeline updates and its page; its photos stay in the media library). It did nothing before.
+- **Fixed:** the page that confirms an email address is titled "Confirm your email" for a first confirmation too (it always said "Confirm new email").
 - **Builds with no database** (CI, container images) work. The pages are rebuilt on their first request after the server starts.
 - **The admin** works as before. In production, a signed-out request for an admin address answers 200 and the page sends the browser to the sign-in page (it was a 307), and an admin address that does not exist answers 200 with the "not found" screen.
 
@@ -27,12 +29,14 @@ The site moves to Next.js Cache Components. Visitors see the same pages; a few t
 - **Uptime monitors** should watch `/health`, not an admin address (see above).
 - **More than one server:** each keeps its own cache, as before. A save refreshes the server that handled it; the others catch up within about a minute. A cache shared by every server (Next.js's `cacheHandlers`) is not provided.
 - **Your own code in `apps/web`:** route segment configs such as `export const dynamic` and `export const revalidate` are build errors now. A new page in the admin, the builders, sign-in or setup exports `instant = false` and reads the session (or calls `connection()`) before the database or the clock. Public reads go through `src/lib/queries.ts`, never `'use cache'` in `src/server`.
+- **The npm packages:** update the three together. They share the version, and the plugins take `@pet-adopt/plugin-sdk` `^0.2.0` as a peer.
 - **Plugin authors:** a block loader's result is kept for about a minute for every visitor (`null` included) and dropped by `host().revalidateSite()`, which you call from the server action that made a change. A loader must not call host services that read the request (`requirePermission`, `requireUser`, `requireAdmin`, `clientAddress`).
 
 ### Packages
 
-- **`@pet-adopt/plugin-form-builder` (patch):** redraws the site's pages after a form is changed or deleted, or the spam protection is saved, so pages with a Form block follow at once. With 0.1.1 they catch up within about a minute.
-- **`@pet-adopt/plugin-sdk` (patch):** doc comments only: a block loader's result is kept for about a minute, what a loader may call, and when `revalidateSite()` works.
+- **`@pet-adopt/plugin-form-builder`:** redraws the site's pages after a form is changed or deleted, or the spam protection is saved, so pages with a Form block follow at once. With 0.1.1 they catch up within about a minute.
+- **`@pet-adopt/plugin-sdk`:** doc comments only: a block loader's result is kept for about a minute, what a loader may call, and when `revalidateSite()` works.
+- **`@pet-adopt/plugin-instagram-feed`:** no change; the new number keeps it in step with the others.
 
 ## 0.1.1 (28 Nov 2026)
 
