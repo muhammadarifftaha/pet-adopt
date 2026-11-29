@@ -56,7 +56,7 @@ On Vercel each server is a function instance, and each instance has its own copy
 ## Hosting it on Vercel
 
 1. **Create a project** on Vercel from this repository.
-2. **Set the Root Directory to `apps/web`.** Vercel detects Next.js and pnpm. Keep **Include files outside the root directory in the Build Step** switched on: the plugins and shared packages live outside `apps/web`.
+2. **Set the Root Directory to `apps/web`.** Vercel detects Next.js and pnpm. Keep **Include files outside the root directory in the Build Step** switched on: the engine's packages, the plugins and the shared packages live outside `apps/web`.
 3. **Add three environment variables,** for Production:
 
    | Variable | Value |
@@ -94,15 +94,15 @@ The demo runs whatever is on `main`, so a new feature reaches it with the next d
 - **publish a file** someone chose;
 - **lock other visitors out:** change the shared account's password, email or two-factor, archive it, or anything like it.
 
-If so, refuse it in demo mode: call `assertNotDemo('What it is', 'why')` from `apps/web/src/lib/demo.ts` as the first line of its server action, and show the admin's `DemoNotice` in place of its control (pass `isDemo()` down from a server component: client components never read the environment).
+If so, refuse it in demo mode: call `assertNotDemo('What it is', 'why')` from `packages/core/src/lib/demo.ts` as the first line of its server action, and show the admin's `DemoNotice` in place of its control (pass `isDemo()` down from a server component: client components never read the environment).
 
 A plugin cannot import the app: it asks `host().isDemo()` and throws a `UserError` first in the server action instead (see the Instagram feed plugin's `actions.ts`).
 
 | File | What it holds |
 | --- | --- |
-| `apps/web/src/lib/demo.ts` | The switch (`isDemo`), the demo account, the refusal of real-data settings and the wording of refusals |
-| `apps/web/src/db/client.ts`, `apps/web/src/server/storage.ts` | The throwaway database and memory storage, and the reset |
-| `apps/web/src/server/demo-site.ts` | What a fresh copy is filled with |
-| `apps/web/src/server/actions/demo.ts`, `apps/web/src/server/session.ts` | **Open the admin** and the demo cookie |
-| `apps/web/src/components/demo/` | The banner |
-| `apps/web/scripts/check-demo.ts` | `check:demo` |
+| `packages/core/src/lib/demo.ts` | The switch (`isDemo`), the demo account, the refusal of real-data settings and the wording of refusals |
+| `packages/core/src/db/client.ts`, `packages/core/src/server/storage.ts` | The throwaway database and memory storage, and the reset |
+| `packages/core/src/server/demo-site.ts` | What a fresh copy is filled with |
+| `packages/core/src/server/actions/demo.ts`, `packages/core/src/server/session.ts` | **Open the admin** and the demo cookie |
+| `packages/site/src/components/demo/` | The banner |
+| `packages/next/scripts/check-demo.ts` | `check:demo` |

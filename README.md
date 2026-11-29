@@ -103,43 +103,58 @@ The **Dashboard** shows recent activity and a card from each plugin.
 A pnpm workspace with Turborepo:
 
 ```
-apps/web/                 The Next.js app, backend included
-├── src/
-│   ├── app/              Route files (App Router), all generated: each re-exports a module from routes/
-│   │   ├── (frontend)/   The public site
-│   │   ├── (admin)/      The team admin under /admin
-│   │   ├── (auth)/       Signed-out screens: sign-in, reset password, invites, confirm email
-│   │   ├── (editor)/     The page builder and the email template builder under /edit
-│   │   ├── (setup)/      First-time setup
-│   │   ├── sitemap.ts robots.ts
-│   │   └── api/ media/ health/
-│   ├── routes/           What the route files serve: the page, layout and handler code, a folder per area
-│   │   ├── site/         The public pages and their plain CSS (styles.css), driven by theme variables
-│   │   ├── admin/        The admin's layouts, its router and one module per screen (screens/)
-│   │   ├── editor/       The builders' layout, router and screens
-│   │   ├── auth/ setup/  The signed-out screens and the first-time setup
-│   │   └── handlers/     /api/auth, /media, /health, robots.txt and sitemap.xml
-│   ├── server/           The backend: plain TypeScript, no UI
-│   │   ├── pets.ts pages.ts media.ts settings.ts users.ts ...   The data rules, one file per area
-│   │   ├── actions/      'use server' functions the UI calls; each checks permission first
-│   │   └── auth.ts session.ts throttle.ts two-factor.ts ...     Sign-in, sessions, limits
-│   ├── db/               schema/sqlite.ts and schema/pg.ts (the same tables twice), client.ts, migrations.ts (generated)
-│   ├── puck/             Page builder blocks (config.tsx, pet-page-config.tsx, email-config.tsx)
-│   ├── plugins/          The plugin runtime: registry, storage, host services
-│   ├── components/       Public site and admin components
-│   └── lib/              Shared helpers: theme, links, SEO, cached public queries
-├── drizzle/              Generated SQL migrations (sqlite/ and pg/), committed
-├── scripts/              seed, migrate, check-schemas, check-backend, reset-password, ...
-│   └── glue/             The templates of the route files in src/app (pnpm check:glue)
+apps/web/                 The site: a Next.js app that holds settings and generated files, and no engine code
+├── src/app/              Route files (App Router), all generated: each re-exports a route module of a package
+│   ├── (frontend)/       The public site
+│   ├── (admin)/          The team admin under /admin
+│   ├── (auth)/           Signed-out screens: sign-in, reset password, invites, confirm email
+│   ├── (editor)/         The page builder and the email template builder under /edit
+│   ├── (setup)/          First-time setup
+│   ├── sitemap.ts robots.ts
+│   └── api/ media/ health/
+├── src/instrumentation.ts   Re-exports register() from @pet-adopt/next
+├── next.config.ts        The site's own Next settings, wrapped in withPetAdopt()
+├── pet-adopt.config.ts   Which plugins the site uses
+├── pet-adopt.blocks.ts   The page builder blocks its plugins add
 ├── .pet-adopt/           manifest.json: every generated route file, with its template and hash
-└── pet-adopt.config.ts   Which plugins the site uses
-packages/ui/              shadcn/ui components (Base UI), shared by the app and plugins
-packages/plugin-sdk/      What plugins import (definePlugin, host(), types). Imports nothing from the app
+└── .env                  The site's settings (from .env.example)
+packages/core/            The server: plain TypeScript, no UI
+├── src/server/           The data rules, one file per area (pets.ts pages.ts media.ts settings.ts users.ts ...),
+│   │                     sign-in, sessions and limits (auth.ts session.ts throttle.ts two-factor.ts ...)
+│   └── actions/          'use server' functions the UI calls; each checks permission first
+├── src/db/               schema/sqlite.ts and schema/pg.ts (the same tables twice), client.ts, migrations.ts (generated)
+├── src/plugins/          The plugin runtime: registry, storage, host services
+├── src/lib/              Shared helpers: theme, links, addresses (paths.ts), SEO, cached public queries
+├── src/puck/             The page builder's server half: saving, checking layouts, plugin block data
+├── src/routes/handlers/  /api/auth, /media, /health, robots.txt and sitemap.xml
+├── drizzle/              Generated SQL migrations (sqlite/ and pg/), committed
+└── scripts/              migrate, check-schemas, generate-inlined, reset-password, storage-check, ...
+packages/site/            The public site
+├── src/routes/site/      The public pages and their plain CSS (styles.css), driven by theme variables
+├── src/puck/             Page builder blocks (config.tsx, pet-page-config.tsx, email-config.tsx)
+└── src/components/       Public site components, and the demo's banners
+packages/admin/           The admin, the builders, sign-in and the first-time setup
+├── src/routes/admin/     The admin's layouts, its router and one module per screen (screens/)
+├── src/routes/editor/    The builders' layout, router and screens
+├── src/routes/auth/ setup/   The signed-out screens and the first-time setup
+├── src/components/       Admin, sign-in and setup components
+└── src/lib/              The route table (admin/route-table.ts), form schemas, admin helpers
+packages/next/            What ties them to Next.js
+├── src/config.ts         withPetAdopt(): headers and the CSP, compiled packages, the /home redirect, the site-config names
+├── src/instrumentation.ts   register(): the start checks, the first account or the setup link
+├── glue/                 The templates of the route files in a site's src/app (pnpm check:glue)
+└── scripts/              seed, check-backend, check-routes, check-demo, check-paths, check-glue
+packages/site-config/     Stand-ins for a site's pet-adopt.config.ts and pet-adopt.blocks.ts
+packages/eslint-config/   The lint rules, with the rule that keeps the packages in order (boundaries.mjs)
+packages/ui/              shadcn/ui components (Base UI), shared by the admin and plugins
+packages/plugin-sdk/      What plugins import (definePlugin, host(), types). Imports nothing from the engine
 plugins/form-builder/     The form builder plugin
 plugins/instagram-feed/   The Instagram feed plugin (optional)
 plugins/adoption-tips/    A small example plugin (not published)
 apps/docs/                The documentation site (Fumadocs): guides for admins and developers
 ```
+
+The engine's packages depend on each other in one direction: `core`, then `site`, then `admin`, then `next`, then a site. `pnpm lint` fails on an import that goes the other way. Inside the workspace they are TypeScript source that the site compiles (as the UI, the SDK and the plugins are).
 
 ### Packages
 
@@ -151,15 +166,15 @@ Three packages are published to npm from this repository:
 | `@pet-adopt/plugin-form-builder` | [![@pet-adopt/plugin-form-builder on npm](https://img.shields.io/npm/v/@pet-adopt/plugin-form-builder?label=npm)](https://www.npmjs.com/package/@pet-adopt/plugin-form-builder) | [`plugins/form-builder`](plugins/form-builder) | The form builder plugin and its **Form** block |
 | `@pet-adopt/plugin-instagram-feed` | [![@pet-adopt/plugin-instagram-feed on npm](https://img.shields.io/npm/v/@pet-adopt/plugin-instagram-feed?label=npm)](https://www.npmjs.com/package/@pet-adopt/plugin-instagram-feed) | [`plugins/instagram-feed`](plugins/instagram-feed) | The Instagram feed plugin and its block |
 
-- **Not published:** the web app and `@pet-adopt/ui`. A site is a clone of this repository, so they are source you own. The example plugin ([`plugins/adoption-tips`](plugins/adoption-tips)) stays here for plugin authors to copy.
+- **Not published:** the site (`apps/web`), the engine's packages (`@pet-adopt/core`, `site`, `admin`, `next`) and `@pet-adopt/ui`. A site is a clone of this repository, so they are source you own. The example plugin ([`plugins/adoption-tips`](plugins/adoption-tips)) stays here for plugin authors to copy.
 - **Versions:** the packages share the project's version. [CHANGELOG.md](CHANGELOG.md) lists what changed, and [the release runbook](https://pet-adopt.dev/docs/developers/contributing/releasing) is the maintainer's guide to publishing them.
 - **Installing one in a site:** see [Adding a plugin](#adding-a-plugin).
 
 ### How the pieces fit
 
-- **No separate API.** The admin calls the functions in `apps/web/src/server/actions/` directly (Next.js server actions). Each one checks the signed-in person's permission first, and returns `{ ok: true, data }` or `{ ok: false, error, fieldErrors }`. The public site reads through `src/lib/queries.ts`, which only ever returns published pages and listed pets.
-- **One data layer, two databases.** `src/server` is written once.
-  - Drizzle's SQLite and PostgreSQL table types differ, so the schema exists twice (`src/db/schema/`). `pnpm check:schemas` fails if the two drift apart.
+- **No separate API.** The admin calls the functions in `packages/core/src/server/actions/` directly (Next.js server actions). Each one checks the signed-in person's permission first, and returns `{ ok: true, data }` or `{ ok: false, error, fieldErrors }`. The public site reads through `packages/core/src/lib/queries.ts`, which only ever returns published pages and listed pets.
+- **One data layer, two databases.** `packages/core/src/server` is written once.
+  - Drizzle's SQLite and PostgreSQL table types differ, so the schema exists twice (`packages/core/src/db/schema/`). `pnpm check:schemas` fails if the two drift apart.
   - Keep columns portable: integer ids, JSON for lists, plain text for options.
 - **Sign-in** is [Better Auth](https://better-auth.com) on the same database.
   - Roles and permissions are this project's own (see Users and roles).
@@ -353,7 +368,7 @@ Fonts are served from your own domain (not from Google), so pages make no outsid
 
 ### Adding a block
 
-Blocks live in [`apps/web/src/puck/config.tsx`](apps/web/src/puck/config.tsx); the Pet page template's own blocks are in `pet-page-config.tsx`. To add one:
+Blocks live in [`packages/site/src/puck/config.tsx`](packages/site/src/puck/config.tsx); the Pet page template's own blocks are in `pet-page-config.tsx`. To add one:
 
 1. Add a props type.
 2. Add an entry under `components` with `fields`, `defaultProps` and a `render` function.
@@ -420,7 +435,7 @@ This is the short version. **[The deployment guide](https://pet-adopt.dev/docs/d
    - Hosted libSQL (Turso) is also supported, as an option.
 2. **Migrations run as part of `pnpm build`.** For PostgreSQL and hosted libSQL, the build migrates the database first (the site's tables, then each plugin's) and fails if it can't, so new code never ships against an older schema. A local SQLite file migrates itself when the app opens it.
    ```bash
-   pnpm db:generate      # after changing the schema; commit the new files in apps/web/drizzle/ and apps/web/src/db/migrations.ts
+   pnpm db:generate      # after changing the schema; commit the new files in packages/core/drizzle/ and packages/core/src/db/migrations.ts
    pnpm build            # migrates (PostgreSQL, hosted libSQL), then builds
    pnpm migrate          # the same migrations on their own, any time
    ```
@@ -463,7 +478,7 @@ This is the short version. **[The deployment guide](https://pet-adopt.dev/docs/d
 - **Links** typed into blocks and settings are checked when saved, and rendered through a filter that blocks `javascript:` and `data:` addresses.
 - **Encrypted secrets:** the SMTP password, sign-in provider secrets, captcha secret keys and two-factor secrets are stored encrypted. Password reset, invite and email change links are stored only as hashes and work once.
 - **The activity log** records changes, sign-ins and failed sign-ins, naming fields but never their values. It is kept for 365 days (`ACTIVITY_LOG_DAYS`).
-- **Headers** are set in `apps/web/next.config.ts`: `nosniff`, no framing by other sites, a strict referrer policy, a Content-Security-Policy, and HSTS (one year) when the site's address is https.
+- **Headers** are set by `withPetAdopt()` (`packages/next/src/config.ts`), which wraps `apps/web/next.config.ts`: `nosniff`, no framing by other sites, a strict referrer policy, a Content-Security-Policy, and HSTS (one year) when the site's address is https.
   - **What the policy allows:** your own site, plus Google Maps, YouTube (no-cookie) and Vimeo embeds, and the four captcha services. Pictures load only from your own site unless you list other hosts in `CSP_IMG_SRC` (the Instagram feed plugin needs two; its README names them).
   - **Inline scripts** stay allowed because Next.js needs them, and a nonce would end page caching.
   - **Adding an embed or script:** extend the policy. Set `CSP_REPORT_ONLY=1` first to see what it would block.
@@ -477,13 +492,13 @@ Run from the repo root.
 | `pnpm dev` | Development server |
 | `pnpm build` / `pnpm start` | Production build (migrates PostgreSQL or hosted libSQL first) and server |
 | `pnpm seed` | Sample content (the same the first-time setup offers). Safe to re-run, leaves a real site alone, refuses to run in production without `SEED_FORCE=1` |
-| `pnpm db:generate` | Generate SQL migrations for both databases after changing the schema, and the inlined copy the app runs (`apps/web/src/db/migrations.ts`) |
+| `pnpm db:generate` | Generate SQL migrations for both databases after changing the schema, and the inlined copy the app runs (`packages/core/src/db/migrations.ts`) |
 | `pnpm migrate` | Apply pending migrations (the site's and the plugins') |
 | `pnpm plugin:generate <folder> <name>` | Generate a plugin's migrations after changing its tables |
 | `pnpm check:schemas` | Fail if the SQLite and PostgreSQL schemas have drifted apart |
-| `pnpm check:paths` | Fail on a hand-written `/pets`, `/admin` or `/media/` address outside the route files (build them with `apps/web/src/lib/paths.ts`) |
+| `pnpm check:paths` | Fail on a hand-written `/pets`, `/admin` or `/media/` address outside the route files (build them with `packages/core/src/lib/paths.ts`) |
 | `pnpm check:glue` | Fail if a file under `apps/web/src/app` is not what its template produces, or the manifest is out of date (`pnpm --filter @pet-adopt/web check:glue --write` rewrites them) |
-| `pnpm --filter @pet-adopt/web check:inlined` | Fail if `apps/web/src/db/migrations.ts` or the sample picture are out of date (`generate:inlined` rewrites them) |
+| `pnpm --filter @pet-adopt/core check:inlined` | Fail if `packages/core/src/db/migrations.ts` or the sample picture are out of date (`generate:inlined` rewrites them) |
 | `pnpm check:backend` | End-to-end backend check against a throwaway database (see the script's header) |
 | `pnpm --filter @pet-adopt/web check:routes` | Check a running production build: status codes, cache headers and real 404s (see the script's header) |
 | `pnpm --filter @pet-adopt/web check:demo` | Check demo mode (`PET_ADOPT_DEMO=1`, the public demo): no services needed |
@@ -509,7 +524,7 @@ Issues and pull requests are welcome.
 3. **If you touched the backend or a schema:**
    - Also run `pnpm check:backend`, ideally on both SQLite and PostgreSQL (the script's header explains how).
    - If you changed the schema, edit **both** schema files and commit the output of `pnpm db:generate`.
-   - If you changed a route, a layout or the public reads in `apps/web/src/lib/queries.ts`, build and start the site and run `pnpm --filter @pet-adopt/web check:routes` against it.
+   - If you changed a route, a layout or the public reads in `packages/core/src/lib/queries.ts`, build and start the site and run `pnpm --filter @pet-adopt/web check:routes` against it.
 4. **Keep the project self-contained.** New features should work with npm packages only, with no required outside service. Optional integrations (S3 storage, Turso, captcha) are fine when the default needs nothing.
 5. **Never put secrets in the repo.** `.env` is git-ignored; document new variables in `apps/web/.env.example`.
 

@@ -17,7 +17,7 @@ Please do not open a public issue. Report it privately as [SECURITY.md](https://
 - **Storage keys.** Keep them scoped to the uploads bucket only. The keys in `docker-compose.yml` are for the local development server; production refuses them.
 - **Hosting for someone else.** Leave `AUTH_PROVIDER_PRIVATE_ADDRESSES` and `SMTP_PRIVATE_ADDRESSES` unset: the site then refuses sign-in providers and mail servers inside your network, which its admins could otherwise point it at. See [Hosting for someone else](./hosting-for-others.mdx).
 - **Updates.** Keep the site and its dependencies up to date. The project is pre-1.0, and only the latest commit on `main` receives security fixes. See [Updating](./backups-and-updates.mdx#updating).
-- **Embeds and scripts.** Review the security headers in [`apps/web/next.config.ts`](https://github.com/muhammadarifftaha/pet-adopt/blob/main/apps/web/next.config.ts) before adding embeds or external scripts.
+- **Embeds and scripts.** Review the security headers in [`packages/next/src/config.ts`](https://github.com/muhammadarifftaha/pet-adopt/blob/main/packages/next/src/config.ts) (`withPetAdopt()`, which wraps `apps/web/next.config.ts`) before adding embeds or external scripts.
 
 ## Security defaults
 
@@ -61,7 +61,7 @@ It records changes, sign-ins and failed sign-ins, naming fields but never their 
 
 ### Headers
 
-Set in [`apps/web/next.config.ts`](https://github.com/muhammadarifftaha/pet-adopt/blob/main/apps/web/next.config.ts): `nosniff`, no framing by other sites, a strict referrer policy, no access to the camera, microphone or location, a Content-Security-Policy, and HSTS (one year) when the site's address is https.
+Set by `withPetAdopt()` in [`packages/next/src/config.ts`](https://github.com/muhammadarifftaha/pet-adopt/blob/main/packages/next/src/config.ts), which wraps the site's `apps/web/next.config.ts`: `nosniff`, no framing by other sites, a strict referrer policy, no access to the camera, microphone or location, a Content-Security-Policy, and HSTS (one year) when the site's address is https.
 
 - **What the policy allows:** your own site, plus Google Maps, YouTube (no-cookie) and Vimeo embeds, and the four captcha services. Pictures load only from your own site unless you list other hosts in `CSP_IMG_SRC` (the Instagram feed plugin needs two; its README names them).
 - **Inline scripts** stay allowed because Next.js needs them, and a nonce would end page caching.

@@ -15,13 +15,13 @@ The maintainers' runbook for releasing Pet Adopt: a release is a pull request th
 
 **Not published:**
 
-- **The web app** (`apps/web`): a site is a clone of the repository.
+- **The site** (`apps/web`) **and the engine's packages** (`@pet-adopt/core`, `@pet-adopt/site`, `@pet-adopt/admin`, `@pet-adopt/next` and `@pet-adopt/site-config`, in `packages/`): a site is a clone of the repository. The five are marked `private`, so npm would refuse them.
 - **`@pet-adopt/ui`** (`packages/ui`): every site keeps its own copy. Plugins take it as a peer dependency.
 - **The example plugin** (`plugins/adoption-tips`): it stays in the repository for plugin authors to copy.
 
 ## Versions
 
-- **The three packages share the project's version.** A release sets the same `version` in the root `package.json`, `apps/web`, `packages/plugin-sdk`, `plugins/form-builder`, `plugins/instagram-feed` and `plugins/adoption-tips` (not published, but kept in step).
+- **The three packages share the project's version.** A release sets the same `version` in the root `package.json`, `apps/web`, `packages/core`, `packages/site`, `packages/admin`, `packages/next`, `packages/site-config`, `packages/plugin-sdk`, `plugins/form-builder`, `plugins/instagram-feed` and `plugins/adoption-tips` (the site, the engine's packages and the example plugin are not published, but kept in step). The list is `VERSIONED` in `.github/scripts/release-plan.cjs`.
 - **The git tag is `vX.Y.Z`**, the same number.
 - **Below 1.0,** a minor version (0.2.0) may need action from people who update. A patch version (0.1.1) never does. [`CHANGELOG.md`](https://github.com/muhammadarifftaha/pet-adopt/blob/main/CHANGELOG.md) says the same to readers.
 - **The plugins' range on the SDK follows by itself.** They name it as `workspace:^`, which pnpm writes as `^X.Y.Z` when it packs.
@@ -89,7 +89,7 @@ Work on a branch from `main`, with a clean working tree.
    pnpm build
    ```
 
-   Run `pnpm check:backend` twice: once on SQLite and once on PostgreSQL. It needs a throwaway database, the local storage and mail servers (`docker compose up -d garage mailpit`) and a few variables on its command line. The header of [`apps/web/scripts/check-backend.ts`](https://github.com/muhammadarifftaha/pet-adopt/blob/main/apps/web/scripts/check-backend.ts) gives the command for each database, and so does [Scripts](../getting-started/scripts.mdx#checks). Never point it at a real site.
+   Run `pnpm check:backend` twice: once on SQLite and once on PostgreSQL. It needs a throwaway database, the local storage and mail servers (`docker compose up -d garage mailpit`) and a few variables on its command line. The header of [`packages/next/scripts/check-backend.ts`](https://github.com/muhammadarifftaha/pet-adopt/blob/main/packages/next/scripts/check-backend.ts) gives the command for each database, and so does [Scripts](../getting-started/scripts.mdx#checks). Never point it at a real site.
 
 4. **Pack the packages by hand** if anything about packaging changed. In each package folder:
 
@@ -107,7 +107,7 @@ Work on a branch from `main`, with a clean working tree.
 
    - Delete `packages/plugin-sdk`, `plugins/form-builder`, `plugins/instagram-feed` and `plugins/adoption-tips` (the example plugin would keep the workspace SDK and give the site two copies of it).
    - Remove `adoptionTips()` from `apps/web/pet-adopt.config.ts`, and `@pet-adopt/plugin-adoption-tips` from `apps/web/package.json`.
-   - Delete `apps/web/scripts/check-backend.ts` (it imports the plugins' source, which a site from npm does not have).
+   - Delete `packages/next/scripts/check-backend.ts` (it imports the plugins' source, which a site from npm does not have).
    - In `apps/web/package.json`, set the three `@pet-adopt/plugin-*` dependencies to `^X.Y.Z`.
    - Point pnpm at the tarballs, under `overrides:` in `pnpm-workspace.yaml`:
 

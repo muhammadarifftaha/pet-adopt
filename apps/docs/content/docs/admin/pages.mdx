@@ -215,7 +215,7 @@ A note on the timeline's order: with **Oldest first** and a limit, the newest up
 
 ## Adding a block of your own
 
-Developers can add built-in blocks to a site's code. Blocks live in [`apps/web/src/puck/config.tsx`](https://github.com/muhammadarifftaha/pet-adopt/blob/main/apps/web/src/puck/config.tsx); the Pet page template's own blocks are in [`pet-page-config.tsx`](https://github.com/muhammadarifftaha/pet-adopt/blob/main/apps/web/src/puck/pet-page-config.tsx). To add one:
+Developers can add built-in blocks to a site's code. Blocks live in [`packages/site/src/puck/config.tsx`](https://github.com/muhammadarifftaha/pet-adopt/blob/main/packages/site/src/puck/config.tsx); the Pet page template's own blocks are in [`pet-page-config.tsx`](https://github.com/muhammadarifftaha/pet-adopt/blob/main/packages/site/src/puck/pet-page-config.tsx). To add one:
 
 1. Add a props type.
 2. Add an entry under `components` with `fields`, `defaultProps` and a `render` function.

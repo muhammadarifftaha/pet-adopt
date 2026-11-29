@@ -30,8 +30,8 @@ The project is pre-1.0. Only the latest commit on `main` receives security fixes
 - If you host the site for someone else, leave `AUTH_PROVIDER_PRIVATE_ADDRESSES` and `SMTP_PRIVATE_ADDRESSES` unset:
   the site then refuses sign-in providers and mail servers inside your network, which its admins could otherwise
   point it at.
-- Keep dependencies up to date, and review the security headers in `next.config.ts` before adding embeds or
-  external scripts.
+- Keep dependencies up to date, and review the security headers (`withPetAdopt()` in
+  `packages/next/src/config.ts`) before adding embeds or external scripts.
 
 ## Scope
 

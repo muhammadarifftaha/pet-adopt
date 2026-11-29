@@ -31,7 +31,7 @@ pnpm check:glue
 - Also run `pnpm check:backend`, ideally on both SQLite and PostgreSQL. [Scripts](../getting-started/scripts.mdx#checks) gives the command for each, and what it needs running.
 - If you changed the schema, edit **both** schema files and commit the output of `pnpm db:generate`.
 
-**If you touched a route, a layout or the public reads in `apps/web/src/lib/queries.ts`:** build and start the site, then run `pnpm --filter @pet-adopt/web check:routes` against it, ideally on PostgreSQL too. A mistake there can build cleanly and only fail at run time. [Scripts](../getting-started/scripts.mdx#checks) says what it needs.
+**If you touched a route, a layout or the public reads in `packages/core/src/lib/queries.ts`:** build and start the site, then run `pnpm --filter @pet-adopt/web check:routes` against it, ideally on PostgreSQL too. A mistake there can build cleanly and only fail at run time. [Scripts](../getting-started/scripts.mdx#checks) says what it needs.
 
 **If you touched demo mode** (anything behind `isDemo()`): also run `pnpm --filter @pet-adopt/web check:demo`. It needs no services.
 
@@ -44,25 +44,25 @@ pnpm check:glue
 
 ## Rules to keep
 
-- **Schema changes:** edit both schema files (`apps/web/src/db/schema/sqlite.ts` and `pg.ts`), run `pnpm db:generate`, then `pnpm check:schemas` and `pnpm check:backend`. Keep columns portable between the two databases: integer ids, JSON for lists, plain text for options.
+- **Schema changes:** edit both schema files (`packages/core/src/db/schema/sqlite.ts` and `pg.ts`), run `pnpm db:generate`, then `pnpm check:schemas` and `pnpm check:backend`. Keep columns portable between the two databases: integer ids, JSON for lists, plain text for options.
 - **Server actions:** every exported action starts by checking a permission, validates its input, and returns an `ActionResult`. An action that changes something records it in the activity log. `pnpm check:backend` enforces both.
-- **Errors:** never log an error object from the data layer. Database errors carry the values of the query (records, emails, password hashes). Use the logging helpers in `apps/web/src/server/result.ts`.
-- **Transactions:** use `withTransaction` from `apps/web/src/db/client.ts`, not Drizzle's own.
-- **Caching:** public pages read through `apps/web/src/lib/queries.ts`, whose functions are cached with `'use cache'` and tags that every save expires. Nothing in `src/server` or `src/db` is cached: they also run outside Next.js (scripts, `check:backend`). Signed-in screens read the session (or call `connection()`) before they touch the database or the clock; their route files state `instant = false`.
+- **Errors:** never log an error object from the data layer. Database errors carry the values of the query (records, emails, password hashes). Use the logging helpers in `packages/core/src/server/result.ts`.
+- **Transactions:** use `withTransaction` from `packages/core/src/db/client.ts`, not Drizzle's own.
+- **Caching:** public pages read through `packages/core/src/lib/queries.ts`, whose functions are cached with `'use cache'` and tags that every save expires. Nothing in core's `src/server` or `src/db` is cached: they also run outside Next.js (scripts, `check:backend`). Signed-in screens read the session (or call `connection()`) before they touch the database or the clock; their route files state `instant = false`.
 - **Anything a person can type that ends up in a page** (links, embeds, rich text, block options, theme values) goes through the existing validators and sanitisers. Do not render stored values as HTML or put them into class names unchecked.
 - **Anything the server connects to because someone typed an address** (a sign-in provider, a mail server) follows the existing checks for those settings. Read them before adding another.
-- **Addresses:** build the addresses of the public site, the admin and the uploads with the helpers in `apps/web/src/lib/paths.ts` (`sitePath`, `petPath`, `adminPath`, `mediaUrl`), never by hand. `pnpm check:paths` enforces it outside the generated route files.
-- **Route files:** every file under `apps/web/src/app` is generated from a template and only re-exports a module from `apps/web/src/routes`. Edit the module, or the template, never the route file. `pnpm check:glue` enforces it; [Project structure](../getting-started/project-structure.mdx#route-files-and-route-modules) shows how to add a screen or a route.
+- **Addresses:** build the addresses of the public site, the admin and the uploads with the helpers in `packages/core/src/lib/paths.ts` (`sitePath`, `petPath`, `adminPath`, `mediaUrl`), never by hand. `pnpm check:paths` enforces it outside the generated route files.
+- **Route files:** every file under `apps/web/src/app` is generated from a template and only re-exports a route module of an engine package (`packages/site`, `packages/admin` or `packages/core`, under `src/routes`). Edit the module, or the template, never the route file. `pnpm check:glue` enforces it; [Project structure](../getting-started/project-structure.mdx#route-files-and-route-modules) shows how to add a screen or a route.
 - **Uploads** are raster images only, stored in S3-compatible object storage. Keep code and docs provider-neutral: never name a particular storage provider.
 - **Plugins** never import the app, and their tables carry the plugin's prefix.
-- **The public demo:** an action that sends email, connects to an address someone typed, publishes a file someone chose, or could lock visitors out of the shared demo account refuses in demo mode (`assertNotDemo` from `apps/web/src/lib/demo.ts`, first in the action). See [The public demo](./demo.mdx#adding-a-feature).
+- **The public demo:** an action that sends email, connects to an address someone typed, publishes a file someone chose, or could lock visitors out of the shared demo account refuses in demo mode (`assertNotDemo` from `packages/core/src/lib/demo.ts`, first in the action). See [The public demo](./demo.mdx#adding-a-feature).
 - **UI:** the admin uses `@pet-adopt/ui` and Tailwind; the public site uses plain CSS driven by theme variables. Every colour, radius, font and spacing value is a variable.
 - **Accessibility:** WCAG 2.2 AA. Every control has a visible label, errors are tied to their fields, and nothing depends on drag alone.
 
 ## Conventions
 
 - **pnpm only.** Add a dependency to the package that uses it, with `pnpm --filter <package> add <name>`, never at the root.
-- **Scripts** live in `apps/web/scripts`, run with `tsx`, and load `.env` only through the package scripts.
+- **Scripts** live in `packages/core/scripts` (the ones that need only the data layer) and `packages/next/scripts` (the ones that need the whole site), run with `tsx` from `apps/web`, and load `.env` only through the package scripts.
 - **CI actions are pinned to commit SHAs,** with the version in a comment. Pin any new one the same way.
 - **Versions in `package.json` are pinned on purpose.** Check the installed version before assuming an API.
 

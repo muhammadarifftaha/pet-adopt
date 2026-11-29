@@ -27,7 +27,7 @@ The rest of this page is about blocks.
 
 A site's owners pick and adjust a theme on the **Theme** screen. The site writes the result into every page as CSS variables on `<html>`. The public site and the page builder's canvas load no Tailwind, so a block brings its own plain CSS (the `css` of `definePluginBlock`, see [Page builder blocks](./blocks.mdx)), and that CSS reads these variables.
 
-The variables below are the contract. Their names stay as they are, and the site's `check:backend` fails if one of them goes missing from any built-in preset, in light or dark mode. The list lives in code as `THEME_VARIABLES` in [`apps/web/src/lib/theme.ts`](https://github.com/muhammadarifftaha/pet-adopt/blob/main/apps/web/src/lib/theme.ts), which this page follows.
+The variables below are the contract. Their names stay as they are, and the site's `check:backend` fails if one of them goes missing from any built-in preset, in light or dark mode. The list lives in code as `THEME_VARIABLES` in [`packages/core/src/lib/theme.ts`](https://github.com/muhammadarifftaha/pet-adopt/blob/main/packages/core/src/lib/theme.ts), which this page follows.
 
 - **Every value is a variable.** Write every colour, radius, shadow, font and spacing value in your block's CSS with one of the variables below. A colour typed into the CSS will be wrong on some site, and unreadable in one of the two modes.
 - **Dark mode is handled for you.** When a page is dark (the visitor's system setting, or the light/dark switch on the site), the site gives every colour and shadow variable its dark value. Do not write `@media (prefers-color-scheme: dark)` or `[data-mode]` rules: the same CSS works in both modes. The page builder's **Dark preview** switch shows the dark values on the canvas.
