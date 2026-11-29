@@ -11,6 +11,9 @@ import { extensionOf } from '@/lib/media-name'
 import { getSettings } from '@/lib/queries'
 import { getMediaAction } from '@/server/actions/media'
 
+// Per request, and may wait for its data: see `instant` in the root layout.
+export const instant = false
+
 export const metadata = { title: 'Image' }
 
 // One image from the library: the picture, its file details, where it is used, its alt text

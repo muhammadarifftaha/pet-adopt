@@ -2,6 +2,7 @@
 // person's own account. What each role may do is the table in the plugin SDK (`can`).
 import { asRole, can, ROLE_INFO, type Permission } from '@pet-adopt/plugin-sdk'
 import { headers } from 'next/headers'
+import { connection } from 'next/server'
 import { cache } from 'react'
 
 import { getAuth } from './auth'
@@ -11,10 +12,14 @@ import type { SessionUser } from './types'
 
 /** The signed-in person, or null. Looked up once per request. */
 export const getSessionUser = cache(async (): Promise<SessionUser | null> => {
-  // Read the request headers FIRST. That tells Next this render depends on the request, so during
-  // `next build` the page is skipped instead of prerendered. Opening the database before this line
-  // made a build with a missing SQLite file fail with SQLITE_CANTOPEN.
+  // Read the request FIRST, before the database or the clock. A prerender (`next build`, and the
+  // prefetches Next makes while the site runs) stops at these two lines, so nothing below runs
+  // without a visitor: no database at build time (a missing SQLite file would fail it with
+  // SQLITE_CANTOPEN), and the clock reads that follow (session expiry, getAuth's recheck) count as
+  // request time. headers() alone is not enough under Cache Components: Next still reports a clock
+  // read after it. connection() resolves at once in server actions and route handlers.
   const requestHeaders = await headers()
+  await connection()
   const auth = await getAuth()
   const session = await auth.api.getSession({ headers: requestHeaders })
   if (!session?.user) return null

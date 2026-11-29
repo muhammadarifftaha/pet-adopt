@@ -6,6 +6,9 @@ import { ViewOnly, ViewOnlyNotice } from '@/components/admin/view-only'
 import { requirePermissionPage, unwrap } from '@/lib/admin/unwrap'
 import { getEmailSettingsAction } from '@/server/actions/email'
 
+// Per request, and may wait for its data: see `instant` in the root layout.
+export const instant = false
+
 export const metadata = { title: 'Email' }
 
 // Email > Sending: the built-in SMTP sender (src/server/email.ts). Admins and developers change it

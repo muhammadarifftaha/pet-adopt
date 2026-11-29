@@ -9,6 +9,9 @@ import { listMediaAction } from '@/server/actions/media'
 
 import { loadMediaSearchParams } from './search-params'
 
+// Per request, and may wait for its data: see `instant` in the root layout.
+export const instant = false
+
 export const metadata = { title: 'Media' }
 
 // Like the pets list: the view lives in the URL (?search=&page=&perPage=, see ./search-params.ts).

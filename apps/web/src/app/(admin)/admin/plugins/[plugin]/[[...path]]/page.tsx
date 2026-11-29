@@ -9,6 +9,9 @@ import { findPluginScreen, getPluginInfo } from '@/plugins/registry'
 import { getPluginStorageStatusFor } from '@/plugins/storage'
 import { getSessionUser } from '@/server/session'
 
+// Per request, and may wait for its data: see `instant` in the root layout.
+export const instant = false
+
 type Props = {
   params: Promise<{ plugin: string; path?: string[] }>
   searchParams: Promise<Record<string, string | string[] | undefined>>

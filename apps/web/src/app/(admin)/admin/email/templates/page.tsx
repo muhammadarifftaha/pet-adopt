@@ -8,6 +8,9 @@ import { listEmailTemplatesAction } from '@/server/actions/email-templates'
 import { getEmailTemplateUsage } from '@/plugins/registry'
 import { getSystemEmail } from '@/server/email-templates'
 
+// Per request, and may wait for its data: see `instant` in the root layout.
+export const instant = false
+
 export const metadata = { title: 'Email templates' }
 
 // Email > Templates (src/server/email-templates.ts). Admins and developers make and change

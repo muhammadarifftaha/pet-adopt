@@ -8,6 +8,9 @@ import { getPageAction } from '@/server/actions/pages'
 
 import { PageForm, type PageFormPage } from '../PageForm'
 
+// Per request, and may wait for its data: see `instant` in the root layout.
+export const instant = false
+
 export const metadata = { title: 'Page settings' }
 
 // The page builder's "Page settings" link lands here. "Open page builder" is in the form's button

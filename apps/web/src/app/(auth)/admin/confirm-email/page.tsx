@@ -1,8 +1,12 @@
 import type { Metadata } from "next";
+import { connection } from "next/server";
 
 import { ConfirmEmailForm } from "@/components/auth/ConfirmEmailForm";
 import { ResetUnavailable } from "@/components/auth/ResetPasswordForm";
 import { emailChangeFor } from "@/server/email-change";
+
+// Per request, and may wait for its data: see `instant` in the root layout.
+export const instant = false;
 
 export const metadata: Metadata = {
   title: "Confirm new email",
@@ -13,6 +17,9 @@ export const metadata: Metadata = {
 // Opened from the "Confirm new email" message (src/server/email-change.ts). Signed in or not: the
 // link itself proves the person reads the new address. Opening it changes nothing until Confirm.
 export default async function ConfirmEmailPage({ searchParams }: { searchParams: Promise<{ token?: string | string[] }> }) {
+  // Wait for a real request before the database and the clock (the token check compares its expiry
+  // with now). searchParams alone does not count as one under Cache Components.
+  await connection();
   const { token } = await searchParams;
   const change = typeof token === "string" ? await emailChangeFor(token) : null;
 

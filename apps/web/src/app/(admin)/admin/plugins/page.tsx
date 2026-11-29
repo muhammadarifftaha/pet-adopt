@@ -9,6 +9,9 @@ import { requirePermissionPage } from '@/lib/admin/unwrap'
 import { getEmailPlugin, getPluginInfos } from '@/plugins/registry'
 import { getPluginStorageStatus } from '@/plugins/storage'
 
+// Per request, and may wait for its data: see `instant` in the root layout.
+export const instant = false
+
 export const metadata = { title: 'Plugins' }
 
 // Every plugin registered in pet-adopt.config.ts, each linking to its page (its own home screen,

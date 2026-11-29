@@ -9,6 +9,9 @@ import { requirePermissionPage, unwrap } from '@/lib/admin/unwrap'
 import { activityRetentionDays } from '@/server/activity'
 import { listActivityAction } from '@/server/actions/activity'
 
+// Per request, and may wait for its data: see `instant` in the root layout.
+export const instant = false
+
 export const metadata = { title: 'Activity' }
 
 type Search = Record<string, string | string[] | undefined>

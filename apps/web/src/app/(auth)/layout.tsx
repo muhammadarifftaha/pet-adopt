@@ -9,7 +9,13 @@ import { getSettings, siteIcons } from "@/lib/queries";
 // the (admin) layout).
 import "@pet-adopt/ui/globals.css";
 import "../(frontend)/fonts";
+import { RemountOnNavigate } from "@/components/admin/RemountOnNavigate";
 import { AuthNav } from "@/components/auth/AuthNav";
+
+// Cache Components: the sign-in screens are drawn per request (they read the session, a token in
+// the address, the database) and may wait for it. Without this the build refuses them. It covers
+// every page below; the pages repeat it only to keep `next dev`'s per-page check quiet.
+export const instant = false;
 
 export async function generateMetadata(): Promise<Metadata> {
   return {
@@ -29,6 +35,7 @@ export default async function AuthLayout({
 }) {
   // Signed-in people may be here: confirming a new email (/admin/confirm-email) is usually done
   // while signed in. The sign-in page itself sends them to the admin.
+  // Only cached reads in this layout: it never reads the request itself (each page does).
   const settings = await getSettings();
   return (
     // suppressHydrationWarning: the saved light/dark mode may be set on <html> before hydration.
@@ -50,7 +57,9 @@ export default async function AuthLayout({
           <AuthNav />
         </header>
         <main id="main-content" tabIndex={-1} className="flex flex-auto items-center justify-center px-4 py-12 w-full">
-          {children}
+          {/* A fresh screen on every navigation, as before Cache Components: "Check your email"
+              would otherwise still be there on the next visit to Reset password. */}
+          <RemountOnNavigate>{children}</RemountOnNavigate>
         </main>
       </body>
     </html>

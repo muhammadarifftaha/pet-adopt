@@ -5,6 +5,9 @@ import { ViewOnly, ViewOnlyNotice } from '@/components/admin/view-only'
 import { requirePermissionPage, unwrap } from '@/lib/admin/unwrap'
 import { getTwoFactorRolesAction } from '@/server/actions/two-factor'
 
+// Per request, and may wait for its data: see `instant` in the root layout.
+export const instant = false
+
 export const metadata = { title: 'Two-factor' }
 
 // Authentication > Two-factor: which roles must use two-factor sign-in. Admins change it; audit

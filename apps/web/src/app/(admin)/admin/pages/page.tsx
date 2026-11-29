@@ -11,6 +11,9 @@ import { getSettings } from '@/lib/queries'
 import { resolveTheme } from '@/lib/theme'
 import { listPagesAction } from '@/server/actions/pages'
 
+// Per request, and may wait for its data: see `instant` in the root layout.
+export const instant = false
+
 export const metadata = { title: 'Pages' }
 
 export default async function PagesPage() {

@@ -13,13 +13,17 @@ import { isPuckData, PET_PAGE_SLUG } from '@/puck/data'
 import { getPageById, getPageVersionData } from '@/server/pages'
 import { getSessionUser } from '@/server/session'
 
+// Per request, and may wait for its data: see `instant` in the root layout.
+export const instant = false
+
 // A signed-in preview of a page's layout, in the site's own styles (the editor layout loads them):
 //   /edit/3/preview             the latest draft (or what is live, if it was never edited)
 //   /edit/3/preview?version=7   saved version 7
 //   ...&mode=dark               in the theme's dark colours (the editor layout is light only)
 //   ...&pet=12                  the Pet page template drawn for pet 12 (default: the newest visible pet)
-// The admin pages table shows it in a small iframe. Never cached or indexed.
-export const dynamic = 'force-dynamic'
+// The admin pages table shows it in a small iframe. Drawn per request for the signed-in person (it
+// reads the session before the page), never indexed. The draft itself is never handed to a cached
+// read: blocks fetch their pets and plugin data through the cached public reads, by id and options.
 export const metadata: Metadata = { title: 'Preview', robots: { index: false, follow: false } }
 
 type Args = {
