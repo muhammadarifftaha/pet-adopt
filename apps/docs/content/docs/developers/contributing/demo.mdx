@@ -1,0 +1,108 @@
+---
+title: The public demo
+description: "For maintainers: what demo.pet-adopt.dev is, how demo mode works, how to host it on Vercel, and what to keep in mind when adding a feature."
+---
+
+[demo.pet-adopt.dev](https://demo.pet-adopt.dev) is a Pet Adopt site anyone can try: the public site with sample pets, and the admin, open to every visitor with one click. It runs the code in this repository with one setting, `PET_ADOPT_DEMO=1`, and needs no database and no storage of its own.
+
+## What visitors get
+
+- **The public site** with the sample content: six pets with pictures (two with timeline updates), the homepage, the Pets page and an About page.
+- **The admin, with one button.** The sign-in page shows **Open the admin** instead of the password form. Every visitor works as the same account, **Demo admin** (`demo@example.com`, an admin), and a cookie (`pet-adopt-demo`) keeps them signed in for a day.
+- **A banner on every page** (the public site, the admin, the builders and the sign-in page) that says it is a demo, that changes are shared with other visitors and reset every hour, and links to these docs.
+- **No search engines:** `robots.txt` disallows everything, `sitemap.xml` is empty and every page sends `noindex`.
+
+### What visitors can do
+
+Nearly everything an admin can: add, edit and delete pets and their timeline updates, build and publish pages in the page builder (the Pet page template included), change the theme and the site settings, edit email templates, add and remove other accounts, and read the activity log. Pictures come from the media library, which starts with the sample pictures.
+
+### What is turned off
+
+Anything that would send email, connect to an address someone typed, publish a file someone chose, or lock other visitors out of the shared account:
+
+- **Uploads:** new pictures in the media library and profile pictures. The library's sample pictures can still be picked, renamed and described.
+- **Email:** the site behaves as one with no email set up. The Email settings, the test email and the email builder's Send test are locked, nothing is ever sent, and invites and reset links for other accounts are shown with a Copy button instead.
+- **The shared account:** its password, email address, role, profile picture and two-factor stay as they are, and it cannot be archived or deleted. Its name can change.
+- **Form answers:** a public form checks what was typed and shows its thank-you message, but stores and emails nothing, because every visitor could read it in the shared admin.
+- **Two-factor sign-in** (setting it up, and the roles that require it) and **sign-in providers.**
+- **Signing in with a password.** Accounts that visitors add can be edited, but nobody signs in as them.
+- **Spam protection:** the form builder's captcha settings and its key check are locked, and no form shows or asks for a captcha, since the keys would go to an outside service and every visitor would get the captcha one of them set up. The hidden spam trap and the sending limits still apply.
+- **Connecting Instagram:** the Instagram feed plugin's app keys, account connection, refresh and pins, since every visitor would see the account one of them chose.
+
+The activity log keeps no client addresses in the demo, because every visitor can read it.
+
+Each refusal says what is turned off and why. The screens show a short notice in place of a locked control, so visitors are not led into an error.
+
+## How it works
+
+`PET_ADOPT_DEMO=1` replaces the database and the upload storage with throwaway ones:
+
+- **Each server keeps its own copy.** The database is a SQLite file in the system's temporary folder (`/tmp` on Vercel) with a new name for each server process, and uploads live in memory. Nothing outside the server is used.
+- **The copy fills itself.** The first time a server opens its database, it fills the copy with the sample content and the demo account (with a random password nobody knows), and marks the first-time setup as done.
+- **It resets on a timer.** Once a copy is older than `DEMO_RESET_MINUTES` (default 60), the next request rebuilds it: a fresh file with the sample content again, and every change made since is gone. Each server keeps its own timer.
+- **Real data is refused.** With the switch on, the server refuses to start while `DATABASE_URL`, `DATABASE_AUTH_TOKEN` or any `S3_` setting is set (an empty value counts as unset). The demo hands its admin to anyone, so it must be impossible to switch it on over a real site's data by mistake.
+
+With the switch off, none of this runs: every demo branch is behind `isDemo()`.
+
+### One copy per server
+
+On Vercel each server is a function instance, and each instance has its own copy. That has consequences, and they were accepted for the demo:
+
+- **Edits can vanish early.** Vercel stops instances that sit idle and starts new ones, which begin from the sample content.
+- **Visitors on different instances see different edits.** Under load Vercel runs several instances side by side, and two requests from the same visitor can reach different ones. An edit can seem to come and go.
+- **Signing in still works everywhere.** The cookie is honoured by every instance, so a visitor stays signed in whichever instance answers.
+- **Public pages can lag.** As on any site, a public page is cached for about a minute on the instance that drew it.
+
+## Hosting it on Vercel
+
+1. **Create a project** on Vercel from this repository.
+2. **Set the Root Directory to `apps/web`.** Vercel detects Next.js and pnpm. Keep **Include files outside the root directory in the Build Step** switched on: the plugins and shared packages live outside `apps/web`.
+3. **Add three environment variables,** for Production:
+
+   | Variable | Value |
+   | --- | --- |
+   | `PET_ADOPT_DEMO` | `1` |
+   | `BETTER_AUTH_SECRET` | 32 random characters or more, from `openssl rand -hex 32` |
+   | `NEXT_PUBLIC_SERVER_URL` | `https://demo.pet-adopt.dev` |
+
+   Nothing else. Do not set `DATABASE_URL`, `DATABASE_AUTH_TOKEN` or any `S3_` setting: the demo refuses to start with them. `DEMO_RESET_MINUTES` is optional (see the [Settings reference](../deployment/settings.mdx#demo-mode)).
+4. **Deploy.** The build skips migrations (there is no database to migrate) and prerenders the pages without content; each page is drawn with the sample content on its first request.
+5. **Add the domain** `demo.pet-adopt.dev` in the project's domain settings, and create the DNS record Vercel shows for it at the domain's DNS provider.
+6. **Check it:** the banner shows on the homepage, `https://demo.pet-adopt.dev/robots.txt` disallows everything, and **Open the admin** on the sign-in page opens the dashboard.
+
+`PET_ADOPT_DEMO` matters at build time too: the pages the build prerenders carry the banner and `noindex` only when it was set for the build. Vercel uses the same variables for both.
+
+## Running it yourself
+
+Demo mode refuses the database and storage settings that `apps/web/.env` usually holds, so blank them on the command line (an empty value counts as unset, and Next.js does not replace it from the file):
+
+```bash
+PET_ADOPT_DEMO=1 DATABASE_URL= DATABASE_AUTH_TOKEN= S3_BUCKET= S3_ENDPOINT= \
+  S3_ACCESS_KEY_ID= S3_SECRET_ACCESS_KEY= S3_REGION= S3_PREFIX= S3_FORCE_PATH_STYLE= \
+  pnpm --filter @pet-adopt/web dev
+```
+
+Add `DEMO_RESET_MINUTES=1` to watch a reset. To see two instances, build with the same settings (`build`, then `start` in place of `dev`) and start a second server on another port (`PORT=3001`): it fills a copy of its own, and a browser that opened the admin on one is signed in on the other.
+
+**Checks:** `pnpm --filter @pet-adopt/web check:demo` checks demo mode with no services at all (see [Scripts](../getting-started/scripts.mdx#checks)). CI also builds the site in demo mode, starts it, runs `check:routes` against it and checks the banner and the search engine rules.
+
+## Adding a feature
+
+The demo runs whatever is on `main`, so a new feature reaches it with the next deployment. Before you merge, ask whether a demo visitor could use it to:
+
+- **send email,** or make the server **connect to an address someone typed;**
+- **publish a file** someone chose;
+- **lock other visitors out:** change the shared account's password, email or two-factor, archive it, or anything like it.
+
+If so, refuse it in demo mode: call `assertNotDemo('What it is', 'why')` from `apps/web/src/lib/demo.ts` as the first line of its server action, and show the admin's `DemoNotice` in place of its control (pass `isDemo()` down from a server component: client components never read the environment).
+
+A plugin cannot import the app: it asks `host().isDemo()` and throws a `UserError` first in the server action instead (see the Instagram feed plugin's `actions.ts`).
+
+| File | What it holds |
+| --- | --- |
+| `apps/web/src/lib/demo.ts` | The switch (`isDemo`), the demo account, the refusal of real-data settings and the wording of refusals |
+| `apps/web/src/db/client.ts`, `apps/web/src/server/storage.ts` | The throwaway database and memory storage, and the reset |
+| `apps/web/src/server/demo-site.ts` | What a fresh copy is filled with |
+| `apps/web/src/server/actions/demo.ts`, `apps/web/src/server/session.ts` | **Open the admin** and the demo cookie |
+| `apps/web/src/components/demo/` | The banner |
+| `apps/web/scripts/check-demo.ts` | `check:demo` |

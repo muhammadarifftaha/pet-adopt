@@ -21,6 +21,7 @@ Run these from the repository root. Most root commands pass through to the web a
 | `pnpm --filter @pet-adopt/web check:inlined` | Fail if the inlined migrations or the sample picture are out of date |
 | `pnpm check:backend` | End-to-end backend check against a throwaway database |
 | `pnpm --filter @pet-adopt/web check:routes` | Check a running production build: status codes, cache headers and real 404s |
+| `pnpm --filter @pet-adopt/web check:demo` | Check demo mode: its refusal of real settings, and filling and resetting a throwaway copy |
 | `pnpm admin:reset-password <email>` | Set a new password (from `NEW_PASSWORD`), sign the account out everywhere and lift its lockout |
 | `pnpm --filter @pet-adopt/web admin:reset-2fa <email>` | Turn off two-factor for an account (for the last admin) |
 | `pnpm --filter @pet-adopt/web storage:check` | Check the upload storage settings with a test file |
@@ -28,7 +29,7 @@ Run these from the repository root. Most root commands pass through to the web a
 | `pnpm typecheck` / `pnpm lint` | Static checks, for every package |
 | `pnpm dev:docs` | This documentation site, at http://localhost:3001 |
 
-Scripts that talk to the site's database or storage load `apps/web/.env` themselves. A variable already set in your shell wins over the file, so `DATABASE_URL=... pnpm seed` points the script at another database. `check:schemas`, `check:paths`, `check:inlined`, `check:backend`, `setup:env` and `plugin:generate` do not read the file.
+Scripts that talk to the site's database or storage load `apps/web/.env` themselves. A variable already set in your shell wins over the file, so `DATABASE_URL=... pnpm seed` points the script at another database. `check:schemas`, `check:paths`, `check:inlined`, `check:backend`, `check:demo`, `setup:env` and `plugin:generate` do not read the file.
 
 ## Develop
 
@@ -90,6 +91,8 @@ Scripts that talk to the site's database or storage load `apps/web/.env` themsel
   - the same `DATABASE_URL` as that server, with at least one listed pet that is not adopted and one live page of your own. `pnpm seed` gives both.
 
   CI runs it on a seeded site after building it. The header of [`apps/web/scripts/check-routes.ts`](https://github.com/muhammadarifftaha/pet-adopt/blob/main/apps/web/scripts/check-routes.ts) has the details.
+
+- **`pnpm --filter @pet-adopt/web check:demo`** checks [demo mode](../contributing/demo.mdx) (`PET_ADOPT_DEMO=1`): that it refuses database and storage settings, fills a throwaway copy with the sample content, and drops every change when the copy is reset. It switches demo mode on by itself, needs no database, storage or other service, and does not read `apps/web/.env`; it refuses to run while `DATABASE_URL`, `DATABASE_AUTH_TOKEN` or an `S3_` setting is set in your shell. CI runs it, then builds and starts the site in demo mode and runs `check:routes` against it.
 
 ## Accounts
 

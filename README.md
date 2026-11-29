@@ -18,6 +18,8 @@ Built with Next.js, Drizzle ORM, Better Auth, shadcn/ui and Puck. MIT-licensed.
 
 **Documentation:** [pet-adopt.dev](https://pet-adopt.dev), with guides for the people who run a site and for developers.
 
+**Try it:** [demo.pet-adopt.dev](https://demo.pet-adopt.dev) is a demo site with sample pets. Browse it as a visitor, then open the admin with one click, no account needed. Every visitor shares the same demo, and it resets every hour.
+
 ## Quick start
 
 Requires Node.js 22.23.4 or newer (or 24.22.1+), [pnpm](https://pnpm.io), and Docker for the local services. Install and run the project with pnpm only; there is no npm lockfile.
@@ -337,7 +339,7 @@ Fonts are served from your own domain (not from Google), so pages make no outsid
 - **The homepage** also tells search engines who you are (name, logo, contact, social profiles), and pet pages show their place in the site (Home › Pets › pet).
 - **`/sitemap.xml`** lists your live pages and every listed pet that isn't adopted, with its photo.
 - **`/robots.txt`** keeps search engines out of the admin.
-- **Previews and staging:** Vercel previews are never indexed. Set `SEARCH_INDEXING=off` on a staging server to keep it out of search too.
+- **Previews and staging:** Vercel previews and demos (`PET_ADOPT_DEMO=1`) are never indexed. Set `SEARCH_INDEXING=off` on a staging server to keep it out of search too.
 
 ## Extending
 
@@ -475,6 +477,7 @@ Run from the repo root.
 | `pnpm --filter @pet-adopt/web check:inlined` | Fail if `apps/web/src/db/migrations.ts` or the sample picture are out of date (`generate:inlined` rewrites them) |
 | `pnpm check:backend` | End-to-end backend check against a throwaway database (see the script's header) |
 | `pnpm --filter @pet-adopt/web check:routes` | Check a running production build: status codes, cache headers and real 404s (see the script's header) |
+| `pnpm --filter @pet-adopt/web check:demo` | Check demo mode (`PET_ADOPT_DEMO=1`, the public demo): no services needed |
 | `pnpm admin:reset-password <email>` | Set a new password (from `NEW_PASSWORD`), sign the account out everywhere and lift its lockout |
 | `pnpm --filter @pet-adopt/web admin:reset-2fa <email>` | Turn off two-factor for an account (for the last admin) |
 | `pnpm --filter @pet-adopt/web storage:check` | Check the upload storage settings with a test file |
