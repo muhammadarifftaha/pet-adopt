@@ -61,7 +61,18 @@ import type { Pet } from "@/server/types";
 //  - "Saving…" and "Saved." go through a polite live region (4.1.3), and the save button stays
 //    focusable while saving, so focus is never lost;
 //  - there is no sticky footer, which could cover a focused field (2.4.11).
-export function PetForm({ pet, siteName, siteCountry }: { pet: Pet | null; siteName: string; siteCountry: string }) {
+export function PetForm({
+  pet,
+  siteName,
+  siteCountry,
+  timeline,
+}: {
+  pet: Pet | null;
+  siteName: string;
+  siteCountry: string;
+  /** The pet's Timeline card, drawn at the end of the Photos and story tab. */
+  timeline?: React.ReactNode;
+}) {
   // View-only roles (audit) see every field, can switch tabs, and cannot save (the server refuses too).
   const viewOnly = useViewOnly();
   const when = useWhen();
@@ -294,6 +305,10 @@ export function PetForm({ pet, siteName, siteCountry }: { pet: Pet | null; siteN
                 />
               </FieldGroup>
               </ViewOnlyFieldset>
+              {/* After the fieldset, not in it: the timeline is not one of the pet's fields. Updates
+                  save on their own (their dialog's form stops its submit from reaching this one, and
+                  the card's buttons are type="button"), never with the pet. */}
+              {timeline}
             </TabsContent>
 
             <TabsContent value="adoption" className="pt-4">

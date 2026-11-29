@@ -31,8 +31,10 @@ import { deletePetTimelineEntryAction, listPetTimelineAction } from "@/server/ac
 import { TimelineEntryForm } from "./TimelineEntryForm";
 
 // A pet's timeline on its edit page: dated updates shown on the pet's page by the Pet timeline block.
-// It sits below the pet form, outside its <form>: each update is added, edited or deleted on its own
-// (its own actions), never saved with the pet, and saving the pet never touches the updates.
+// It sits at the end of the pet form's Photos and story tab. Each update is added, edited or deleted
+// on its own (its own actions), never saved with the pet, and saving the pet never touches the
+// updates: every button here is type="button", and the editor's form (in a dialog) stops its submit
+// from reaching the pet form.
 //
 // The list is SWR (key ["pet-timeline", id], seeded by the server page), updated from what each
 // action returns, so nothing reloads. Accessibility: the editor is a dialog (focus trapped, Escape
@@ -213,7 +215,7 @@ export function PetTimeline({ petId, petName, initial }: { petId: number; petNam
           ) : null}
           <AlertDialogFooter>
             <AlertDialogCancel>Keep it</AlertDialogCancel>
-            <Button variant="destructive" aria-disabled={busy} className={cn(busy && "opacity-50")} onClick={confirmDelete}>
+            <Button type="button" variant="destructive" aria-disabled={busy} className={cn(busy && "opacity-50")} onClick={confirmDelete}>
               {busy ? "Deleting…" : "Delete update"}
             </Button>
           </AlertDialogFooter>
