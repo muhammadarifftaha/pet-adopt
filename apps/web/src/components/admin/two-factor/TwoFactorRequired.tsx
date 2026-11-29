@@ -6,6 +6,7 @@ import React from "react";
 import { ROLE_INFO } from "@pet-adopt/plugin-sdk";
 import { Button } from "@pet-adopt/ui/components/button";
 import { Card, CardContent, CardHeader } from "@pet-adopt/ui/components/card";
+import { adminPath } from "@/lib/paths";
 import { signOutAction } from "@/server/actions/auth";
 import type { SessionUser } from "@/server/types";
 
@@ -23,7 +24,7 @@ export function TwoFactorRequired({ user, siteName }: { user: SessionUser; siteN
     startSignOut(async () => {
       await signOutAction();
       // A different root layout, so Next does a full page load (as the user menu's Sign out).
-      router.replace("/admin/login");
+      router.replace(adminPath("login"));
     });
   }
 

@@ -4,6 +4,7 @@ import Image from "next/image";
 import React from "react";
 import { useWatch } from "react-hook-form";
 
+import { petPath } from "@/lib/paths";
 import { petSeo } from "@/lib/pet-seo";
 import type { Pet } from "@/server/types";
 
@@ -62,7 +63,7 @@ export function SeoPreview({
   });
   const image = seoImage ?? photos[0] ?? null;
   const host = new URL(serverURL).host;
-  const path = `/pets/${slug.trim() || "…"}`;
+  const path = petPath(slug.trim() || "…");
   const fullTitle = `${seo.title} | ${siteName}`;
 
   return (

@@ -19,6 +19,7 @@ import { Checkbox } from '@pet-adopt/ui/components/checkbox'
 import { Separator } from '@pet-adopt/ui/components/separator'
 import { Toggle } from '@pet-adopt/ui/components/toggle'
 import { useInvalidateMedia } from '@/lib/admin/media-cache'
+import { adminPath } from '@/lib/paths'
 import { cn } from '@/lib/utils'
 import { deleteManyMediaAction } from '@/server/actions/media'
 
@@ -221,7 +222,7 @@ export function MediaGrid({
                 </>
               ) : (
                 // The link's name is the picture's alt text plus the caption (its name).
-                <Link href={`/admin/media/${item.id}`} className="block rounded-lg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">
+                <Link href={adminPath(`media/${item.id}`)} className="block rounded-lg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">
                   {image}
                 </Link>
               )}

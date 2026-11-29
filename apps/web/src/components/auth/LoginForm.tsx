@@ -13,7 +13,7 @@ import { Field, FieldError, FieldGroup, FieldLabel } from "@pet-adopt/ui/compone
 import { Input } from "@pet-adopt/ui/components/input";
 import { Button } from "@pet-adopt/ui/components/button";
 import { Card, CardContent, CardFooter, CardHeader } from "@pet-adopt/ui/components/card";
-import { SiteSetting } from "@/server/types";
+import type { SiteSetting } from "@/server/types";
 
 export function LoginForm({
   settings,

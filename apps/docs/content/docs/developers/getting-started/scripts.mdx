@@ -13,10 +13,12 @@ Run these from the repository root. Most root commands pass through to the web a
 | `pnpm build` / `pnpm start` | Production build (migrates PostgreSQL or hosted libSQL first) and server |
 | `pnpm setup:env` | Write `apps/web/.env` with a new secret |
 | `pnpm seed` | Sample content (the same the first-time setup offers). Safe to re-run, leaves a real site alone, refuses to run in production without `SEED_FORCE=1` |
-| `pnpm db:generate` | Generate SQL migrations for both databases after changing the schema |
+| `pnpm db:generate` | Generate SQL migrations for both databases after changing the schema, and the inlined copy the app runs |
 | `pnpm migrate` | Apply pending migrations (the site's and the plugins') |
 | `pnpm plugin:generate <folder> <name>` | Generate a plugin's migrations after changing its tables |
 | `pnpm check:schemas` | Fail if the SQLite and PostgreSQL schemas have drifted apart |
+| `pnpm check:paths` | Fail on a hand-written `/pets`, `/admin` or `/media/` address outside the route files |
+| `pnpm --filter @pet-adopt/web check:inlined` | Fail if the inlined migrations or the sample picture are out of date |
 | `pnpm check:backend` | End-to-end backend check against a throwaway database |
 | `pnpm --filter @pet-adopt/web check:routes` | Check a running production build: status codes, cache headers and real 404s |
 | `pnpm admin:reset-password <email>` | Set a new password (from `NEW_PASSWORD`), sign the account out everywhere and lift its lockout |
@@ -26,7 +28,7 @@ Run these from the repository root. Most root commands pass through to the web a
 | `pnpm typecheck` / `pnpm lint` | Static checks, for every package |
 | `pnpm dev:docs` | This documentation site, at http://localhost:3001 |
 
-Scripts that talk to the site's database or storage load `apps/web/.env` themselves. A variable already set in your shell wins over the file, so `DATABASE_URL=... pnpm seed` points the script at another database. `check:schemas`, `check:backend`, `setup:env` and `plugin:generate` do not read the file.
+Scripts that talk to the site's database or storage load `apps/web/.env` themselves. A variable already set in your shell wins over the file, so `DATABASE_URL=... pnpm seed` points the script at another database. `check:schemas`, `check:paths`, `check:inlined`, `check:backend`, `setup:env` and `plugin:generate` do not read the file.
 
 ## Develop
 
@@ -47,7 +49,8 @@ Scripts that talk to the site's database or storage load `apps/web/.env` themsel
 
 ## Database
 
-- **`pnpm db:generate`** writes new SQL migrations for both databases (`apps/web/drizzle/sqlite` and `apps/web/drizzle/pg`) after you change the schema. Commit the new files.
+- **`pnpm db:generate`** writes new SQL migrations for both databases (`apps/web/drizzle/sqlite` and `apps/web/drizzle/pg`) after you change the schema, then `apps/web/src/db/migrations.ts`: the same SQL inlined, which is what the app runs. Commit all of them.
+- **`pnpm --filter @pet-adopt/web generate:inlined`** rewrites only the inlined files: `apps/web/src/db/migrations.ts` from `apps/web/drizzle/`, and `apps/web/src/server/sample-pet-picture.ts` from `apps/web/assets/sample-pet.png`. `pnpm db:generate` runs it for you.
 - **`pnpm migrate`** applies pending migrations: the site's, then each plugin's. A local SQLite file also migrates itself the first time the app opens it. PostgreSQL and hosted libSQL never do, because several servers can share them, so run it:
   - before starting the server;
   - again after every `pnpm db:generate`;
@@ -63,6 +66,8 @@ Scripts that talk to the site's database or storage load `apps/web/.env` themsel
 
 - **`pnpm typecheck`** and **`pnpm lint`** run TypeScript and ESLint across the workspace.
 - **`pnpm check:schemas`** fails when the SQLite and PostgreSQL schemas disagree about tables or columns. The data layer is written once and runs on both databases, so the two schema files must stay twins: same tables, same column names, same nullability (column types differ on purpose). Plugins' own tables get the same check when the plugin registry loads.
+- **`pnpm check:paths`** fails when an address of the public site, the admin or the uploads (`/pets`, `/admin`, `/media/`) is written out by hand outside Next.js's route files. Build them with the helpers in `apps/web/src/lib/paths.ts` (`sitePath`, `petPath`, `adminPath`, `mediaUrl` and the rest). It also checks that every address built from a written-out argument is served by a route, so a typo fails. It needs no database.
+- **`pnpm --filter @pet-adopt/web check:inlined`** fails when `apps/web/src/db/migrations.ts` or the sample picture no longer match `apps/web/drizzle/` and `apps/web/assets/`. `generate:inlined` fixes it. It needs no database; `check:backend` checks the same.
 - **`pnpm check:backend`** is an end-to-end check of the backend (accounts, sign-in, uploads, pets, pages, settings, email, plugins) against a database you can throw away. It creates accounts, pets and pages, so **never point it at a real site**. Run it on SQLite and on PostgreSQL. It needs:
   - the local storage and mail servers: `docker compose up -d garage mailpit`;
   - its settings on the command line (it does not read `apps/web/.env`).

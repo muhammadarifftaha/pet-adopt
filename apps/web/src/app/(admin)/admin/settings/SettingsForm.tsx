@@ -23,6 +23,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@pet-adopt/ui/componen
 import { Textarea } from '@pet-adopt/ui/components/textarea'
 import { callAction } from '@/lib/admin/call-action'
 import { SOCIAL_PLATFORMS } from '@/lib/options'
+import { adminPath, petsPath } from '@/lib/paths'
 import { cn } from '@/lib/utils'
 import {
   settingsFieldInfo,
@@ -419,7 +420,7 @@ export function SettingsForm({
             />
             <p className="text-sm text-muted-foreground">
               Colours, fonts and shapes are on the{' '}
-              <Link href="/admin/theme" className="underline underline-offset-4">
+              <Link href={adminPath('theme')} className="underline underline-offset-4">
                 Theme
               </Link>{' '}
               screen.
@@ -545,7 +546,7 @@ export function SettingsForm({
           <FieldGroup className="max-w-2xl">
             <FieldSet>
               <FieldLegend>Menu links</FieldLegend>
-              <FieldDescription>The links in the site header, in this order. Use a path like /pets or a full https link.</FieldDescription>
+              <FieldDescription>The links in the site header, in this order. Use a path like {petsPath()} or a full https link.</FieldDescription>
               {nav.fields.length === 0 ? <p className="text-sm text-muted-foreground">No menu links yet.</p> : null}
               <ol className="flex flex-col gap-3">
                 {nav.fields.map((row, index) => (
@@ -631,7 +632,7 @@ export function SettingsForm({
             Save settings
           </Button>
         )}
-        <Link href="/admin" className={buttonVariants({ variant: 'ghost' })}>
+        <Link href={adminPath()} className={buttonVariants({ variant: 'ghost' })}>
           Back to dashboard
         </Link>
         <p role="status" aria-live="polite" className="text-sm">

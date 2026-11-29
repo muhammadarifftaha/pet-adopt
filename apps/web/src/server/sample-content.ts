@@ -3,9 +3,6 @@
 // something to look at. Used by `pnpm seed` and by the first-time setup's "Sample content" step
 // (src/server/setup.ts). Every step checks first, so running it again is safe; it never adds sample
 // pets next to real ones. removeSampleContent takes them out again.
-import { readFile } from 'node:fs/promises'
-import path from 'node:path'
-
 import { count, eq, inArray, max } from 'drizzle-orm'
 import { isEqual } from 'es-toolkit'
 import sharp from 'sharp'
@@ -18,14 +15,16 @@ import { mix, resolveTheme } from '@/lib/theme'
 import { deletePage, publishPage, savePageDetails, archivePage } from './pages'
 import { deletePet, savePet } from './pets'
 import { logError, UserError } from './result'
+import { SAMPLE_PET_PNG_BASE64 } from './sample-pet-picture'
 import { getSettings } from './settings'
 import { removeUpload, saveUpload } from './uploads'
 
 /**
- * The sample pets' picture: a cat silhouette (a black shape on transparent, read only here, never
- * served). Read from the project folder at runtime, like the migrations.
+ * The sample pets' picture: a cat silhouette (a black shape on transparent, used only here, never
+ * served). Inlined as base64 from assets/sample-pet.png (scripts/generate-inlined.ts), so nothing is
+ * read from the project folder at runtime.
  */
-const SILHOUETTE = path.resolve(/* turbopackIgnore: true */ process.cwd(), 'assets', 'sample-pet.png')
+const silhouette = () => Buffer.from(SAMPLE_PET_PNG_BASE64, 'base64')
 
 /** Credit for the silhouette (Flaticon's free licence asks for it wherever the picture is used). */
 const PICTURE_CREDIT = { text: 'Kitty icons created by Boris farias - Flaticon', href: 'https://www.flaticon.com/free-icons/kitty' }
@@ -56,7 +55,7 @@ async function samplePicture(index: number, colors: { primary: string; bg: strin
   const width = 1200
   const height = 900
   const size = 560
-  const shape = await sharp(await readFile(SILHOUETTE)).resize(size, size, { fit: 'contain', background: { r: 0, g: 0, b: 0, alpha: 0 } }).ensureAlpha().toBuffer()
+  const shape = await sharp(silhouette()).resize(size, size, { fit: 'contain', background: { r: 0, g: 0, b: 0, alpha: 0 } }).ensureAlpha().toBuffer()
   // Fill: a block of the primary colour, kept only where the silhouette is (its alpha).
   let cat = sharp({ create: { width: size, height: size, channels: 4, background: colors.primary } }).composite([{ input: shape, blend: 'dest-in' }])
   if (index % 2) cat = sharp(await cat.png().toBuffer()).flop()

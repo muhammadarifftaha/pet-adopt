@@ -12,7 +12,11 @@
  *   WhatsApp number cannot end up on a live site by accident.
  * - On PostgreSQL run `pnpm migrate` first. SQLite migrates itself.
  */
+// The page builder's blocks: saving a page (the system pages, the sample About page) checks every
+// block against them, and is refused until they are registered.
+import '../src/puck/register-block-configs'
 import { closeDatabase, isRemoteSqlite, resolveDatabaseUrl } from '../src/db/client'
+import { adminPath, pagePath, petsPath } from '../src/lib/paths'
 import { getSettings, updateSettings } from '../src/server/settings'
 import { ensureSystemPages } from '../src/server/pages'
 import { describeError } from '../src/server/result'
@@ -37,8 +41,8 @@ async function seedSettings() {
     address: '12 Jalan Contoh\n47400 Petaling Jaya\nSelangor',
     openingHours: 'Sat & Sun, 10am - 5pm\nWeekdays by appointment',
     nav: [
-      { label: 'Pets', href: '/pets' },
-      { label: 'About', href: '/about' },
+      { label: 'Pets', href: petsPath() },
+      { label: 'About', href: pagePath('about') },
     ],
     footerText: 'Adopt, do not shop.',
   })
@@ -79,7 +83,7 @@ async function main() {
   await ensureSystemPages()
   console.log('The homepage and the Pets page are in place.')
 
-  console.log('Sample content is in place. Open /admin to continue.')
+  console.log(`Sample content is in place. Open ${adminPath()} to continue.`)
 }
 
 try {

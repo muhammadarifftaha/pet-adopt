@@ -27,6 +27,7 @@
       ]
     },
     "check:schemas": {},
+    "check:paths": {},
     "check:backend": {
       "cache": false
     }

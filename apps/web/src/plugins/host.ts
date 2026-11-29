@@ -8,6 +8,7 @@ import { headers } from 'next/headers'
 import { tag, TAGS } from '@/lib/cache'
 import { isEmailAddress } from '@/lib/email-address'
 import { PetStatus } from '@/lib/options'
+import { adminPath } from '@/lib/paths'
 import { safeRevalidate } from '@/lib/revalidate'
 import { SITE_URL } from '@/lib/seo'
 import { toE164, validatePhone } from '@/lib/phone'
@@ -74,7 +75,7 @@ provideHost({
   privacyPolicy: async () => {
     tag(TAGS.settings, TAGS.pages)
     const policy = await getPrivacyPolicy()
-    return { policy: policy ? { title: policy.title, href: policy.href } : null, settingsHref: '/admin/settings?tab=navigation' }
+    return { policy: policy ? { title: policy.title, href: policy.href } : null, settingsHref: adminPath('settings?tab=navigation') }
   },
   timeZone: async () => {
     tag(TAGS.settings)

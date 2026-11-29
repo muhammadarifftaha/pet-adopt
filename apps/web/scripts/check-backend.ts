@@ -97,12 +97,15 @@ import { stripTransient, assignHeadingLevels } from '../src/puck/data'
 import { pluginBlockOptions, pluginBlockProblems, toPuckComponent, withPluginBlocks } from '../src/puck/plugin-blocks'
 import { fetchPluginBlockData, plainBlockProps, runPluginBlockLoader } from '../src/puck/plugin-block-data'
 import { collectBlockLoaders } from '../src/plugins/registry'
-import siteBlocks from '../pet-adopt.blocks'
+import siteBlocks from '@pet-adopt/site-config/blocks'
 import { discoveryProblem, endpointProblem } from '../src/server/provider-endpoints'
 import { guarded } from '../src/server/provider-guard'
 import { DEFAULT_HOME_DATA, DEFAULT_PET_PAGE_DATA, DEFAULT_PETS_DATA } from '../src/puck/data'
 import { config as pageBlocks } from '../src/puck/config'
 import { petPageConfig as petPageBlocks } from '../src/puck/pet-page-config'
+// The page builder's blocks, handed to the data layer as the server does at start: page saves are refused without them.
+import '../src/puck/register-block-configs'
+import { getBlockConfigs, provideBlockConfigs, type BlockConfigs, type BlockConfigsProvider } from '../src/server/block-configs'
 import * as captcha from '../../../plugins/form-builder/src/captcha'
 // The services plugins reach through `host()` (sign-in, limits, phone, email), as the server registers them.
 import '../src/plugins/host'
@@ -110,6 +113,9 @@ import { forgetPluginStorageStatus, getPluginStorageStatus } from '../src/plugin
 import { getEmailTemplateUsage } from '../src/plugins/registry'
 import { storageProblems } from '../src/plugins/storage-rules'
 import { applyPluginMigrations, pluginMigrationStates } from '../src/db/plugin-migrations'
+import { appliedMigrations, applyMigrations, CORE_OWNER, migrationChecksum, migrationState, runMigrations } from '../src/db/migrate'
+import { coreMigrations } from '../src/db/migrations'
+import { staleInlinedFiles } from './inlined-files'
 import { archiveUser, createUser, deleteUser, DELETION_GRACE_DAYS, ensureOwner, listUsers, purgeDueDeletions, requestOwnDeletion, resetPassword, restoreUser, updateUser } from '../src/server/users'
 import {
   activityRetentionDays,
@@ -198,6 +204,18 @@ try {
 
 const { dialect, db, t } = await getDatabase()
 console.log(`Database dialect: ${dialect}`)
+
+// Raw SQL on both databases, for tables outside the schema files (schema_migrations, Drizzle's old one).
+type RawPg = { execute(q: SQL): Promise<{ rows: Record<string, unknown>[] }> }
+const rawRows = async (q: SQL | string) => {
+  const query = typeof q === 'string' ? sql.raw(q) : q
+  return dialect === 'pg' ? (await (db as unknown as RawPg).execute(query)).rows : ((await db.all(query)) as Record<string, unknown>[])
+}
+const rawRun = async (q: SQL | string) => {
+  const query = typeof q === 'string' ? sql.raw(q) : q
+  if (dialect === 'pg') await (db as unknown as RawPg).execute(query)
+  else await db.run(query)
+}
 
 // --- first-time setup (needs a site with no accounts, so it runs first) -------------------
 await check('first-time setup: a stable setup link while there are no accounts, only its key creates the first admin (once, even at the same moment), then the link is gone', async () => {
@@ -2013,7 +2031,96 @@ await check('plugin storage: names must carry the plugin prefix, schemas must be
   ok(notTwins.some((p) => /not twins/.test(p)), 'a table missing from one dialect is reported')
 })
 
-await check('plugin migrations: run once in order, recorded with a checksum, a changed or out-of-order migration is refused, a failure rolls back', async () => {
+await check('migrations: the generated files are current; one runner and one table (schema_migrations) for the site and plugins; a second run does nothing; a changed site migration and a plugin named "core" are refused', async () => {
+  const stale = staleInlinedFiles()
+  ok(!stale.length, `generated from drizzle/ and assets/, and up to date (pnpm --filter @pet-adopt/web generate:inlined): ${stale.join(', ')}`)
+  ok(coreMigrations.length >= 28 && coreMigrations.every((m, i) => m.id === String(i).padStart(4, '0')), 'the site\'s migrations are numbered in order')
+
+  const database = await getDatabase()
+  const records = (await rawRows(sql`select owner, id, checksum from schema_migrations`)).map((r) => `${r.owner}/${r.id}/${r.checksum}`)
+  ok(coreMigrations.every((m) => records.includes(`${CORE_OWNER}/${m.id}/${migrationChecksum(m[dialect])}`)), 'every site migration is recorded with the checksum of the SQL that ships')
+  ok(formBuilderStorage.migrations.every((m) => records.includes(`form-builder/${m.id}/${migrationChecksum(m[dialect])}`)), 'plugins are recorded in the same table, under their name')
+  const again = await runMigrations(database)
+  ok(!again.ran.length && !again.carriedOver.core && !again.carriedOver.plugins, `a second run does nothing: ${JSON.stringify(again)}`)
+
+  const edited = coreMigrations.map((m, i) => (i === 3 ? { ...m, sqlite: `${m.sqlite}\n-- edited`, pg: `${m.pg}\n-- edited` } : m))
+  ok(/site's own migrations: migration 0003 was changed after it ran/.test(await applyMigrations(database, CORE_OWNER, edited).then(() => '', (e: Error) => e.message)), 'a site migration changed after it ran is refused, never re-run')
+  ok(/cannot be named "core"/.test(await applyPluginMigrations(database, { plugin: 'core', migrations: [] }).then(() => '', (e: Error) => e.message)), 'a plugin named "core" is refused')
+})
+
+await check('migrations: a database made by 0.2.0 (Drizzle\'s __drizzle_migrations and plugin_migrations) keeps working before it is migrated, then has its records copied over once, in the step that creates schema_migrations; nothing runs twice; the old tables are kept but no longer read', async () => {
+  const database = await getDatabase()
+  const drizzleTable = dialect === 'pg' ? '"drizzle"."__drizzle_migrations"' : '"__drizzle_migrations"'
+  const exists = async () =>
+    dialect === 'pg'
+      ? (await rawRows(`select to_regclass('drizzle.__drizzle_migrations') is not null as "on"`))[0]?.on === true
+      : (await rawRows(`select 1 from sqlite_master where type = 'table' and name = '__drizzle_migrations'`)).length > 0
+  if ((await exists()) || (await db.select().from(t.pluginMigrations)).length) {
+    console.log('      (this database was made by 0.2.0 or earlier and already carried over; the simulation needs a fresh one: skipped)')
+    return
+  }
+  const records = async () => (await rawRows(sql`select owner, id, checksum from schema_migrations order by owner, id`)).map((r) => `${r.owner}/${r.id}/${r.checksum}`)
+  const before = await records()
+  const pluginRows = (await rawRows(sql`select owner, id, checksum from schema_migrations where owner <> ${CORE_OWNER}`)).map((r) => ({ plugin: String(r.owner), migration: String(r.id), checksum: String(r.checksum) }))
+  const drizzleSchemaExisted = dialect === 'pg' && (await rawRows(`select 1 from pg_namespace where nspname = 'drizzle'`)).length > 0
+  // What Drizzle wrote: one row per migration, the file's sha256 and its journal time.
+  const fillDrizzle = async (upTo = coreMigrations.length) => {
+    await rawRun(`delete from ${drizzleTable}`)
+    for (const m of coreMigrations.slice(0, upTo)) await rawRun(sql`insert into ${sql.raw(drizzleTable)} (hash, created_at) values (${migrationChecksum(m[dialect])}, ${m.journal[dialect].when})`)
+  }
+  const printed: string[] = []
+  const { log } = console
+  try {
+    if (dialect === 'pg') await rawRun('create schema if not exists "drizzle"')
+    await rawRun(`create table ${drizzleTable} (id SERIAL PRIMARY KEY, hash text NOT NULL, created_at ${dialect === 'pg' ? 'bigint' : 'numeric'})`)
+    await fillDrizzle()
+    if (pluginRows.length) await db.insert(t.pluginMigrations).values(pluginRows)
+    await rawRun('drop table schema_migrations')
+
+    // Not migrated since the upgrade (PostgreSQL with SKIP_BUILD_MIGRATE): the old records still count.
+    forgetPluginStorageStatus()
+    ok((await getPluginStorageStatus()).every((s) => s.ready), 'plugins stay ready before the carry-over')
+    let core = migrationState(CORE_OWNER, coreMigrations, dialect, await appliedMigrations(database, { core: coreMigrations }))
+    ok(!core.pending.length && core.applied.length === coreMigrations.length, `Drizzle's records count for the site's migrations: ${core.pending.join()}`)
+    // Like Drizzle: applied means a journal time at most the latest recorded one.
+    await fillDrizzle(coreMigrations.length - 1)
+    core = migrationState(CORE_OWNER, coreMigrations, dialect, await appliedMigrations(database, { core: coreMigrations }))
+    ok(core.pending.join() === coreMigrations.at(-1)!.id, `the latest one is pending when Drizzle never ran it: ${core.pending.join()}`)
+    await fillDrizzle()
+    ok(/schema_migrations is missing/.test(await applyPluginMigrations(database, { plugin: 'form-builder', migrations: formBuilderStorage.migrations }).then(() => '', (e: Error) => e.message)), 'plugins wait for the site\'s own migrations, which create the table')
+
+    console.log = (...args: unknown[]) => void printed.push(args.map(String).join(' '))
+    const first = await runMigrations(database)
+    console.log = log
+    ok(!first.ran.length, `nothing ran again: ${first.ran.join()}`)
+    ok(first.carriedOver.core === coreMigrations.length && first.carriedOver.plugins === pluginRows.length, `every record copied: ${JSON.stringify(first.carriedOver)}`)
+    ok(printed.length === 1 && /copied the records of \d+ earlier site migrations/.test(printed[0]), `said once: ${printed.join(' | ')}`)
+    ok(isEqual(await records(), before), 'schema_migrations now holds exactly what a fresh database has')
+    ok(await exists(), 'the old tables are left in place')
+    const second = await runMigrations(database)
+    ok(!second.ran.length && !second.carriedOver.core && !second.carriedOver.plugins, `the next run copies nothing: ${JSON.stringify(second)}`)
+
+    // Once copied, schema_migrations is the only record: what the old tables gain later is ignored.
+    await db.insert(t.pluginMigrations).values({ plugin: 'check-ghost', migration: '0000_init', checksum: 'x' })
+    ok(!(await appliedMigrations(database)).some((r) => r.owner === 'check-ghost'), 'a row added to plugin_migrations afterwards is not read')
+    const third = await runMigrations(database)
+    ok(!third.carriedOver.plugins && isEqual(await records(), before), `nor copied: ${JSON.stringify(third)}`)
+  } finally {
+    console.log = log
+    // Leave the database as a fresh one: everything recorded in schema_migrations, no old records.
+    if (await exists()) {
+      await fillDrizzle()
+      await runMigrations(database)
+      await rawRun(`drop table ${drizzleTable}`)
+      if (dialect === 'pg' && !drizzleSchemaExisted) await rawRun('drop schema "drizzle"')
+    }
+    await db.delete(t.pluginMigrations)
+    forgetPluginStorageStatus()
+  }
+  ok(isEqual(await records(), before) && (await getPluginStorageStatus()).every((s) => s.ready), 'left as it was')
+})
+
+await check('plugin migrations: run once in order, recorded with a checksum in schema_migrations (not the old plugin_migrations), a changed or out-of-order migration is refused, a failure rolls back', async () => {
   const database = await getDatabase()
   const table = 'plugin_check_notes'
   const exec = async (q: string) => (dialect === 'pg' ? (db as unknown as { execute(q: unknown): Promise<unknown> }).execute(sql.raw(q)) : db.run(sql.raw(q)))
@@ -2021,7 +2128,7 @@ await check('plugin migrations: run once in order, recorded with a checksum, a c
   const addColumn = { id: '0001_pinned', sqlite: `ALTER TABLE "${table}" ADD "pinned" integer`, pg: `ALTER TABLE "${table}" ADD "pinned" integer` }
   const drop = async () => {
     await exec(`DROP TABLE IF EXISTS "${table}"`)
-    await db.delete(t.pluginMigrations).where(eq(t.pluginMigrations.plugin, 'check'))
+    await rawRun(sql`delete from schema_migrations where owner = 'check'`)
   }
   await drop()
   try {
@@ -2031,6 +2138,9 @@ await check('plugin migrations: run once in order, recorded with a checksum, a c
     // Two servers starting at once: the migration runs exactly once.
     const runs = await Promise.all([applyPluginMigrations(database, { plugin: 'check', migrations: [create] }), applyPluginMigrations(database, { plugin: 'check', migrations: [create] })])
     ok(runs.flat().length === 1, `ran once, not twice: ${JSON.stringify(runs)}`)
+    const [recorded] = await rawRows(sql`select checksum from schema_migrations where owner = 'check' and id = '0000_init'`)
+    ok(recorded?.checksum === migrationChecksum(create[dialect]), 'recorded in schema_migrations with the checksum of the SQL that ran')
+    ok(!(await db.select().from(t.pluginMigrations).where(eq(t.pluginMigrations.plugin, 'check'))).length, 'the old plugin_migrations table is not written')
     await exec(`INSERT INTO "${table}" ("body") VALUES ('hello')`)
 
     ok((await applyPluginMigrations(database, { plugin: 'check', migrations: [create, addColumn] })).join() === '0001_pinned', 'a later migration runs on its own')
@@ -2070,8 +2180,11 @@ await check('plugin storage: the form builder is set up by migrate, cascades res
   const left = await forms.db.select().from(forms.t.responses).where(eq(forms.t.responses.formId, form.id))
   ok(left.length === 0, 'deleting a form deletes its responses')
 
-  // As if the plugin had just been added to a site where `pnpm migrate` has not run since.
-  const saved = await db.select().from(t.pluginMigrations).where(eq(t.pluginMigrations.plugin, 'form-builder'))
+  // As if the plugin had just been added to a site where `pnpm migrate` has not run since (its records
+  // gone from schema_migrations, and from the old plugin_migrations, which still counts while it exists).
+  const saved = await rawRows(sql`select owner, id, checksum from schema_migrations where owner = 'form-builder'`)
+  const savedLegacy = await db.select().from(t.pluginMigrations).where(eq(t.pluginMigrations.plugin, 'form-builder'))
+  await rawRun(sql`delete from schema_migrations where owner = 'form-builder'`)
   await db.delete(t.pluginMigrations).where(eq(t.pluginMigrations.plugin, 'form-builder'))
   try {
     forgetPluginStorageStatus()
@@ -2079,7 +2192,8 @@ await check('plugin storage: the form builder is set up by migrate, cascades res
     ok(!flagged.ready && /pnpm migrate/.test(flagged.problem ?? '') && flagged.pending.join() === '0000_init,0001_captcha_settings', `flagged with what to do: ${flagged.problem}`)
     ok(/not set up yet/.test(await userError(openFormsDatabase())), 'opening its tables is refused with a message an owner can act on')
   } finally {
-    await db.insert(t.pluginMigrations).values(saved)
+    for (const row of saved) await rawRun(sql`insert into schema_migrations (owner, id, checksum) values (${row.owner}, ${row.id}, ${row.checksum})`)
+    if (savedLegacy.length) await db.insert(t.pluginMigrations).values(savedLegacy)
     forgetPluginStorageStatus()
   }
   ok((await getPluginStorageStatus()).every((s) => s.ready), 'ready again once recorded')
@@ -3169,7 +3283,7 @@ async function providerRoundTrip(start: { url: string; headers: Headers }, cooki
   return { location: response.headers.get('location') ?? '', headers: withCookies(jar, response.headers) }
 }
 
-await check('sign-in providers: https only, secret encrypted, never an account or a link by email, connect then sign in (counts as two-factor), one link per provider account, archived and disabled refused, delete disconnects', async () => {
+await check('sign-in providers: https only, secret encrypted, never an account or a link by email, connect then sign in (counts as two-factor), one link per provider account, archived and disabled refused, delete disconnects, and the guard stays in front of a replaced fetch (refusing everything when it cannot)', async () => {
   const idp = await mockOidc()
   try {
     // Saving: endpoints are checked, the secret is only stored encrypted.
@@ -3231,6 +3345,50 @@ await check('sign-in providers: https only, secret encrypted, never an account o
       const viaRequest = await guarded(() => fetch(new Request(`${hopUrl}/doc`, { headers: { accept: 'application/json' } })))
       ok(viaRequest.ok, 'guarded: a Request object works too')
       ok((await fetch(`${hopUrl}/doc`)).ok, 'outside guarded(), fetch is untouched')
+      // globalThis.fetch replaced after the guard was installed, by a fetch that never calls it (a
+      // polyfill, undici's install(), Next.js's own fetch put back after a reload): the guard goes
+      // back in front on the next guarded() call, and the replacement still serves everything else.
+      // The only place in this script that replaces globalThis.fetch while calling guarded(): the
+      // guard reports each kind of replacement once per process.
+      {
+        const before = globalThis.fetch
+        const warnings: string[] = []
+        const errors: string[] = []
+        const { warn, error } = console
+        console.warn = (...args: unknown[]) => void warnings.push(args.map(String).join(' '))
+        console.error = (...args: unknown[]) => void errors.push(args.map(String).join(' '))
+        const seen: string[] = []
+        const replacement = (async (input: RequestInfo | URL) => {
+          seen.push(input instanceof Request ? input.url : String(input))
+          return new Response('from the replacement')
+        }) as typeof fetch
+        try {
+          globalThis.fetch = replacement
+          ok(/private network/.test(await reason(() => guarded(() => fetch('https://10.0.0.5/token')))), 'guarded: a private address is still refused after globalThis.fetch was replaced')
+          ok(/private network/.test(await reason(() => guarded(() => fetch(`${hopUrl}/redirect`)))), 'guarded: a redirect to a private address is still refused after the replacement')
+          ok(!seen.length && globalThis.fetch !== replacement, `guarded: back in front of the replacement, which saw no guarded request (${seen.join(', ')})`)
+          ok((await (await fetch('https://example.invalid/outside')).text()) === 'from the replacement' && seen.length === 1, 'outside guarded(), the replacement still answers')
+          ok(warnings.length === 1 && /replaced/.test(warnings[0]), `the replacement is reported once (${warnings.length})`)
+          globalThis.fetch = replacement
+          ok(/private network/.test(await reason(() => guarded(() => fetch('http://[fd00::1]/token')))) && warnings.length === 1, 'guarded: refused again after a second replacement, reported only once')
+          // Next.js's own patched fetch is a routine replacement: put back without a report.
+          const nextLike = Object.assign((async (input: RequestInfo | URL, init?: RequestInit) => replacement(input, init)) as typeof fetch, { __nextPatched: true })
+          globalThis.fetch = nextLike
+          ok(/private network/.test(await reason(() => guarded(() => fetch('https://10.0.0.5/token')))) && globalThis.fetch !== nextLike && warnings.length === 1, 'guarded: back in front of a Next.js-patched fetch, silently')
+          // A globalThis.fetch that cannot be written (here a getter that ignores assignment): nothing runs.
+          let ran = false
+          Object.defineProperty(globalThis, 'fetch', { configurable: true, enumerable: true, get: () => replacement, set: () => {} })
+          ok(/cannot be written/.test(await reason(async () => guarded(() => (ran = true)))) && !ran, 'guarded: refuses to run anything when globalThis.fetch cannot be written')
+          ok(/cannot be written/.test(await reason(async () => guarded(() => fetch('https://10.0.0.5/token')))) && seen.length === 1, 'guarded: a provider request is refused then, before it reaches any fetch')
+          ok(errors.length === 1 && /cannot be written/.test(errors[0]), `the refusal is reported once (${errors.length})`)
+          Object.defineProperty(globalThis, 'fetch', { configurable: true, enumerable: true, writable: true, value: before })
+          ok(/private network/.test(await reason(() => guarded(() => fetch('https://10.0.0.5/token')))) && globalThis.fetch === before, 'guarded: works again once globalThis.fetch can be written (the restored guard is reused)')
+        } finally {
+          console.warn = warn
+          console.error = error
+          Object.defineProperty(globalThis, 'fetch', { configurable: true, enumerable: true, writable: true, value: before })
+        }
+      }
       process.env.AUTH_PROVIDER_PRIVATE_ADDRESSES = '1'
       try {
         ok(!/private network/.test(await reason(() => guarded(() => fetch('http://10.255.255.1:8099/x', { signal: AbortSignal.timeout(300) })))), 'guarded: the switch lets private addresses through')
@@ -3571,6 +3729,54 @@ await check('layouts are checked against each block\'s fields: wrong kinds of va
   ok(classToken('center fixed inset-0') === 'default' && classToken('lg') === 'lg' && classToken(4) === '4' && classToken({}) === 'default' && classToken('a"b', 'none') === 'none', 'class names take one safe word')
   await archivePage(page.id)
   await deletePage(page.id)
+})
+
+await check('page saves get the block configs from the site (provideBlockConfigs, never imported by the data layer): with none registered, or a malformed hand-over, nothing is saved; once registered, saves are checked again', async () => {
+  // register-block-configs.ts filled the slot every bundle shares (the server does it in instrumentation.ts).
+  const registered = (globalThis as unknown as Record<symbol, unknown>)[Symbol.for('pet-adopt.block-configs')]
+  ok(typeof registered === 'function' && getBlockConfigs()?.page === pageBlocks && getBlockConfigs()?.petPage === petPageBlocks, 'the site registered both block configs in the shared slot')
+  const page = await savePageDetails(null, { title: 'No blocks', slug: 'no-blocks-registered' })
+  const layout = { root: { props: {} }, zones: {}, content: [{ type: 'TextSection', props: { id: 't1', heading: { evil: true }, background: 'tint' } }] }
+  const draftOf = async () => (await getPageById(page.id))?.puckDraft ?? null
+  const quietConsole = console.error
+  const logged: string[] = []
+  console.error = (...args: unknown[]) => void logged.push(args.map(String).join(' '))
+  try {
+    provideBlockConfigs(null)
+    ok(getBlockConfigs() === null, 'nothing registered')
+    ok(/blocks are not loaded/.test(await userError(saveDraft(page.id, layout))), 'a draft save is refused')
+    ok(/blocks are not loaded/.test(await userError(publishPage(page.id, layout))), 'publishing a new layout is refused')
+    ok((await draftOf()) === null && (await getPageById(page.id))?.status === 'draft', 'nothing was written')
+    ok(logged.length === 1 && /provideBlockConfigs/.test(logged[0]), `the server log says why, once: ${JSON.stringify(logged)}`)
+
+    provideBlockConfigs(() => ({ page: { components: null }, petPage: petPageBlocks }) as unknown as BlockConfigs)
+    let refused = false
+    try {
+      await saveDraft(page.id, layout)
+    } catch (error) {
+      refused = !(error instanceof UserError) && /provideBlockConfigs/.test(error instanceof Error ? error.message : '')
+    }
+    ok(refused && (await draftOf()) === null, 'a hand-over without block configs is refused too')
+  } finally {
+    provideBlockConfigs(registered as BlockConfigsProvider)
+    console.error = quietConsole
+  }
+  await saveDraft(page.id, layout)
+  const saved = ((await draftOf()) as typeof layout).content[0].props as Record<string, unknown>
+  ok(!('heading' in saved) && saved.background === 'tint', `registered again, a save is checked as before: ${JSON.stringify(saved)}`)
+  await archivePage(page.id)
+  await deletePage(page.id)
+})
+
+await check('the site\'s config files are reached by fixed names (@pet-adopt/site-config/*): tsconfig paths (tsc, tsx) and next.config\'s resolveAlias (Turbopack) map them to the same files', async () => {
+  const { readFileSync } = await import('node:fs')
+  const tsconfig = JSON.parse(readFileSync('tsconfig.json', 'utf8')) as { compilerOptions: { paths: Record<string, string[]> } }
+  const { default: nextConfig } = await import('../next.config')
+  const alias = (nextConfig.turbopack?.resolveAlias ?? {}) as Record<string, unknown>
+  for (const name of ['@pet-adopt/site-config/config', '@pet-adopt/site-config/blocks']) {
+    const target = tsconfig.compilerOptions.paths[name]?.[0]
+    ok(target && target === alias[name], `${name}: tsconfig maps it to ${target}, Turbopack to ${String(alias[name])}`)
+  }
 })
 
 await check('plugin blocks: a plugin\'s block becomes a page builder block under "Plugins", its options are checked, what it loads is never saved, a failing loader or render gives nothing, names cannot clash', async () => {

@@ -22,6 +22,7 @@ Before opening a pull request, from the repository root:
 pnpm typecheck
 pnpm lint
 pnpm check:schemas
+pnpm check:paths
 ```
 
 **If you touched the backend or a schema:**
@@ -47,6 +48,7 @@ pnpm check:schemas
 - **Caching:** public pages read through `apps/web/src/lib/queries.ts`, whose functions are cached with `'use cache'` and tags that every save expires. Nothing in `src/server` or `src/db` is cached: they also run outside Next.js (scripts, `check:backend`). Signed-in pages export `instant = false` and read the session (or call `connection()`) before they touch the database or the clock.
 - **Anything a person can type that ends up in a page** (links, embeds, rich text, block options, theme values) goes through the existing validators and sanitisers. Do not render stored values as HTML or put them into class names unchecked.
 - **Anything the server connects to because someone typed an address** (a sign-in provider, a mail server) follows the existing checks for those settings. Read them before adding another.
+- **Addresses:** build the addresses of the public site, the admin and the uploads with the helpers in `apps/web/src/lib/paths.ts` (`sitePath`, `petPath`, `adminPath`, `mediaUrl`), never by hand. `pnpm check:paths` enforces it outside Next.js's route files.
 - **Uploads** are raster images only, stored in S3-compatible object storage. Keep code and docs provider-neutral: never name a particular storage provider.
 - **Plugins** never import the app, and their tables carry the plugin's prefix.
 - **UI:** the admin uses `@pet-adopt/ui` and Tailwind; the public site uses plain CSS driven by theme variables. Every colour, radius, font and spacing value is a variable.

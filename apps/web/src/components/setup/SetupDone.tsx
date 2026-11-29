@@ -6,6 +6,7 @@ import React from "react";
 
 import { Button } from "@pet-adopt/ui/components/button";
 import { EmailConfirmBanner } from "@/components/admin/EmailConfirmBanner";
+import { adminPath } from "@/lib/paths";
 import { finishSetupAction } from "@/server/actions/setup";
 
 // Setup's last step: what is ready, what is left, and where to go next. Finishing ends the setup.
@@ -31,7 +32,7 @@ export function SetupDone({
     startTransition(async () => {
       const result = await finishSetupAction({});
       if (!result.ok) return setError(result.error);
-      router.replace("/admin");
+      router.replace(adminPath());
     });
   }
 
@@ -67,16 +68,16 @@ export function SetupDone({
         <h2 className="font-medium">Next steps</h2>
         <ul className="list-disc pl-5">
           <li>
-            <Link href="/admin/pets/new" className="underline underline-offset-4">Add your first pet</Link>
+            <Link href={adminPath("pets/new")} className="underline underline-offset-4">Add your first pet</Link>
           </li>
           <li>
-            <Link href="/admin/users" className="underline underline-offset-4">Invite your team</Link>
+            <Link href={adminPath("users")} className="underline underline-offset-4">Invite your team</Link>
           </li>
           <li>
-            <Link href="/admin/account" className="underline underline-offset-4">Turn on two-factor sign-in</Link> for your account
+            <Link href={adminPath("account")} className="underline underline-offset-4">Turn on two-factor sign-in</Link> for your account
           </li>
           <li>
-            <Link href="/admin/settings" className="underline underline-offset-4">Finish your site settings</Link>: logo, address, opening hours, menu
+            <Link href={adminPath("settings")} className="underline underline-offset-4">Finish your site settings</Link>: logo, address, opening hours, menu
           </li>
         </ul>
       </div>

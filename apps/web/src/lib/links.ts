@@ -1,3 +1,5 @@
+import { adminPath, isUnder, petsPath } from './paths'
+
 /**
  * A link an owner typed, made safe to render: site paths, #anchors, http(s), mailto: and tel: links
  * pass; anything else (javascript:, data:, "//host"...) becomes '#'.
@@ -17,11 +19,11 @@ export function safeHref(href?: string | null): string {
  * Where to go after signing in: a path on this site only, so `?redirect=` cannot send someone to
  * another site (an open redirect). Anything else, including another sign-in page, gives `fallback`.
  */
-export function safeRedirectPath(value: unknown, fallback = '/admin'): string {
+export function safeRedirectPath(value: unknown, fallback = adminPath()): string {
   if (typeof value !== 'string') return fallback
   const path = value.trim()
   if (!/^\/(?![/\\])[^\u0000-\u001f\u007f\\]*$/.test(path)) return fallback
-  if (/^\/admin\/login(?:[/?#]|$)/.test(path)) return fallback
+  if (isUnder(path, adminPath('login'))) return fallback
   return path
 }
 
@@ -37,7 +39,7 @@ export const validateHttpsUrl = (value?: string | null) =>
 export const validateLink = (value?: string | null) =>
   !value || safeHref(value) !== '#' || value.trim() === '#'
     ? true
-    : 'Use a path like /pets, or a full link starting with https://'
+    : `Use a path like ${petsPath()}, or a full link starting with https://`
 
 export const isExternal = (href: string) => /^(https?:)?\/\//i.test(href)
 

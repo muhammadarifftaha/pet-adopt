@@ -8,6 +8,7 @@
 import { headers } from 'next/headers'
 
 import { safeRedirectPath } from '@/lib/links'
+import { adminPath } from '@/lib/paths'
 
 import { quoted, recordActivity } from '../activity'
 import { forgetAuth, getAuth } from '../auth'
@@ -104,7 +105,7 @@ export async function startProviderSignInAction(input: { provider: string; redir
       body: {
         provider: provider.slug,
         callbackURL: safeRedirectPath(input?.redirectTo),
-        errorCallbackURL: '/admin/login',
+        errorCallbackURL: adminPath('login'),
         disableRedirect: true,
       },
       headers: requestHeaders,
@@ -136,8 +137,8 @@ export async function connectProviderAction(slug: string): Promise<ActionResult<
     const result = await auth.api.linkSocialAccount({
       body: {
         provider: provider.slug,
-        callbackURL: `/admin/account?connected=${provider.slug}`,
-        errorCallbackURL: '/admin/account',
+        callbackURL: `${adminPath('account')}?connected=${provider.slug}`,
+        errorCallbackURL: adminPath('account'),
         disableRedirect: true,
       },
       headers: await headers(),

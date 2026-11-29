@@ -15,7 +15,7 @@ import { logError } from '@/server/result'
 import '@/plugins/host'
 import '@/plugins/storage'
 import { getPluginBlock } from '@/plugins/registry'
-import { pluginBlockOptions } from '@/puck/plugin-blocks'
+import { pluginBlockOptions } from '@/puck/plugin-block-options'
 import { PluginNotReadyError } from '@/plugins/storage'
 
 /** A block's result is a feed or a short list. Anything near this size is a mistake. */

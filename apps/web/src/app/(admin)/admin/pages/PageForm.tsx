@@ -28,6 +28,7 @@ import {
 import { Input } from "@pet-adopt/ui/components/input";
 import { Textarea } from "@pet-adopt/ui/components/textarea";
 import { callAction } from "@/lib/admin/call-action";
+import { adminPath, pagePath, petPath, petsPath } from "@/lib/paths";
 import { slugify } from "@/lib/slugify";
 import { isSystemPageSlug, PET_PAGE_SLUG } from "@/puck/data";
 import { cn } from "@/lib/utils";
@@ -74,7 +75,6 @@ export type PageFormPage = {
 };
 
 const fieldId = (name: string) => `page-${name}`;
-const pagePath = (slug: string) => (slug === "home" ? "/" : `/${slug}`);
 
 function Required() {
   return <span className="font-normal text-muted-foreground"> (required)</span>;
@@ -340,7 +340,7 @@ export function PageForm({ page }: { page: PageFormPage | null }) {
         router.refresh();
       } else {
         allowNavigation();
-        router.push(`/admin/pages/${result.data.id}`);
+        router.push(adminPath(`pages/${result.data.id}`));
       }
       return;
     }
@@ -417,7 +417,7 @@ export function PageForm({ page }: { page: PageFormPage | null }) {
             <TextInputField control={control} name="title" label="Title" required />
             {isPetTemplate ? (
               <p className="text-sm text-muted-foreground">
-                This is the Pet page template: one layout that draws every pet&rsquo;s page at <code>/pets/&lt;pet&gt;</code>. Each
+                This is the Pet page template: one layout that draws every pet&rsquo;s page at <code>{petPath("<pet>")}</code>. Each
                 pet&rsquo;s title, search description and share image come from that pet (its Search and sharing tab).
               </p>
             ) : (
@@ -432,7 +432,7 @@ export function PageForm({ page }: { page: PageFormPage | null }) {
                 isHome
                   ? "This is the homepage, shown at the site's main address. Its address cannot change."
                   : isSystem
-                  ? "This is the Pets page, shown at /pets. Its address cannot change."
+                  ? `This is the Pets page, shown at ${petsPath()}. Its address cannot change.`
                   : 'Lowercase letters, numbers and dashes. Use "home" for the homepage.' +
                     (page ? " Changing it breaks links to the old address." : " Filled in from the title until you change it.")
               }
@@ -531,7 +531,7 @@ export function PageForm({ page }: { page: PageFormPage | null }) {
                       ? "This is the homepage. If you unpublish it, the site shows its built-in homepage instead."
                       : isPetTemplate
                         ? "This is the Pet page template. If you unpublish it, pet pages use the built-in layout instead."
-                        : "This is the Pets page. If you unpublish it, /pets shows the built-in catalogue instead."}
+                        : `This is the Pets page. If you unpublish it, ${petsPath()} shows the built-in catalogue instead.`}
                   </p>
                 ) : null}
                 {!page.hasLayout && !archived ? (
@@ -591,7 +591,7 @@ export function PageForm({ page }: { page: PageFormPage | null }) {
             {page ? "Save changes" : "Create page"}
           </Button>
         ) : null}
-        <Link href="/admin/pages" className={buttonVariants({ variant: "ghost" })}>
+        <Link href={adminPath("pages")} className={buttonVariants({ variant: "ghost" })}>
           {page ? "Back to pages" : "Cancel"}
         </Link>
         <p role="status" aria-live="polite" className="text-sm">

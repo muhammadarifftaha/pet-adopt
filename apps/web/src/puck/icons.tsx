@@ -18,8 +18,7 @@ import {
   FiUsers,
 } from 'react-icons/fi'
 
-import type { NavIcon, NavIconNode } from '@/components/admin/nav-items'
-import { toNavIcon } from '@/plugins/icon'
+import { toNavIcon, type NavIcon, type NavIconNode } from '@/plugins/icon'
 
 // The icons a block can show (Feather, from react-icons). react-icons cannot render on the server,
 // where the public pages draw blocks, so each icon is read once into plain SVG data (`toNavIcon`,

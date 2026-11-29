@@ -18,7 +18,7 @@ import { Input } from "@pet-adopt/ui/components/input";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@pet-adopt/ui/components/tabs";
 import { callAction } from "@/lib/admin/call-action";
 import { MEDIA_CACHE_KEY, useInvalidateMedia } from "@/lib/admin/media-cache";
-import { unwrapResult } from "@/lib/admin/unwrap-client";
+import { unwrapResult } from "@/lib/unwrap-result";
 import type { PetFormMedia } from "@/lib/zod-schema/pet";
 import { listMediaAction, uploadMediaAction } from "@/server/actions/media";
 import type { MediaItem } from "@/server/types";

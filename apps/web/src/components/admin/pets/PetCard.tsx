@@ -26,8 +26,9 @@ import { useViewOnly } from "@/components/admin/view-only";
 import { Button, buttonVariants } from "@pet-adopt/ui/components/button";
 import { callAction } from "@/lib/admin/call-action";
 import { useInvalidatePets } from "@/lib/admin/pets-cache";
+import { adminPath } from "@/lib/paths";
 import { deletePetAction } from "@/server/actions/pets";
-import { PetSummary } from "@/server/types";
+import type { PetSummary } from "@/server/types";
 
 /** How the dialog's buttons look while the delete is on its way (they carry aria-disabled, not disabled). */
 const BUSY = "aria-disabled:cursor-not-allowed aria-disabled:opacity-60";
@@ -100,7 +101,7 @@ export function PetCard({
       </CardHeader>
       <CardFooter className="flex justify-end gap-2">
         <Link
-          href={`/admin/pets/${pet.id}`}
+          href={adminPath(`pets/${pet.id}`)}
           className={buttonVariants({ variant: "outline" })}
         >
           {viewOnly ? <FiEye className="h-4 w-4" aria-hidden /> : <FiEdit className="h-4 w-4" aria-hidden />}

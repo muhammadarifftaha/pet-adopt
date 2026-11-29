@@ -20,6 +20,7 @@ import {
 } from "@pet-adopt/ui/components/dropdown-menu";
 import { useColorMode } from "@/lib/color-mode";
 import { ROLE_INFO } from "@pet-adopt/plugin-sdk";
+import { adminPath } from "@/lib/paths";
 import { cn } from "@/lib/utils";
 import { callAction } from "@/lib/admin/call-action";
 import { signOutAction } from "@/server/actions/auth";
@@ -43,7 +44,7 @@ export function UserMenu({ user, canSwitchMode = false }: { user: SessionUser; c
     if (result.ok) {
       // The sign-in page is a different root layout, so Next does a full page load. That also drops
       // everything this tab held for the person (the in-memory SWR cache, form state).
-      router.replace("/admin/login");
+      router.replace(adminPath("login"));
       return;
     }
     setSigningOut(false);
@@ -79,7 +80,7 @@ export function UserMenu({ user, canSwitchMode = false }: { user: SessionUser; c
         <DropdownMenuSeparator />
 
         <DropdownMenuGroup>
-          <DropdownMenuItem render={<Link href="/admin/account" />}>
+          <DropdownMenuItem render={<Link href={adminPath("account")} />}>
             <FiUser aria-hidden="true" />
             Account
           </DropdownMenuItem>

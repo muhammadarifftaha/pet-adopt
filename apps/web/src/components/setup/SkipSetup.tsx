@@ -3,6 +3,7 @@
 import { useRouter } from "next/navigation";
 import React from "react";
 
+import { adminPath } from "@/lib/paths";
 import { finishSetupAction } from "@/server/actions/setup";
 
 /** "Skip the rest of the setup": ends it for good (everything stays in the normal settings). */
@@ -16,7 +17,7 @@ export function SkipSetup() {
     startTransition(async () => {
       const result = await finishSetupAction({ skipped: true });
       if (!result.ok) return setError(result.error);
-      router.replace("/admin");
+      router.replace(adminPath());
     });
   }
 
