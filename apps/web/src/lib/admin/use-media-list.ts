@@ -4,7 +4,7 @@ import { useSearchParams } from 'next/navigation'
 import type { inferParserType } from 'nuqs/server'
 import useSWR from 'swr'
 
-import { loadMediaSearchParams, mediaSearchParsers } from '@/app/(admin)/admin/media/search-params'
+import { loadMediaSearchParams, mediaSearchParsers } from '@/lib/admin/media-search-params'
 import { listMediaAction } from '@/server/actions/media'
 import type { listMedia } from '@/server/media'
 

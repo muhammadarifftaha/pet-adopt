@@ -4,7 +4,8 @@
  * Pure and browser-safe (it imports nothing), because admin screens, page builder blocks and the
  * data layer all call it: keep it free of Node built-ins, `next/*` server modules and `src/server`.
  *
- * Today the public site is at the root, the admin at `/admin` and uploads at `/media/`. A base path
+ * Today the public site is at the root, the admin at `/admin`, the builders at `/edit`, the first-time
+ * setup at `/setup` and uploads at `/media/`. A base path
  * for the public site (`/adopt`) is planned: it will be a value here plus a generated route folder,
  * with no change where addresses are built. The admin stays at `/admin`.
  *
@@ -54,6 +55,29 @@ export const petPageRoute = (): string => `/(frontend)${petPath('[slug]')}`
 /** An admin screen: `adminPath()` is the dashboard, `adminPath('pets/new')` a screen under it. */
 export const adminPath = (path = ''): string => under(ADMIN_BASE, path)
 
+/**
+ * The sign-in page. With `redirectTo` (an address of ours, such as `editorPath('3')`), signing in
+ * goes there afterwards: `loginPath(setupPath())` is `/admin/login?redirect=%2Fsetup`.
+ */
+export const loginPath = (redirectTo?: string): string =>
+  redirectTo ? adminPath(`login?redirect=${encodeURIComponent(redirectTo)}`) : adminPath('login')
+
+// ---- The builders and the first-time setup -----------------------------------------------------
+
+/** Where the page builder, the email builder and the signed-in previews start. */
+const EDITOR_BASE = '/edit'
+const SETUP_BASE = '/setup'
+
+/**
+ * A builder or a signed-in preview: `editorPath('3')` is page 3's builder, `editorPath('3/preview')`
+ * its preview, `editorPath('email/7')` an email template's builder, `editorPath('theme-preview')`
+ * the theme editor's preview.
+ */
+export const editorPath = (path = ''): string => under(EDITOR_BASE, path)
+
+/** The first-time setup: `setupPath()`, or one of its steps with `setupPath('?step=done')`. */
+export const setupPath = (path = ''): string => under(SETUP_BASE, path)
+
 // ---- Uploads ---------------------------------------------------------------------------------
 
 /** Uploads are served by the /media route, whichever storage holds the files. */
@@ -64,7 +88,7 @@ export const mediaUrl = (filename: string): string => `${MEDIA_PATH}${filename}`
 
 /**
  * Emails link a WebP upload as `/media/email/<name>.png`, a lossless PNG made from it on first
- * request (see src/server/media-url.ts and src/app/media/email/[name]/route.ts).
+ * request (see src/server/media-url.ts and the /media route's handler).
  */
 export const EMAIL_IMAGE_PATH = `${MEDIA_PATH}email/`
 
