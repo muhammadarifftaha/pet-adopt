@@ -3,6 +3,7 @@ import Image from 'next/image'
 import Link from 'next/link'
 import React from 'react'
 
+import { RemountOnNavigate } from '@/components/site/RemountOnNavigate'
 import { SmartLink } from '@/components/site/SmartLink'
 import { SocialLinks } from '@/components/site/SocialIcons'
 import { ThemeStyle } from '@/components/site/ThemeStyle'
@@ -78,7 +79,9 @@ export default async function FrontendLayout({ children }: { children: React.Rea
             </nav>
           </div>
         </header>
-        <main>{children}</main>
+        <main>
+          <RemountOnNavigate>{children}</RemountOnNavigate>
+        </main>
         <footer className="site-footer">
           <div className="container footer-inner">
             <div>
