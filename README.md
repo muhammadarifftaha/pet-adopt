@@ -115,7 +115,7 @@ apps/web/                 The Next.js app, backend included
 │   │   ├── pets.ts pages.ts media.ts settings.ts users.ts ...   The data rules, one file per area
 │   │   ├── actions/      'use server' functions the UI calls; each checks permission first
 │   │   └── auth.ts session.ts throttle.ts two-factor.ts ...     Sign-in, sessions, limits
-│   ├── db/               schema/sqlite.ts and schema/pg.ts (the same tables twice), client.ts
+│   ├── db/               schema/sqlite.ts and schema/pg.ts (the same tables twice), client.ts, migrations.ts (generated)
 │   ├── puck/             Page builder blocks (config.tsx, pet-page-config.tsx, email-config.tsx)
 │   ├── plugins/          The plugin runtime: registry, storage, host services
 │   ├── components/       Public site and admin components
@@ -410,7 +410,7 @@ This is the short version. **[The deployment guide](https://pet-adopt.dev/docs/d
    - Hosted libSQL (Turso) is also supported, as an option.
 2. **Migrations run as part of `pnpm build`.** For PostgreSQL and hosted libSQL, the build migrates the database first (the site's tables, then each plugin's) and fails if it can't, so new code never ships against an older schema. A local SQLite file migrates itself when the app opens it.
    ```bash
-   pnpm db:generate      # after changing the schema; commit the new files in apps/web/drizzle/
+   pnpm db:generate      # after changing the schema; commit the new files in apps/web/drizzle/ and apps/web/src/db/migrations.ts
    pnpm build            # migrates (PostgreSQL, hosted libSQL), then builds
    pnpm migrate          # the same migrations on their own, any time
    ```
@@ -467,10 +467,11 @@ Run from the repo root.
 | `pnpm dev` | Development server |
 | `pnpm build` / `pnpm start` | Production build (migrates PostgreSQL or hosted libSQL first) and server |
 | `pnpm seed` | Sample content (the same the first-time setup offers). Safe to re-run, leaves a real site alone, refuses to run in production without `SEED_FORCE=1` |
-| `pnpm db:generate` | Generate SQL migrations for both databases after changing the schema |
+| `pnpm db:generate` | Generate SQL migrations for both databases after changing the schema, and the inlined copy the app runs (`apps/web/src/db/migrations.ts`) |
 | `pnpm migrate` | Apply pending migrations (the site's and the plugins') |
 | `pnpm plugin:generate <folder> <name>` | Generate a plugin's migrations after changing its tables |
 | `pnpm check:schemas` | Fail if the SQLite and PostgreSQL schemas have drifted apart |
+| `pnpm --filter @pet-adopt/web check:inlined` | Fail if `apps/web/src/db/migrations.ts` or the sample picture are out of date (`generate:inlined` rewrites them) |
 | `pnpm check:backend` | End-to-end backend check against a throwaway database (see the script's header) |
 | `pnpm --filter @pet-adopt/web check:routes` | Check a running production build: status codes, cache headers and real 404s (see the script's header) |
 | `pnpm admin:reset-password <email>` | Set a new password (from `NEW_PASSWORD`), sign the account out everywhere and lift its lockout |

@@ -113,6 +113,9 @@ import { forgetPluginStorageStatus, getPluginStorageStatus } from '../src/plugin
 import { getEmailTemplateUsage } from '../src/plugins/registry'
 import { storageProblems } from '../src/plugins/storage-rules'
 import { applyPluginMigrations, pluginMigrationStates } from '../src/db/plugin-migrations'
+import { appliedMigrations, applyMigrations, CORE_OWNER, migrationChecksum, migrationState, runMigrations } from '../src/db/migrate'
+import { coreMigrations } from '../src/db/migrations'
+import { staleInlinedFiles } from './inlined-files'
 import { archiveUser, createUser, deleteUser, DELETION_GRACE_DAYS, ensureOwner, listUsers, purgeDueDeletions, requestOwnDeletion, resetPassword, restoreUser, updateUser } from '../src/server/users'
 import {
   activityRetentionDays,
@@ -201,6 +204,18 @@ try {
 
 const { dialect, db, t } = await getDatabase()
 console.log(`Database dialect: ${dialect}`)
+
+// Raw SQL on both databases, for tables outside the schema files (schema_migrations, Drizzle's old one).
+type RawPg = { execute(q: SQL): Promise<{ rows: Record<string, unknown>[] }> }
+const rawRows = async (q: SQL | string) => {
+  const query = typeof q === 'string' ? sql.raw(q) : q
+  return dialect === 'pg' ? (await (db as unknown as RawPg).execute(query)).rows : ((await db.all(query)) as Record<string, unknown>[])
+}
+const rawRun = async (q: SQL | string) => {
+  const query = typeof q === 'string' ? sql.raw(q) : q
+  if (dialect === 'pg') await (db as unknown as RawPg).execute(query)
+  else await db.run(query)
+}
 
 // --- first-time setup (needs a site with no accounts, so it runs first) -------------------
 await check('first-time setup: a stable setup link while there are no accounts, only its key creates the first admin (once, even at the same moment), then the link is gone', async () => {
@@ -2016,7 +2031,96 @@ await check('plugin storage: names must carry the plugin prefix, schemas must be
   ok(notTwins.some((p) => /not twins/.test(p)), 'a table missing from one dialect is reported')
 })
 
-await check('plugin migrations: run once in order, recorded with a checksum, a changed or out-of-order migration is refused, a failure rolls back', async () => {
+await check('migrations: the generated files are current; one runner and one table (schema_migrations) for the site and plugins; a second run does nothing; a changed site migration and a plugin named "core" are refused', async () => {
+  const stale = staleInlinedFiles()
+  ok(!stale.length, `generated from drizzle/ and assets/, and up to date (pnpm --filter @pet-adopt/web generate:inlined): ${stale.join(', ')}`)
+  ok(coreMigrations.length >= 28 && coreMigrations.every((m, i) => m.id === String(i).padStart(4, '0')), 'the site\'s migrations are numbered in order')
+
+  const database = await getDatabase()
+  const records = (await rawRows(sql`select owner, id, checksum from schema_migrations`)).map((r) => `${r.owner}/${r.id}/${r.checksum}`)
+  ok(coreMigrations.every((m) => records.includes(`${CORE_OWNER}/${m.id}/${migrationChecksum(m[dialect])}`)), 'every site migration is recorded with the checksum of the SQL that ships')
+  ok(formBuilderStorage.migrations.every((m) => records.includes(`form-builder/${m.id}/${migrationChecksum(m[dialect])}`)), 'plugins are recorded in the same table, under their name')
+  const again = await runMigrations(database)
+  ok(!again.ran.length && !again.carriedOver.core && !again.carriedOver.plugins, `a second run does nothing: ${JSON.stringify(again)}`)
+
+  const edited = coreMigrations.map((m, i) => (i === 3 ? { ...m, sqlite: `${m.sqlite}\n-- edited`, pg: `${m.pg}\n-- edited` } : m))
+  ok(/site's own migrations: migration 0003 was changed after it ran/.test(await applyMigrations(database, CORE_OWNER, edited).then(() => '', (e: Error) => e.message)), 'a site migration changed after it ran is refused, never re-run')
+  ok(/cannot be named "core"/.test(await applyPluginMigrations(database, { plugin: 'core', migrations: [] }).then(() => '', (e: Error) => e.message)), 'a plugin named "core" is refused')
+})
+
+await check('migrations: a database made by 0.2.0 (Drizzle\'s __drizzle_migrations and plugin_migrations) keeps working before it is migrated, then has its records copied over once, in the step that creates schema_migrations; nothing runs twice; the old tables are kept but no longer read', async () => {
+  const database = await getDatabase()
+  const drizzleTable = dialect === 'pg' ? '"drizzle"."__drizzle_migrations"' : '"__drizzle_migrations"'
+  const exists = async () =>
+    dialect === 'pg'
+      ? (await rawRows(`select to_regclass('drizzle.__drizzle_migrations') is not null as "on"`))[0]?.on === true
+      : (await rawRows(`select 1 from sqlite_master where type = 'table' and name = '__drizzle_migrations'`)).length > 0
+  if ((await exists()) || (await db.select().from(t.pluginMigrations)).length) {
+    console.log('      (this database was made by 0.2.0 or earlier and already carried over; the simulation needs a fresh one: skipped)')
+    return
+  }
+  const records = async () => (await rawRows(sql`select owner, id, checksum from schema_migrations order by owner, id`)).map((r) => `${r.owner}/${r.id}/${r.checksum}`)
+  const before = await records()
+  const pluginRows = (await rawRows(sql`select owner, id, checksum from schema_migrations where owner <> ${CORE_OWNER}`)).map((r) => ({ plugin: String(r.owner), migration: String(r.id), checksum: String(r.checksum) }))
+  const drizzleSchemaExisted = dialect === 'pg' && (await rawRows(`select 1 from pg_namespace where nspname = 'drizzle'`)).length > 0
+  // What Drizzle wrote: one row per migration, the file's sha256 and its journal time.
+  const fillDrizzle = async (upTo = coreMigrations.length) => {
+    await rawRun(`delete from ${drizzleTable}`)
+    for (const m of coreMigrations.slice(0, upTo)) await rawRun(sql`insert into ${sql.raw(drizzleTable)} (hash, created_at) values (${migrationChecksum(m[dialect])}, ${m.journal[dialect].when})`)
+  }
+  const printed: string[] = []
+  const { log } = console
+  try {
+    if (dialect === 'pg') await rawRun('create schema if not exists "drizzle"')
+    await rawRun(`create table ${drizzleTable} (id SERIAL PRIMARY KEY, hash text NOT NULL, created_at ${dialect === 'pg' ? 'bigint' : 'numeric'})`)
+    await fillDrizzle()
+    if (pluginRows.length) await db.insert(t.pluginMigrations).values(pluginRows)
+    await rawRun('drop table schema_migrations')
+
+    // Not migrated since the upgrade (PostgreSQL with SKIP_BUILD_MIGRATE): the old records still count.
+    forgetPluginStorageStatus()
+    ok((await getPluginStorageStatus()).every((s) => s.ready), 'plugins stay ready before the carry-over')
+    let core = migrationState(CORE_OWNER, coreMigrations, dialect, await appliedMigrations(database, { core: coreMigrations }))
+    ok(!core.pending.length && core.applied.length === coreMigrations.length, `Drizzle's records count for the site's migrations: ${core.pending.join()}`)
+    // Like Drizzle: applied means a journal time at most the latest recorded one.
+    await fillDrizzle(coreMigrations.length - 1)
+    core = migrationState(CORE_OWNER, coreMigrations, dialect, await appliedMigrations(database, { core: coreMigrations }))
+    ok(core.pending.join() === coreMigrations.at(-1)!.id, `the latest one is pending when Drizzle never ran it: ${core.pending.join()}`)
+    await fillDrizzle()
+    ok(/schema_migrations is missing/.test(await applyPluginMigrations(database, { plugin: 'form-builder', migrations: formBuilderStorage.migrations }).then(() => '', (e: Error) => e.message)), 'plugins wait for the site\'s own migrations, which create the table')
+
+    console.log = (...args: unknown[]) => void printed.push(args.map(String).join(' '))
+    const first = await runMigrations(database)
+    console.log = log
+    ok(!first.ran.length, `nothing ran again: ${first.ran.join()}`)
+    ok(first.carriedOver.core === coreMigrations.length && first.carriedOver.plugins === pluginRows.length, `every record copied: ${JSON.stringify(first.carriedOver)}`)
+    ok(printed.length === 1 && /copied the records of \d+ earlier site migrations/.test(printed[0]), `said once: ${printed.join(' | ')}`)
+    ok(isEqual(await records(), before), 'schema_migrations now holds exactly what a fresh database has')
+    ok(await exists(), 'the old tables are left in place')
+    const second = await runMigrations(database)
+    ok(!second.ran.length && !second.carriedOver.core && !second.carriedOver.plugins, `the next run copies nothing: ${JSON.stringify(second)}`)
+
+    // Once copied, schema_migrations is the only record: what the old tables gain later is ignored.
+    await db.insert(t.pluginMigrations).values({ plugin: 'check-ghost', migration: '0000_init', checksum: 'x' })
+    ok(!(await appliedMigrations(database)).some((r) => r.owner === 'check-ghost'), 'a row added to plugin_migrations afterwards is not read')
+    const third = await runMigrations(database)
+    ok(!third.carriedOver.plugins && isEqual(await records(), before), `nor copied: ${JSON.stringify(third)}`)
+  } finally {
+    console.log = log
+    // Leave the database as a fresh one: everything recorded in schema_migrations, no old records.
+    if (await exists()) {
+      await fillDrizzle()
+      await runMigrations(database)
+      await rawRun(`drop table ${drizzleTable}`)
+      if (dialect === 'pg' && !drizzleSchemaExisted) await rawRun('drop schema "drizzle"')
+    }
+    await db.delete(t.pluginMigrations)
+    forgetPluginStorageStatus()
+  }
+  ok(isEqual(await records(), before) && (await getPluginStorageStatus()).every((s) => s.ready), 'left as it was')
+})
+
+await check('plugin migrations: run once in order, recorded with a checksum in schema_migrations (not the old plugin_migrations), a changed or out-of-order migration is refused, a failure rolls back', async () => {
   const database = await getDatabase()
   const table = 'plugin_check_notes'
   const exec = async (q: string) => (dialect === 'pg' ? (db as unknown as { execute(q: unknown): Promise<unknown> }).execute(sql.raw(q)) : db.run(sql.raw(q)))
@@ -2024,7 +2128,7 @@ await check('plugin migrations: run once in order, recorded with a checksum, a c
   const addColumn = { id: '0001_pinned', sqlite: `ALTER TABLE "${table}" ADD "pinned" integer`, pg: `ALTER TABLE "${table}" ADD "pinned" integer` }
   const drop = async () => {
     await exec(`DROP TABLE IF EXISTS "${table}"`)
-    await db.delete(t.pluginMigrations).where(eq(t.pluginMigrations.plugin, 'check'))
+    await rawRun(sql`delete from schema_migrations where owner = 'check'`)
   }
   await drop()
   try {
@@ -2034,6 +2138,9 @@ await check('plugin migrations: run once in order, recorded with a checksum, a c
     // Two servers starting at once: the migration runs exactly once.
     const runs = await Promise.all([applyPluginMigrations(database, { plugin: 'check', migrations: [create] }), applyPluginMigrations(database, { plugin: 'check', migrations: [create] })])
     ok(runs.flat().length === 1, `ran once, not twice: ${JSON.stringify(runs)}`)
+    const [recorded] = await rawRows(sql`select checksum from schema_migrations where owner = 'check' and id = '0000_init'`)
+    ok(recorded?.checksum === migrationChecksum(create[dialect]), 'recorded in schema_migrations with the checksum of the SQL that ran')
+    ok(!(await db.select().from(t.pluginMigrations).where(eq(t.pluginMigrations.plugin, 'check'))).length, 'the old plugin_migrations table is not written')
     await exec(`INSERT INTO "${table}" ("body") VALUES ('hello')`)
 
     ok((await applyPluginMigrations(database, { plugin: 'check', migrations: [create, addColumn] })).join() === '0001_pinned', 'a later migration runs on its own')
@@ -2073,8 +2180,11 @@ await check('plugin storage: the form builder is set up by migrate, cascades res
   const left = await forms.db.select().from(forms.t.responses).where(eq(forms.t.responses.formId, form.id))
   ok(left.length === 0, 'deleting a form deletes its responses')
 
-  // As if the plugin had just been added to a site where `pnpm migrate` has not run since.
-  const saved = await db.select().from(t.pluginMigrations).where(eq(t.pluginMigrations.plugin, 'form-builder'))
+  // As if the plugin had just been added to a site where `pnpm migrate` has not run since (its records
+  // gone from schema_migrations, and from the old plugin_migrations, which still counts while it exists).
+  const saved = await rawRows(sql`select owner, id, checksum from schema_migrations where owner = 'form-builder'`)
+  const savedLegacy = await db.select().from(t.pluginMigrations).where(eq(t.pluginMigrations.plugin, 'form-builder'))
+  await rawRun(sql`delete from schema_migrations where owner = 'form-builder'`)
   await db.delete(t.pluginMigrations).where(eq(t.pluginMigrations.plugin, 'form-builder'))
   try {
     forgetPluginStorageStatus()
@@ -2082,7 +2192,8 @@ await check('plugin storage: the form builder is set up by migrate, cascades res
     ok(!flagged.ready && /pnpm migrate/.test(flagged.problem ?? '') && flagged.pending.join() === '0000_init,0001_captcha_settings', `flagged with what to do: ${flagged.problem}`)
     ok(/not set up yet/.test(await userError(openFormsDatabase())), 'opening its tables is refused with a message an owner can act on')
   } finally {
-    await db.insert(t.pluginMigrations).values(saved)
+    for (const row of saved) await rawRun(sql`insert into schema_migrations (owner, id, checksum) values (${row.owner}, ${row.id}, ${row.checksum})`)
+    if (savedLegacy.length) await db.insert(t.pluginMigrations).values(savedLegacy)
     forgetPluginStorageStatus()
   }
   ok((await getPluginStorageStatus()).every((s) => s.ready), 'ready again once recorded')
