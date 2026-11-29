@@ -6,8 +6,12 @@ import { getPublishedPage, getSettings } from '@/lib/queries'
 import { jsonLd, organizationLd, pageMetadata } from '@/lib/seo'
 import { DEFAULT_HOME_DATA, isPuckData } from '@/puck/data'
 
-// Cached, and refreshed immediately when a page or pet is saved (see the collection hooks).
-export const revalidate = 60
+// Static: rendered at build, then kept fresh by the cached reads it uses. After a minute the next visit
+// starts a refresh in the background (stale-while-revalidate); saving a page, pet or setting refreshes
+// it at once (safeRevalidate in src/lib/revalidate.ts).
+// `ensureStatic` is a guard: the build fails if anything this page, its metadata or the (frontend)
+// layout reads stops being cached (an uncached query, headers(), new Date() outside a cached function).
+export const ensureStatic = 'navigation'
 
 // The homepage's own search description and share image (Page settings), else the site's tagline;
 // its title is the site's name as it is.

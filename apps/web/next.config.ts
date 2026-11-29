@@ -75,6 +75,8 @@ const contentSecurityPolicy = [
 ].join('; ')
 
 const nextConfig: NextConfig = {
+  cacheComponents: true,
+  partialPrefetching: true,
   // Native database drivers and sharp must be loaded from node_modules at runtime, not bundled.
   serverExternalPackages: ['@countrystatecity/countries', '@libsql/client', 'libsql', 'nodemailer', 'pg', 'sharp', 'undici'],
   // Packages installed from local source (the workspace plugins and SDK, or a plugin in a local

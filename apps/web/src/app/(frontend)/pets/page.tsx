@@ -8,7 +8,14 @@ import { DEFAULT_PETS_DATA, isPuckData } from '@/puck/data'
 
 // The Pets page is a builder page (slug "pets", always id 2): owners can put anything around the
 // Pet catalogue block. Until they publish one, the built-in layout (just the catalogue) is shown.
-// The query string (filters, page) is handed to the blocks; that also makes this page dynamic.
+// The query string (filters, page) is handed to the blocks, so this page is rendered per request, as
+// before; the data still comes from the cached reads in src/lib/queries.ts.
+
+// Blocking: searchParams is awaited at the top of the page and of generateMetadata, so a visitor (or a
+// browser without JavaScript) gets the complete, filtered list and the robots meta in <head>, instead
+// of a shell that streams the list in. This export allows that and keeps `next dev` quiet. No
+// `ensureStatic` here: it forbids server-side searchParams.
+export const instant = false
 
 const DEFAULT_TITLE = 'Adoptable pets'
 const DEFAULT_DESCRIPTION = 'Browse the pets currently looking for a home.'

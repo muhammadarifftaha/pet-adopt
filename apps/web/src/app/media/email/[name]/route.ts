@@ -4,12 +4,12 @@ import { emailImageFilename, SAFE_EMAIL_IMAGE } from '@/server/media-url'
 import { logError } from '@/server/result'
 import { getStorage } from '@/server/storage'
 
-export const dynamic = 'force-dynamic'
-
 // /media/email/<name>.png: a WebP upload as PNG, for emails (classic Outlook and some older clients
 // cannot show WebP; src/lib/email-template.ts links WebP images here). Lossless, so nothing is lost
 // from the picture; animated images keep their first frame. Made on the first request and kept in
 // storage as <name>.email.png, which the upload's removal deletes too. Only WebP uploads are served.
+// Per request with no segment config: GET awaits params before anything else, which keeps it out of
+// prerendering (Cache Components).
 
 const NOT_FOUND = { status: 404, headers: { 'Cache-Control': 'public, max-age=60' } }
 

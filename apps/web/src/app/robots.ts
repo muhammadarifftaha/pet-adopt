@@ -1,14 +1,16 @@
 import type { MetadataRoute } from 'next'
+import { connection } from 'next/server'
 
 import { absoluteUrl, searchIndexingAllowed } from '@/lib/seo'
 
 // /robots.txt: the public site is open to search engines, the team's screens are not (they also
 // send noindex), and sitemap.xml is announced. A preview or staging copy (see seo.ts) asks every
 // search engine to stay away entirely.
-// Worked out per request, not at build time, so SEARCH_INDEXING set on a running server applies.
-export const dynamic = 'force-dynamic'
-
-export default function robots(): MetadataRoute.Robots {
+export default async function robots(): Promise<MetadataRoute.Robots> {
+  // Per request: without this the file is built once with the build's environment (and rebuilt at
+  // odd times, on the next site-wide refresh), so SEARCH_INDEXING set on the running server would
+  // not apply.
+  await connection()
   if (!searchIndexingAllowed()) return { rules: { userAgent: '*', disallow: '/' } }
   return {
     rules: { userAgent: '*', allow: '/', disallow: ['/admin', '/edit', '/api', '/setup'] },

@@ -6,7 +6,8 @@ import { forgetEmailChange } from '@/server/pending-links'
 import { UserError } from '@/server/result'
 import { clearAttempts, guardPasswordChange, guardSignIn } from '@/server/throttle'
 
-export const dynamic = 'force-dynamic'
+// Per request with no segment config: handle() reads request.url before anything else, which keeps
+// GET out of prerendering (Cache Components); POST is never prerendered.
 
 const SIGN_IN = '/api/auth/sign-in/email'
 const CHANGE_PASSWORD = '/api/auth/change-password'

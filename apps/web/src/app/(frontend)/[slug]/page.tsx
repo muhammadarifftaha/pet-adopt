@@ -3,15 +3,33 @@ import { notFound, redirect } from 'next/navigation'
 import React from 'react'
 
 import { BuilderContent } from '@/components/site/BuilderContent'
-import { getPublishedPage, getSettings } from '@/lib/queries'
+import { getPublishedPage, getSettings, oneBuilderPageSlug } from '@/lib/queries'
 import { pageMetadata } from '@/lib/seo'
 import { isPuckData, PET_PAGE_SLUG } from '@/puck/data'
 
-export const revalidate = 60
+// Rendered on a page's first visit, then cached, as `revalidate = 60` did: that first request waits
+// for the complete page, gets the real status (404 for an unknown address) and is stored and sent
+// with `s-maxage`. The price: everything this page, its metadata and the (frontend) layout read must
+// come from the cached functions in src/lib/queries.ts. One uncached query, headers(), or new Date()
+// outside them is a 500 for every real page at run time, and <Suspense> does not excuse it here.
+export const ensureStatic = 'navigation'
 
-// Pages are rendered on first visit, then cached.
-export function generateStaticParams() {
-  return []
+// params is awaited at the top on purpose: a <Suspense> or loading.tsx above notFound() would answer
+// 200 to link-preview bots and Bing for an unknown address. This export allows that, and keeps
+// `next dev` quiet. Keep both exports: with generateStaticParams, params at the top and neither of
+// them, the route builds and works, then answers 500 for every page after the first
+// revalidatePath('/', 'layout').
+export const instant = false
+
+/** Never a real page: slugs are lower-case letters, digits and dashes (SLUG_PATTERN). */
+const NO_SLUG = '__none__'
+
+// Cache Components refuses an empty list. One live page when the database answers (not the homepage,
+// the Pets page or the Pet page template, which this route does not draw), so the build checks a real
+// page; with no database, an address that can never exist, which the page turns into a 404. Every
+// other page is rendered on its first visit.
+export async function generateStaticParams(): Promise<{ slug: string }[]> {
+  return [{ slug: (await oneBuilderPageSlug()) ?? NO_SLUG }]
 }
 
 type Args = { params: Promise<{ slug: string }> }
