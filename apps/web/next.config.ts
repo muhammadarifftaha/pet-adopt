@@ -86,9 +86,11 @@ const nextConfig: NextConfig = {
   // Files the server reads from disk at run time, which Next cannot see (the paths are built from
   // the working directory): the SQLite migrations, applied when a local file or the demo's
   // throwaway copy is opened, and the picture the sample pets are drawn from. A host that packs
-  // each route with only its traced files (serverless) would otherwise leave them out.
+  // each route with only its traced files (serverless) would otherwise leave them out. The
+  // migrator reads the SQL files and the journal only; the snapshots beside the journal are for
+  // `pnpm db:generate`. CI checks a built route's trace for these files (the demo job).
   outputFileTracingIncludes: {
-    '/**': ['./drizzle/sqlite/**/*', './assets/sample-pet.png'],
+    '/**': ['./drizzle/sqlite/*.sql', './drizzle/sqlite/meta/_journal.json', './assets/sample-pet.png'],
   },
   experimental: {
     // Uploads go through server actions; the app allows images up to 10 MB.

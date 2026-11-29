@@ -27,7 +27,7 @@ Run these from the repository root. Most root commands pass through to the web a
 | `pnpm typecheck` / `pnpm lint` | Static checks, for every package |
 | `pnpm dev:docs` | This documentation site, at http://localhost:3001 |
 
-Scripts that talk to the site's database or storage load `apps/web/.env` themselves. A variable already set in your shell wins over the file, so `DATABASE_URL=... pnpm seed` points the script at another database. `check:schemas`, `check:paths`, `check:inlined`, `check:backend`, `check:demo`, `setup:env` and `plugin:generate` do not read the file.
+Scripts that talk to the site's database or storage load `apps/web/.env` themselves. A variable already set in your shell wins over the file, so `DATABASE_URL=... pnpm seed` points the script at another database. `check:schemas`, `check:backend`, `check:demo`, `setup:env` and `plugin:generate` do not read the file.
 
 ## Develop
 

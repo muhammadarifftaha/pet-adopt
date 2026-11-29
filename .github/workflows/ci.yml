@@ -169,6 +169,11 @@ jobs:
           NEXT_PUBLIC_SERVER_URL: http://127.0.0.1:3100
         run: pnpm --filter @pet-adopt/web build
 
+      # Vercel packs each route with only its traced files. The server below has the whole folder
+      # on disk, so it cannot tell whether the migrations and the sample picture would be packed.
+      - name: Check the files each route is packed with
+        run: node .github/scripts/check-traced-files.cjs
+
       # check:routes reads its own copy of the sample content (the same six pets and About page the
       # server fills), so it asks for a real pet and page. Then what demo mode adds: the banner on
       # the public site and the sign-in page, and search engines kept away.

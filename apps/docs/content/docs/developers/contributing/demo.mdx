@@ -41,6 +41,7 @@ Each refusal says what is turned off and why. The screens show a short notice in
 - **The copy fills itself.** The first time a server opens its database, it fills the copy with the sample content and the demo account (with a random password nobody knows), and marks the first-time setup as done.
 - **It resets on a timer.** Once a copy is older than `DEMO_RESET_MINUTES` (default 60), the next request rebuilds it: a fresh file with the sample content again, and every change made since is gone. Each server keeps its own timer.
 - **Real data is refused.** With the switch on, the server refuses to start while `DATABASE_URL`, `DATABASE_AUTH_TOKEN` or any `S3_` setting is set (an empty value counts as unset). The demo hands its admin to anyone, so it must be impossible to switch it on over a real site's data by mistake.
+- **Two things are read from disk.** Each copy applies the SQL in `apps/web/drizzle/sqlite` and draws the sample pictures from `apps/web/assets/sample-pet.png`, found from the server's working directory (`apps/web`). A host that packs each route with only the files it uses gets them from `outputFileTracingIncludes` in `apps/web/next.config.ts`: keep that entry in step when either moves. Without them no copy can be made and every page fails.
 
 With the switch off, none of this runs: every demo branch is behind `isDemo()`.
 
