@@ -16,7 +16,8 @@ jobs:
   checks:
     name: Typecheck, lint and backend checks
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    # Two builds of the site (one with no database), then a production server and its route checks.
+    timeout-minutes: 30
     env:
       # A throwaway SQLite database and bucket, never a real site (relative to apps/web).
       DATABASE_URL: file:./ci-check.db
@@ -46,13 +47,77 @@ jobs:
       - run: pnpm lint
       - run: pnpm check:schemas
 
+      # As a host's first build often is: no database yet. Pages fall back to empty content and must
+      # still build, and the build must not create the SQLite file. The real build below replaces
+      # this .next folder.
+      - name: Build with no database
+        env:
+          DATABASE_URL: file:./ci-no-database.db
+          SKIP_BUILD_MIGRATE: '1'
+        run: |
+          pnpm --filter @pet-adopt/web build
+          if [ -e apps/web/ci-no-database.db ]; then
+            echo "::error::the build created the SQLite file it was pointed at"
+            exit 1
+          fi
+
       # The same S3-compatible server docker-compose.yml runs for development; it creates its key
       # and bucket on start, and --wait returns once it is healthy. Mailpit catches the emails
       # check:backend sends through the built-in SMTP sender.
       - run: docker compose up -d --wait garage mailpit
       - run: pnpm --filter @pet-adopt/web storage:check
       - run: pnpm check:backend
-      - run: pnpm build
+
+      # The build and the route checks use a new site with the sample content (six pets, an About
+      # page), as `pnpm seed` makes it. check:backend's database ends with no pet and no live page
+      # of the owners' own, so a build on it would prerender only the not-found pages and
+      # check:routes would have nothing to ask for.
+      - name: Seed a site for the build
+        env:
+          DATABASE_URL: file:./ci-site.db
+        run: pnpm --filter @pet-adopt/web seed
+
+      - name: Build
+        env:
+          DATABASE_URL: file:./ci-site.db
+          # Inlined at build time; a production server refuses to start without it.
+          NEXT_PUBLIC_SERVER_URL: http://127.0.0.1:3100
+        run: pnpm build
+
+      # What only a running server shows: real pets and pages answer 200 with CDN headers on their
+      # first request, unknown addresses a real 404, and the per-request routes answer
+      # (apps/web/scripts/check-routes.ts).
+      - name: Start the built site and check its routes
+        env:
+          DATABASE_URL: file:./ci-site.db
+          NEXT_PUBLIC_SERVER_URL: http://127.0.0.1:3100
+          PORT: '3100'
+          BASE_URL: http://127.0.0.1:3100
+        run: |
+          # A production server needs a strong signing secret; this one lasts as long as the step.
+          BETTER_AUTH_SECRET="$(openssl rand -hex 32)"
+          export BETTER_AUTH_SECRET
+          log="$RUNNER_TEMP/next-start.log"
+          # Its own process group, so the whole server stops with the step.
+          setsid pnpm --filter @pet-adopt/web start > "$log" 2>&1 &
+          server=$!
+          trap 'kill -- "-$server" 2>/dev/null || true' EXIT
+          for _ in $(seq 1 60); do
+            curl -fsS "$BASE_URL/health" > /dev/null 2>&1 && break
+            sleep 1
+          done
+          if ! curl -fsS "$BASE_URL/health" > /dev/null 2>&1; then
+            echo "::error::the server did not answer /health within a minute"
+            cat "$log"
+            exit 1
+          fi
+          status=0
+          pnpm --filter @pet-adopt/web check:routes || status=$?
+          if [ "$status" -ne 0 ]; then
+            echo "--- server log ---"
+            cat "$log"
+          fi
+          exit "$status"
 
   packages:
     name: Pack the npm packages

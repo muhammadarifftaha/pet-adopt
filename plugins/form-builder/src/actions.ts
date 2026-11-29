@@ -28,6 +28,13 @@ import { checkCaptchaKeys, getCaptchaSettings, saveCaptchaSettings, type Captcha
 
 // Changes (and downloads of responses) go into the site's activity log with host().recordActivity,
 // after they succeed. Reading and marking responses as read are not logged.
+//
+// A change visitors can see (a form changed or deleted, the spam protection saved) also calls
+// host().revalidateSite() once it succeeded: the site keeps what the Form block loads, and a page
+// showing an old form would refuse what visitors send (submitResponse checks the current form and
+// spam protection). Creating a form does not (no page shows it until a page that picks it is
+// published, and form ids are never reused), nor does checking the captcha keys (protection only
+// starts with a save that switches it on), nor anything about responses.
 const quoted = (name: string | null | undefined) => `“${(name ?? '').trim() || 'untitled'}”`
 
 /** Which of the form's settings differ (names only: the log holds no values). */
@@ -87,11 +94,13 @@ export async function updateFormAction(id: number, input: unknown): Promise<Acti
     const before = await getForm(formId)
     assertMayRouteResponses(user.role, input, before)
     const after = await updateForm(formId, input)
+    const fields = changed(before, after)
+    if (fields.length) host().revalidateSite()
     await host().recordActivity({
       action: 'form-builder.form.update',
       summary: `Updated the form ${quoted(after.name)}`,
       subject: { id: formId, label: after.name },
-      fields: changed(before, after),
+      fields,
     })
     return after
   })
@@ -108,6 +117,7 @@ export async function deleteFormAction(id: number): Promise<ActionResult> {
       throw new UserError('This form has responses. Only people who may see responses (admins and editors) can delete it.')
     }
     await deleteForm(formId)
+    host().revalidateSite()
     await host().recordActivity({ action: 'form-builder.form.delete', summary: `Deleted the form ${quoted(before?.name)} and its responses`, subject: { id: formId, label: before?.name } })
   })
 }
@@ -179,7 +189,11 @@ export async function saveCaptchaSettingsAction(input: unknown): Promise<ActionR
       before.minScore !== saved.minScore && 'minimum score',
       before.enabled !== saved.enabled && 'on or off',
     ].filter((field): field is string => Boolean(field))
-    if (fields.length) await host().recordActivity({ action: 'form-builder.captcha.update', summary: 'Changed the forms’ spam protection', fields })
+    if (fields.length) {
+      // Forms show the widget only while protection is on: pages must follow at once.
+      host().revalidateSite()
+      await host().recordActivity({ action: 'form-builder.captcha.update', summary: 'Changed the forms’ spam protection', fields })
+    }
     return saved
   })
 }

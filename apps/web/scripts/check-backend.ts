@@ -72,7 +72,9 @@ import {
   LINK_USE_RULE,
 } from '../src/server/throttle'
 import { removeUpload, saveUpload } from '../src/server/uploads'
-import { getPetPage, getPetPagePreview, siteIcons } from '../src/lib/queries'
+import { getPetPage, getPetPagePreview, oneBuilderPageSlug, onePetSlug, siteIcons } from '../src/lib/queries'
+import { fallbackLife, publicLife, sitemapLife, tag, TAGS } from '../src/lib/cache'
+import { safeRevalidate } from '../src/lib/revalidate'
 import { TIMELINE_MAX_ENTRIES, TIMELINE_MAX_PHOTOS, TIMELINE_TEXT_MAX_CHARS, TIMELINE_TITLE_MAX } from '../src/lib/pet-timeline'
 import { addTimelineEntry, deleteTimelineEntry, getTimelineEntry, listTimeline, updateTimelineEntry } from '../src/server/pet-timeline'
 import { activateTheme, createTheme, deleteTheme, getTheme, listThemes, updateTheme } from '../src/server/themes'
@@ -229,6 +231,55 @@ await check('first-time setup: a stable setup link while there are no accounts, 
   // Back to a site with no accounts for the checks that follow (they make their own owner).
   await db.delete(t.users)
   await db.update(t.siteSettings).set({ setupDoneAt: null })
+})
+
+// --- the public cache (Cache Components) outside Next.js ---------------------------------
+// The cached reads and every save run here, in the seed and at server start too, where Next's
+// cacheLife(), cacheTag(), revalidatePath() and revalidateTag() throw. The helpers must swallow that.
+await check('cache helpers do nothing outside Next.js: tag(), publicLife(), fallbackLife(), sitemapLife() and safeRevalidate(paths, tags) neither throw nor print', async () => {
+  const printed: string[] = []
+  const { warn, error } = console
+  console.warn = (...args: unknown[]) => void printed.push(args.map(String).join(' '))
+  console.error = (...args: unknown[]) => void printed.push(args.map(String).join(' '))
+  try {
+    publicLife()
+    fallbackLife()
+    sitemapLife()
+    tag(TAGS.settings, TAGS.pages, TAGS.page('about'), TAGS.pets, TAGS.pet(1), TAGS.pluginBlocks)
+    tag(TAGS.page('x'.repeat(300)))
+    tag()
+    safeRevalidate(['/pets/mochi', ['/', 'layout'], ['/(frontend)/pets/[slug]', 'page']], [TAGS.pets, TAGS.pet(1)])
+    safeRevalidate([], ['pets'])
+  } finally {
+    console.warn = warn
+    console.error = error
+  }
+  ok(printed.length === 0, `nothing printed: ${printed.join(' | ')}`)
+})
+
+// --- the slugs the build prerenders (generateStaticParams of /pets/[slug] and /[slug]) ----
+// Run while the site is still empty: no pets, no pages (the system pages come later).
+await check('build slugs: onePetSlug and oneBuilderPageSlug are null on an empty site, never an unlisted pet, a draft or an archived page, and find a listed pet and a live page', async () => {
+  ok((await onePetSlug()) === null && (await oneBuilderPageSlug()) === null, 'null on a site with no pets and no pages')
+  const photo = await saveUpload({ data: png, alt: 'Build slug photo' })
+  const pet = await savePet(null, { name: 'Build Slug Pet', species: 'cat', photoIds: [photo.id], unlisted: true })
+  const page = await savePageDetails(null, { title: 'Build slug page', slug: 'build-slug-page' })
+  try {
+    await saveDraft(page.id, { root: { props: {} }, zones: {}, content: [] })
+    ok((await onePetSlug()) === null, 'an unlisted pet is not one')
+    ok((await oneBuilderPageSlug()) === null, 'a draft page is not one')
+    await savePet(pet.id, { unlisted: false })
+    ok((await onePetSlug()) === pet.slug, `a listed pet is: ${await onePetSlug()}`)
+    await publishPage(page.id)
+    ok((await oneBuilderPageSlug()) === 'build-slug-page', `a live page is: ${await oneBuilderPageSlug()}`)
+    await archivePage(page.id)
+    ok((await oneBuilderPageSlug()) === null, 'an archived page is not one')
+  } finally {
+    await deletePet(pet.id)
+    await archivePage(page.id)
+    await deletePage(page.id)
+    await removeUpload(photo.id)
+  }
 })
 
 // --- accounts and auth -------------------------------------------------------------------
@@ -1391,6 +1442,22 @@ await check('search: the sitemap lists live pages and listed, not adopted pets (
   ok(JSON.parse(ld)['@graph'][0].contactPoint.telephone === '+60123456789' && JSON.parse(ld)['@graph'][0].sameAs[0] === 'https://instagram.com/paws', 'contact and social profiles')
   const crumbs = petBreadcrumbsLd('Adoptable pets', { name: 'Mochi', slug: 'mochi' })
   ok(crumbs.itemListElement.map((item) => item.name).join(' › ') === 'Home › Adoptable pets › Mochi' && crumbs.itemListElement[2].item === absoluteUrl('/pets/mochi'), 'breadcrumbs')
+})
+
+await check('build slugs: oneBuilderPageSlug never gives the homepage, the Pets page or the Pet page template (the oldest live pages), and onePetSlug only a listed pet', async () => {
+  ok((await getPublishedPage('home')) !== null, 'the homepage is live, so it would be found first if it were not left out')
+  const page = await savePageDetails(null, { title: 'Build slug later', slug: 'build-slug-later' })
+  try {
+    await publishPage(page.id, { root: { props: {} }, zones: {}, content: [] })
+    const slug = await oneBuilderPageSlug()
+    ok(slug !== null && !['home', 'pets', 'pet-page'].includes(slug), `a page of the owners' own: ${slug}`)
+    ok((await getPublishedPage(slug!)) !== null, `and it is live: ${slug}`)
+    const petSlug = await onePetSlug()
+    ok(petSlug === null || (await getPetBySlug(petSlug))?.unlisted === false, `a listed pet, or none: ${petSlug}`)
+  } finally {
+    await archivePage(page.id)
+    await deletePage(page.id)
+  }
 })
 
 await check('settings: invalid values give nested field errors; valid update is saved', async () => {
@@ -3822,6 +3889,56 @@ await check('Form block (form builder plugin): pages saved with the built-in blo
     await archivePage(privacyPage.id).catch(() => undefined)
     await deletePage(privacyPage.id).catch(() => undefined)
     await forms.deleteForm(form.id)
+  }
+})
+
+await check('form builder: each change visitors can see (a form changed or deleted, spam protection saved) asks the site to redraw its pages; a new form, reads, checking the keys, a save that changes nothing and a refused one do not', async () => {
+  // The site keeps what the Form block loads: a page showing an old form would refuse what visitors send.
+  const realHost = host()
+  const { db, t } = await openFormsDatabase()
+  await db.delete(t.settings)
+  let actor: PluginUser | null = null
+  let redraws = 0
+  provideHost({
+    ...realHost,
+    requirePermission: async (permission) => {
+      if (!actor) throw new UserError('You need to be signed in.')
+      if (!can(actor.role, permission)) throw new UserError(`Your role does not have access to this (${permission}).`)
+      return actor
+    },
+    clientAddress: async () => null,
+    recordActivity: async () => undefined,
+    revalidateSite: () => {
+      redraws += 1
+      realHost.revalidateSite()
+    },
+  })
+  captcha.setCaptchaFetchForChecks(async () => ({ ok: true, json: async () => ({ success: true }) }))
+  const actorOf = (role: Role) => ({ id: `redraw-check-${role}`, email: `redraw-${role}@example.test`, name: 'Redraw check', role })
+  let formId: number | null = null
+  try {
+    actor = actorOf('admin')
+    const created = await formActions.createFormAction({ name: 'Redraw check form', fields: [{ id: 'name', type: 'text', label: 'Name' }] })
+    ok(created.ok && redraws === 0, `a new form is on no page yet: ${JSON.stringify(created)} (${redraws})`)
+    formId = created.ok ? created.data.id : null
+    ok((await formActions.listFormsAction()).ok && (await formActions.getFormAction(formId!)).ok && redraws === 0, 'reading forms does not redraw')
+    ok((await formActions.updateFormAction(formId!, { name: 'Redraw check form' })).ok && redraws === 0, `saving it unchanged does not (${redraws})`)
+    ok((await formActions.updateFormAction(formId!, { isOpen: false })).ok && redraws === 1, `closing it does (${redraws})`)
+    actor = actorOf('audit')
+    ok(!(await formActions.updateFormAction(formId!, { isOpen: true })).ok && redraws === 1, 'a refused change does not')
+    actor = actorOf('admin')
+    const keys = { provider: 'turnstile', siteKey: '0x4AAAAAAAsitekey', secret: '0x4AAAAAAAsecret-key-123' }
+    ok((await formActions.saveCaptchaSettingsAction(keys)).ok && redraws === 2, `saving spam protection keys does (${redraws})`)
+    ok((await formActions.saveCaptchaSettingsAction({ provider: 'turnstile', siteKey: '0x4AAAAAAAsitekey' })).ok && redraws === 2, `saving them unchanged does not (${redraws})`)
+    ok((await formActions.checkCaptchaKeysAction('tok')).ok && redraws === 2, `checking them does not: protection only starts with a save that switches it on (${redraws})`)
+    ok((await formActions.saveCaptchaSettingsAction({ ...keys, secret: undefined, enabled: true })).ok && redraws === 3, `switching it on does (${redraws})`)
+    ok((await formActions.deleteFormAction(formId!)).ok && redraws === 4, `deleting the form does (${redraws})`)
+    formId = null
+  } finally {
+    provideHost(realHost)
+    captcha.setCaptchaFetchForChecks(null)
+    await db.delete(t.settings)
+    if (formId !== null) await forms.deleteForm(formId).catch(() => undefined)
   }
 })
 
