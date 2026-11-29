@@ -103,6 +103,9 @@ import { guarded } from '../src/server/provider-guard'
 import { DEFAULT_HOME_DATA, DEFAULT_PET_PAGE_DATA, DEFAULT_PETS_DATA } from '../src/puck/data'
 import { config as pageBlocks } from '../src/puck/config'
 import { petPageConfig as petPageBlocks } from '../src/puck/pet-page-config'
+// The page builder's blocks, handed to the data layer as the server does at start: page saves are refused without them.
+import '../src/puck/register-block-configs'
+import { getBlockConfigs, provideBlockConfigs, type BlockConfigs, type BlockConfigsProvider } from '../src/server/block-configs'
 import * as captcha from '../../../plugins/form-builder/src/captcha'
 // The services plugins reach through `host()` (sign-in, limits, phone, email), as the server registers them.
 import '../src/plugins/host'
@@ -3569,6 +3572,43 @@ await check('layouts are checked against each block\'s fields: wrong kinds of va
   ok(isEqual(saved[2], hostile.content[2]) && isEqual(saved[3], hostile.content[3]), 'a correct block and an unknown block are untouched')
   ok(isEqual(sanitizeLayout(row.draft as Parameters<typeof sanitizeLayout>[0], blocks), row.draft), 'checking twice changes nothing more')
   ok(classToken('center fixed inset-0') === 'default' && classToken('lg') === 'lg' && classToken(4) === '4' && classToken({}) === 'default' && classToken('a"b', 'none') === 'none', 'class names take one safe word')
+  await archivePage(page.id)
+  await deletePage(page.id)
+})
+
+await check('page saves get the block configs from the site (provideBlockConfigs, never imported by the data layer): with none registered, or a malformed hand-over, nothing is saved; once registered, saves are checked again', async () => {
+  // register-block-configs.ts filled the slot every bundle shares (the server does it in instrumentation.ts).
+  const registered = (globalThis as unknown as Record<symbol, unknown>)[Symbol.for('pet-adopt.block-configs')]
+  ok(typeof registered === 'function' && getBlockConfigs()?.page === pageBlocks && getBlockConfigs()?.petPage === petPageBlocks, 'the site registered both block configs in the shared slot')
+  const page = await savePageDetails(null, { title: 'No blocks', slug: 'no-blocks-registered' })
+  const layout = { root: { props: {} }, zones: {}, content: [{ type: 'TextSection', props: { id: 't1', heading: { evil: true }, background: 'tint' } }] }
+  const draftOf = async () => (await getPageById(page.id))?.puckDraft ?? null
+  const quietConsole = console.error
+  const logged: string[] = []
+  console.error = (...args: unknown[]) => void logged.push(args.map(String).join(' '))
+  try {
+    provideBlockConfigs(null)
+    ok(getBlockConfigs() === null, 'nothing registered')
+    ok(/blocks are not loaded/.test(await userError(saveDraft(page.id, layout))), 'a draft save is refused')
+    ok(/blocks are not loaded/.test(await userError(publishPage(page.id, layout))), 'publishing a new layout is refused')
+    ok((await draftOf()) === null && (await getPageById(page.id))?.status === 'draft', 'nothing was written')
+    ok(logged.length === 1 && /provideBlockConfigs/.test(logged[0]), `the server log says why, once: ${JSON.stringify(logged)}`)
+
+    provideBlockConfigs(() => ({ page: { components: null }, petPage: petPageBlocks }) as unknown as BlockConfigs)
+    let refused = false
+    try {
+      await saveDraft(page.id, layout)
+    } catch (error) {
+      refused = !(error instanceof UserError) && /provideBlockConfigs/.test(error instanceof Error ? error.message : '')
+    }
+    ok(refused && (await draftOf()) === null, 'a hand-over without block configs is refused too')
+  } finally {
+    provideBlockConfigs(registered as BlockConfigsProvider)
+    console.error = quietConsole
+  }
+  await saveDraft(page.id, layout)
+  const saved = ((await draftOf()) as typeof layout).content[0].props as Record<string, unknown>
+  ok(!('heading' in saved) && saved.background === 'tint', `registered again, a save is checked as before: ${JSON.stringify(saved)}`)
   await archivePage(page.id)
   await deletePage(page.id)
 })

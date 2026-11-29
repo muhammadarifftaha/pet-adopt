@@ -9,6 +9,8 @@ import type { Config, Data } from '@puckeditor/core'
 //
 // Pure, and used twice: when a layout is saved (src/server/pages.ts) and again when it is drawn
 // (BuilderContent), so a layout stored before this check existed cannot break a page either.
+// Part of the data layer's set: it imports Puck's types only, never the block configs; the config
+// to check against is passed in (on save, the one the site handed over in src/server/block-configs.ts).
 
 /** The longest text a plugin block's `choice` option may save (MAX_CHOICE_LENGTH in plugin-blocks.tsx). */
 const MAX_CHOICE_TEXT = 200

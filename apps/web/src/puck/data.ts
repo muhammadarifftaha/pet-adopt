@@ -1,3 +1,7 @@
+// Pure, and part of the data layer's set (src/server/pages.ts, settings.ts and sitemap.ts use it):
+// it imports Puck's types only and never the block configs (src/puck/config.tsx,
+// pet-page-config.tsx), which the site hands over instead (src/server/block-configs.ts). The
+// site's list of plugin blocks comes through the `@pet-adopt/site-config/blocks` alias.
 import type { Data } from '@puckeditor/core'
 
 import pluginBlocks from '@pet-adopt/site-config/blocks'
