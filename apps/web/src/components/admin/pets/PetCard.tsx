@@ -29,14 +29,17 @@ import { useInvalidatePets } from "@/lib/admin/pets-cache";
 import { deletePetAction } from "@/server/actions/pets";
 import { PetSummary } from "@/server/types";
 
+/** How the dialog's buttons look while the delete is on its way (they carry aria-disabled, not disabled). */
+const BUSY = "aria-disabled:cursor-not-allowed aria-disabled:opacity-60";
+
 export function PetCard({
   pet,
   onDeleted,
   focusAfterDelete,
 }: {
   pet: PetSummary;
-  /** Told after the pet is deleted, to announce it (the card is about to disappear). */
-  onDeleted?: (name: string) => void;
+  /** Told after the pet is deleted (or found already deleted), to announce it: the card is about to disappear. */
+  onDeleted?: (name: string, deleted: boolean) => void;
   /** Where focus goes once the pet is deleted: the card, and the button that opened the dialog, go away. */
   focusAfterDelete?: React.RefObject<HTMLElement | null>;
 }) {
@@ -49,8 +52,8 @@ export function PetCard({
   const [deleting, startDeleting] = React.useTransition();
   const deleted = React.useRef(false);
 
-  // The dialog stays open while the pet is deleted, so a refusal ("Confirm your email first", a
-  // pet someone else already deleted) is shown where the person is looking, and they can try again.
+  // The dialog stays open while the pet is deleted, so a refusal ("Confirm your email first") is
+  // shown where the person is looking, and they can try again.
   function remove() {
     if (deleting) return;
     setError(null);
@@ -62,10 +65,11 @@ export function PetCard({
         return;
       }
       deleted.current = true;
-      onDeleted?.(pet.name);
+      onDeleted?.(pet.name, result.data.deleted);
       setConfirming(false);
-      // The lists are cached in the browser (SWR): refetch them, and the card leaves the grid.
-      await invalidatePets();
+      // The lists are cached in the browser (SWR): refetch them, and the card leaves the grid. Not
+      // awaited: the dialog is closed already, nothing should wait on the refetch.
+      void invalidatePets();
     });
   }
 
@@ -100,13 +104,13 @@ export function PetCard({
           className={buttonVariants({ variant: "outline" })}
         >
           {viewOnly ? <FiEye className="h-4 w-4" aria-hidden /> : <FiEdit className="h-4 w-4" aria-hidden />}
-          {viewOnly ? "View" : "Edit"}
+          {viewOnly ? "View" : "Edit"}{" "}
           <span className="sr-only">{pet.name}</span>
         </Link>
         {viewOnly ? null : (
           <Button variant="destructive" className="cursor-pointer" onClick={() => setConfirming(true)}>
             <FiTrash className="h-4 w-4" aria-hidden />
-            Delete
+            Delete{" "}
             <span className="sr-only">{pet.name}</span>
           </Button>
         )}
@@ -123,12 +127,19 @@ export function PetCard({
           }}
         >
           <AlertDialogContent
-            // After a delete the trigger is gone; otherwise focus goes back to it as usual.
-            finalFocus={() => (deleted.current && focusAfterDelete?.current ? focusAfterDelete.current : true)}
+            // After a delete the trigger is gone: focus goes to the list's notice instead. Focused here,
+            // not handed back to Base UI, which focuses without scrolling: the notice is at the top of
+            // the list and the card may have been far below it. Otherwise focus goes back to the trigger.
+            finalFocus={() => {
+              const notice = focusAfterDelete?.current;
+              if (!deleted.current || !notice) return true;
+              notice.focus();
+              return false;
+            }}
           >
             <AlertDialogHeader>
-              <AlertDialogTitle>Delete {pet.name}?</AlertDialogTitle>
-              <AlertDialogDescription>
+              <AlertDialogTitle className="break-words">Delete {pet.name}?</AlertDialogTitle>
+              <AlertDialogDescription className="break-words">
                 {pet.name} and their timeline updates are removed for good, and their page stops working. Their photos stay in the
                 media library.
               </AlertDialogDescription>
@@ -139,10 +150,14 @@ export function PetCard({
               </p>
             ) : null}
             <AlertDialogFooter>
-              <AlertDialogCancel>Keep {pet.name}</AlertDialogCancel>
-              {/* aria-disabled, not disabled: focus stays on the button while it works. */}
-              <Button variant="destructive" onClick={remove} aria-disabled={deleting || undefined}>
-                {deleting ? "Deleting…" : `Delete ${pet.name}`}
+              {/* Both say they are unavailable while the delete is on its way (it cannot be called back),
+                  with aria-disabled, not disabled, so focus stays where it is. Short labels: the title
+                  names the pet, and a long name would not fit on a button. */}
+              <AlertDialogCancel aria-disabled={deleting || undefined} className={BUSY}>
+                Keep it
+              </AlertDialogCancel>
+              <Button variant="destructive" onClick={remove} aria-disabled={deleting || undefined} className={BUSY}>
+                {deleting ? "Deleting…" : "Delete pet"}
               </Button>
             </AlertDialogFooter>
           </AlertDialogContent>

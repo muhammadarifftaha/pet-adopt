@@ -57,12 +57,18 @@ export async function savePetAction(id: number | null, input: unknown): Promise<
   })
 }
 
-export async function deletePetAction(id: number): Promise<ActionResult> {
+/**
+ * Deletes a pet. `deleted: false` when it was already gone (someone else deleted it meanwhile): what
+ * the person wanted is true, so the list just drops it; nothing is deleted or logged.
+ */
+export async function deletePetAction(id: number): Promise<ActionResult<{ deleted: boolean }>> {
   return run(async () => {
     const user = await requirePermission('pets:edit')
     const petId = assertId(id)
     const before = await getPetById(petId)
+    if (!before) return { deleted: false }
     await deletePet(petId)
-    await recordActivity({ actor: user, action: 'pet.delete', area: 'pets', summary: `Deleted the pet ${quoted(before?.name)}`, subject: { id: petId, label: before?.name } })
+    await recordActivity({ actor: user, action: 'pet.delete', area: 'pets', summary: `Deleted the pet ${quoted(before.name)}`, subject: { id: petId, label: before.name } })
+    return { deleted: true }
   })
 }
