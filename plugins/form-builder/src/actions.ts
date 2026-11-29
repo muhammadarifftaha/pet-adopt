@@ -26,6 +26,16 @@ import {
 } from './server'
 import { checkCaptchaKeys, getCaptchaSettings, saveCaptchaSettings, type CaptchaSettingsView } from './captcha'
 
+/**
+ * The public demo (host().isDemo()) shares one admin with every visitor, so nothing there may send
+ * keys a visitor typed to a captcha service, or put a captcha one visitor set up on everyone's
+ * forms. Called first, before the session.
+ */
+function refuseCaptchaInDemo(): void {
+  if (host().isDemo())
+    throw new UserError('Spam protection is turned off in the demo: every visitor would get the captcha one of them set up. Install Pet Adopt to try it on your own site.')
+}
+
 // Changes (and downloads of responses) go into the site's activity log with host().recordActivity,
 // after they succeed. Reading and marking responses as read are not logged.
 //
@@ -178,6 +188,7 @@ export async function getCaptchaSettingsAction(): Promise<ActionResult<CaptchaSe
 /** `{ provider, siteKey, secret?, clearSecret?, minScore?, enabled? }`; a blank secret keeps the saved one. */
 export async function saveCaptchaSettingsAction(input: unknown): Promise<ActionResult<CaptchaSettingsView>> {
   return host().run(async () => {
+    refuseCaptchaInDemo()
     await host().requirePermission(accessPermission('admin', 'edit'))
     const before = await getCaptchaSettings()
     const saved = await saveCaptchaSettings(input)
@@ -201,6 +212,7 @@ export async function saveCaptchaSettingsAction(input: unknown): Promise<ActionR
 /** "Check these keys": `token` comes from the widget drawn with the saved site key. */
 export async function checkCaptchaKeysAction(token: unknown): Promise<ActionResult<CaptchaSettingsView>> {
   return host().run(async () => {
+    refuseCaptchaInDemo()
     await host().requirePermission(accessPermission('admin', 'edit'))
     const checked = await checkCaptchaKeys(token, await host().clientAddress())
     await host().recordActivity({ action: 'form-builder.captcha.check', summary: 'Checked the forms’ spam protection keys' })

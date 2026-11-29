@@ -62,8 +62,10 @@ export async function getCaptchaSettings(): Promise<CaptchaSettingsView> {
   return { ...view, active: Boolean(view.enabled && view.checkedAt && provider && view.siteKey && secret) }
 }
 
-/** What visitors' browsers need, or null while forms are not protected. */
+/** What visitors' browsers need, or null while forms are not protected (always null in the public demo). */
 export async function publicCaptcha(): Promise<PublicCaptcha | null> {
+  // The public demo: no form shows a captcha there, whatever the shared copy's settings hold.
+  if (host().isDemo()) return null
   const view = await getCaptchaSettings()
   return view.active && view.provider ? { provider: view.provider, siteKey: view.siteKey } : null
 }
@@ -262,6 +264,8 @@ export const CAPTCHA_UNAVAILABLE =
  * pass. Throws a UserError the visitor sees when it does not.
  */
 export async function requireCaptcha(token: unknown, client: string | null): Promise<void> {
+  // The public demo: spam protection is off, so nothing is demanded and no service is called.
+  if (host().isDemo()) return
   const view = await getCaptchaSettings()
   // Switched on and checked, yet not usable (the saved secret no longer opens, for example after
   // the site's own secret was changed): refuse, like an unreachable service, instead of quietly
