@@ -97,7 +97,7 @@ import { stripTransient, assignHeadingLevels } from '../src/puck/data'
 import { pluginBlockOptions, pluginBlockProblems, toPuckComponent, withPluginBlocks } from '../src/puck/plugin-blocks'
 import { fetchPluginBlockData, plainBlockProps, runPluginBlockLoader } from '../src/puck/plugin-block-data'
 import { collectBlockLoaders } from '../src/plugins/registry'
-import siteBlocks from '../pet-adopt.blocks'
+import siteBlocks from '@pet-adopt/site-config/blocks'
 import { discoveryProblem, endpointProblem } from '../src/server/provider-endpoints'
 import { guarded } from '../src/server/provider-guard'
 import { DEFAULT_HOME_DATA, DEFAULT_PET_PAGE_DATA, DEFAULT_PETS_DATA } from '../src/puck/data'
@@ -3571,6 +3571,17 @@ await check('layouts are checked against each block\'s fields: wrong kinds of va
   ok(classToken('center fixed inset-0') === 'default' && classToken('lg') === 'lg' && classToken(4) === '4' && classToken({}) === 'default' && classToken('a"b', 'none') === 'none', 'class names take one safe word')
   await archivePage(page.id)
   await deletePage(page.id)
+})
+
+await check('the site\'s config files are reached by fixed names (@pet-adopt/site-config/*): tsconfig paths (tsc, tsx) and next.config\'s resolveAlias (Turbopack) map them to the same files', async () => {
+  const { readFileSync } = await import('node:fs')
+  const tsconfig = JSON.parse(readFileSync('tsconfig.json', 'utf8')) as { compilerOptions: { paths: Record<string, string[]> } }
+  const { default: nextConfig } = await import('../next.config')
+  const alias = (nextConfig.turbopack?.resolveAlias ?? {}) as Record<string, unknown>
+  for (const name of ['@pet-adopt/site-config/config', '@pet-adopt/site-config/blocks']) {
+    const target = tsconfig.compilerOptions.paths[name]?.[0]
+    ok(target && target === alias[name], `${name}: tsconfig maps it to ${target}, Turbopack to ${String(alias[name])}`)
+  }
 })
 
 await check('plugin blocks: a plugin\'s block becomes a page builder block under "Plugins", its options are checked, what it loads is never saved, a failing loader or render gives nothing, names cannot clash', async () => {

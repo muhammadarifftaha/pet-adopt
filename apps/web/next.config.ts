@@ -126,6 +126,16 @@ const nextConfig: NextConfig = {
   // plugins/ and packages/ live outside this app, so Turbopack must be able to read them.
   turbopack: {
     root: path.resolve(dirname, '../..'),
+    // The engine reads this site's plugin list and plugin blocks through two fixed names instead of a
+    // path into the site, so it can move into a package (withPetAdopt() will set this alias then).
+    // Here both names point at this app's own files, in every module graph: pages, server actions,
+    // instrumentation and the browser. Paths are relative to this folder. tsconfig.json's "paths"
+    // maps the same two names for the type checker and for tsx (the scripts and check:backend): keep
+    // the two lists in step. The stand-in package, packages/site-config, throws if it is ever loaded.
+    resolveAlias: {
+      '@pet-adopt/site-config/config': './pet-adopt.config.ts',
+      '@pet-adopt/site-config/blocks': './pet-adopt.blocks.ts',
+    },
   },
 }
 

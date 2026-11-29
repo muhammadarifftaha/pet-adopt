@@ -24,6 +24,12 @@
     "paths": {
       "@/*": [
         "./src/*"
+      ],
+      "@pet-adopt/site-config/config": [
+        "./pet-adopt.config.ts"
+      ],
+      "@pet-adopt/site-config/blocks": [
+        "./pet-adopt.blocks.ts"
       ]
     },
     "target": "ES2022"

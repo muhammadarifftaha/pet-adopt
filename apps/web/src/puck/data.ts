@@ -1,6 +1,6 @@
 import type { Data } from '@puckeditor/core'
 
-import pluginBlocks from '../../pet-adopt.blocks'
+import pluginBlocks from '@pet-adopt/site-config/blocks'
 
 export const EMPTY_DATA: Data = { content: [], root: { props: {} }, zones: {} }
 

@@ -2,8 +2,8 @@ import { FiMail } from 'react-icons/fi'
 
 import type { AdminNavItem, NavIcon } from '@/components/admin/nav-items'
 
-import config from '../../pet-adopt.config'
-import siteBlocks from '../../pet-adopt.blocks'
+import config from '@pet-adopt/site-config/config'
+import siteBlocks from '@pet-adopt/site-config/blocks'
 import { accessOf, accessPermission, type EmailSender, type EmailTemplateUse, type AnyPluginBlock, type Plugin, type PluginBlockLoader, type PluginEmailTemplate, type PluginAccess, type PluginMigration, type PluginScreen, type PluginStorage, type PluginWidget } from '@pet-adopt/plugin-sdk'
 import { IconError, toNavIcon } from './icon'
 import { storageProblems } from './storage-rules'

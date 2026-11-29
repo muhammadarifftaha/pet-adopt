@@ -4,7 +4,7 @@ import React from 'react'
 import type { Config, Fields } from '@puckeditor/core'
 import { withPadding } from './padding'
 import { withPluginBlocks } from './plugin-blocks'
-import pluginBlocks from '../../pet-adopt.blocks'
+import pluginBlocks from '@pet-adopt/site-config/blocks'
 import { classToken } from './sanitize'
 
 import { PetCard } from '@/components/site/PetCard'
