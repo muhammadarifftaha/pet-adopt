@@ -35,6 +35,7 @@ import {
 } from '@/lib/options'
 import type { TimelineEntry } from '@/lib/pet-timeline'
 import { richTextToPlain, type RichTextDoc } from '@/lib/rich-text'
+import { SLUG_PATTERN } from '@/lib/slugify'
 import { getPublishedPage as loadPublishedPage } from '@/server/pages'
 import { getPrivacyPolicy as loadPrivacyPolicy, type PrivacyPolicy } from '@/server/privacy'
 import { listTimeline } from '@/server/pet-timeline'
@@ -103,6 +104,18 @@ async function safely<T>(fn: () => Promise<T>, fallback: T, life: (() => void) |
     throw new Error(describeError(error))
   }
 }
+
+/**
+ * Whether an address from a visitor's URL could be a pet's or a page's. Checked before the cached
+ * reads, so an address that can never exist (any length, any characters) answers "not found" without
+ * filling the cache: every distinct argument would otherwise be its own entry for a minute.
+ */
+function isSlug(slug: unknown): slug is string {
+  return typeof slug === 'string' && slug.length <= MAX_SLUG_LENGTH && SLUG_PATTERN.test(slug)
+}
+
+/** Longer than any address the admin makes (they come from names), short enough to bound the cache key. */
+const MAX_SLUG_LENGTH = 200
 
 /**
  * The public pet filters as one cache argument: every key in a fixed order, no undefined, never the
@@ -361,6 +374,10 @@ async function toPetPage(pet: Pet): Promise<PetPageData> {
  * too (their page says so). Null when there is no such pet.
  */
 export async function getPetPage(slug: string): Promise<PetPageData | null> {
+  return isSlug(slug) ? petPageBySlug(slug) : null
+}
+
+async function petPageBySlug(slug: string): Promise<PetPageData | null> {
   'use cache'
   return safely(async () => {
     const pet = await pets.getPetBySlug(slug)
@@ -478,6 +495,10 @@ export async function getLocationOptions(): Promise<{ states: string[]; cities: 
 
 /** A pet by its address. Unlisted pets open too: the page is for people who have the link. */
 export async function getPetBySlug(slug: string): Promise<Pet | null> {
+  return isSlug(slug) ? petBySlug(slug) : null
+}
+
+async function petBySlug(slug: string): Promise<Pet | null> {
   'use cache'
   return safely(async () => {
     const pet = await pets.getPetBySlug(slug)
@@ -495,6 +516,10 @@ export type PublishedPage = Pick<Page, 'id' | 'title' | 'slug' | 'seo'> & { puck
 
 /** Published version of a builder page, or null. */
 export async function getPublishedPage(slug: string): Promise<PublishedPage | null> {
+  return isSlug(slug) ? publishedPageBySlug(slug) : null
+}
+
+async function publishedPageBySlug(slug: string): Promise<PublishedPage | null> {
   'use cache'
   tag(TAGS.page(slug), TAGS.pages)
   return safely(async () => {

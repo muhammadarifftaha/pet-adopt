@@ -4,6 +4,7 @@ import { count, desc, eq, inArray, like } from 'drizzle-orm'
 
 import { getDatabase } from '@/db/client'
 import type * as S from '@/db/schema/sqlite'
+import { TAGS } from '@/lib/cache'
 import { cleanMediaName } from '@/lib/media-name'
 import { safeRevalidate } from '@/lib/revalidate'
 
@@ -96,8 +97,10 @@ export async function updateMediaDetails(id: number, input: { name: string; alt:
   const { db, t } = await getDatabase()
   const [row] = await db.update(t.media).set({ name, alt, searchText: mediaSearchText({ name, alt }), updatedAt: new Date() }).where(eq(t.media.id, id)).returning()
   if (!row) throw new UserError('Image not found.')
-  // The alt text is printed on every page that shows the image.
-  safeRevalidate([['/', 'layout']])
+  // The alt text is printed on every page that shows the image: pet photos (pets), the logo and icon
+  // (settings), plugin blocks. The path refreshes every page; the tags also reach cached reads made
+  // from server actions (the page builder's previews).
+  safeRevalidate([['/', 'layout']], [TAGS.pets, TAGS.settings, TAGS.pluginBlocks])
   return toMedia(row)
 }
 
@@ -113,8 +116,10 @@ export async function updateMediaAlt(id: number, alt: string): Promise<MediaItem
     .where(eq(t.media.id, id))
     .returning()
   if (!row) throw new UserError('Image not found.')
-  // The alt text is printed on every page that shows the image.
-  safeRevalidate([['/', 'layout']])
+  // The alt text is printed on every page that shows the image: pet photos (pets), the logo and icon
+  // (settings), plugin blocks. The path refreshes every page; the tags also reach cached reads made
+  // from server actions (the page builder's previews).
+  safeRevalidate([['/', 'layout']], [TAGS.pets, TAGS.settings, TAGS.pluginBlocks])
   return toMedia(row)
 }
 

@@ -27,12 +27,20 @@ export const TAGS = {
 /** Next ignores (and warns about) longer tags; a slug from a visitor's URL can be any length. */
 const MAX_TAG_LENGTH = 256
 
-/** Runs a cacheLife()/cacheTag() call; outside a cache scope (tsx, instrumentation) it does nothing. */
+/**
+ * Runs a cacheLife()/cacheTag() call; outside a cache scope (tsx, instrumentation) it does nothing.
+ * Only those two refusals are swallowed. Anything else (an unknown profile, a rejected option) is a
+ * mistake that would leave entries untagged or with the wrong lifetime, so it surfaces.
+ */
 function inCacheScope(call: () => void) {
   try {
     call()
-  } catch {
-    // Not inside a cache scope: nothing to set.
+  } catch (error) {
+    const message = error instanceof Error ? error.message : ''
+    // Next's wording: "`cacheTag()` can only be called inside a `"use cache"` ... function" inside
+    // Next, and "... is only available with the `cacheComponents` config" under tsx.
+    if (/can only be called inside a|is only available with the `cacheComponents` config/.test(message)) return
+    throw error
   }
 }
 
