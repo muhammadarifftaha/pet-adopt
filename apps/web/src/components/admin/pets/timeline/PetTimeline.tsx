@@ -22,7 +22,7 @@ import { useSiteTimeZone } from "@/components/admin/site-time";
 import { useViewOnly } from "@/components/admin/view-only";
 import { timelineDateTimeAttr, timelineWhenText } from "@/components/site/timeline-format";
 import { callAction } from "@/lib/admin/call-action";
-import { unwrapResult } from "@/lib/admin/unwrap-client";
+import { unwrapResult } from "@/lib/unwrap-result";
 import { compareTimelineNewestFirst, TIMELINE_MAX_ENTRIES, type TimelineEntry } from "@/lib/pet-timeline";
 import { richTextToPlain } from "@/lib/rich-text";
 import { cn } from "@/lib/utils";

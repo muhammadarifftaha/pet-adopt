@@ -12,7 +12,7 @@ import type { Config, Data } from '@puckeditor/core'
 // Part of the data layer's set: it imports Puck's types only, never the block configs; the config
 // to check against is passed in (on save, the one the site handed over in src/server/block-configs.ts).
 
-/** The longest text a plugin block's `choice` option may save (MAX_CHOICE_LENGTH in plugin-blocks.tsx). */
+/** The longest text a plugin block's `choice` option may save (MAX_CHOICE_LENGTH in plugin-block-options.ts). */
 const MAX_CHOICE_TEXT = 200
 
 type Json = Record<string, unknown>

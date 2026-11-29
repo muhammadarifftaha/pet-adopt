@@ -44,7 +44,7 @@ import {
 } from "@/lib/admin/pet-form";
 import { callAction } from "@/lib/admin/call-action";
 import { SPECIES_CACHE_KEY, useInvalidatePets } from "@/lib/admin/pets-cache";
-import { unwrapResult } from "@/lib/admin/unwrap-client";
+import { unwrapResult } from "@/lib/unwrap-result";
 import { GOOD_WITH, SEXES, SIZES, SPECIES, STATUSES, TEMPERAMENTS } from "@/lib/options";
 import { adminPath } from "@/lib/paths";
 import { cn } from "@/lib/utils";

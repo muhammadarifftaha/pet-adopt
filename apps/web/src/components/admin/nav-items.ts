@@ -1,33 +1,14 @@
-import type { Permission } from '@pet-adopt/plugin-sdk'
-
 import { adminPath } from '@/lib/paths'
+import type { AdminNavItem } from '@/plugins/nav'
+
+// The shapes of a menu entry and of its icon live with the plugin registry, which builds the
+// entries for plugin screens (src/plugins/nav.ts, src/plugins/icon.ts); re-exported for the admin.
+export type { AdminNavItem, AdminNavSection } from '@/plugins/nav'
+export type { NavIcon, NavIconNode } from '@/plugins/icon'
 
 // The admin's screens, in the order they appear in the navigation. Keep labels meaningful on their
 // own and the order the same on every page (WCAG 3.2.3). An item with a `permission` is hidden from
 // roles without it (`can` in the plugin SDK); the pages and actions enforce it anyway.
-// A nav icon as plain data (the shape of one SVG), so it can travel from the server to the client
-// sidebar, which redraws it. Plugins give a react-icons icon or SVG path data; src/plugins/icon.ts
-// converts and checks it.
-export type NavIconNode = { tag: string; attr: Record<string, string>; child: NavIconNode[] }
-export type NavIcon = { attr: Record<string, string>; child: NavIconNode[] }
-
-/**
- * The sidebar's sections, in this order: Content, then the plugins' screens (their own group, drawn
- * by AdminNav), then Settings. An item without a section (Dashboard) sits above them.
- */
-export type AdminNavSection = 'content' | 'settings'
-
-export type AdminNavItem = {
-  href: string
-  label: string
-  /** Which section it is listed in; none: above the sections. Plugin screens are always in Plugins. */
-  section?: AdminNavSection
-  /** Shown only to roles that have it. */
-  permission?: Permission
-  /** Drawn instead of the built-in icon for this href. Only plugin screens set it. */
-  icon?: NavIcon
-}
-
 export const ADMIN_NAV: AdminNavItem[] = [
   { href: adminPath(), label: 'Dashboard' },
   { href: adminPath('pets'), label: 'Pets', permission: 'pets:view', section: 'content' },

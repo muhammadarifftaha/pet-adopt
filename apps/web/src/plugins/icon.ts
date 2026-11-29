@@ -1,6 +1,10 @@
 import { isValidElement } from 'react'
 
-import type { NavIcon, NavIconNode } from '@/components/admin/nav-items'
+// A nav icon as plain data (the shape of one SVG), so it can travel from the server to the client
+// sidebar, which redraws it. Plugins give a react-icons icon or SVG path data; `toNavIcon` below
+// converts and checks it. The site's block icons (src/puck/icons.tsx) use the same shape.
+export type NavIconNode = { tag: string; attr: Record<string, string>; child: NavIconNode[] }
+export type NavIcon = { attr: Record<string, string>; child: NavIconNode[] }
 
 // Turns a plugin's icon (`nav.Icon` on a screen) into plain data (`NavIcon`) that can travel from the
 // server, where the config runs, to the client sidebar. A component (a function) cannot cross that
