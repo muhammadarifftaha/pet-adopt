@@ -20,15 +20,27 @@
       "cache": false,
       "persistent": true
     },
-    "lint": {},
+    "lint": {
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "$TURBO_ROOT$/packages/eslint-config/**",
+        "$TURBO_ROOT$/packages/core/src/**",
+        "$TURBO_ROOT$/packages/site/src/**",
+        "$TURBO_ROOT$/packages/admin/src/**"
+      ]
+    },
     "typecheck": {
       "dependsOn": [
         "^typecheck"
       ]
     },
     "check:schemas": {},
-    "check:paths": {},
-    "check:glue": {},
+    "check:paths": {
+      "cache": false
+    },
+    "check:glue": {
+      "cache": false
+    },
     "check:backend": {
       "cache": false
     }

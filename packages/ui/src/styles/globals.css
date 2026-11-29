@@ -2,12 +2,19 @@
 @import "tw-animate-css";
 @import "shadcn/tailwind.css";
 
-/* Where Tailwind looks for class names (paths are relative to this file, in packages/ui): the app,
-   these components, and the plugins' screens. Anything not listed is left out of the CSS.
+/* Where Tailwind looks for class names (paths are relative to this file, in packages/ui): the site
+   (apps/web), the engine's packages beside this one (core, site, admin and next: the admin's
+   screens are in packages/admin), these components, and the plugins' screens. Anything not listed
+   is left out of the CSS. The engine's packages are listed as whole folders on purpose, so the
+   same files are scanned as when they were in apps/web.
    Plugins are found in two places: as source in plugins/ (the project's own repository; a site
    without that folder skips it) and as installed npm packages named @pet-adopt/plugin-*, whose
    compiled dist/ holds the class names. A plugin with another name needs a line of its own here. */
 @source "../../../../apps/web/src";
+@source "../../../core";
+@source "../../../site";
+@source "../../../admin";
+@source "../../../next";
 @source "../components";
 @source "../../../../plugins";
 @source "../../../../apps/web/node_modules/@pet-adopt/plugin-*/dist";
@@ -52,7 +59,7 @@
     --color-sidebar-primary-foreground: var(--on-primary);
     --color-sidebar-primary: var(--primary);
     --color-sidebar-foreground: var(--ink);
-    /* Slightly darker than the page in light mode, the surface in dark (--sidebar-bg, src/lib/theme.ts). */
+    /* Slightly darker than the page in light mode, the surface in dark (--sidebar-bg, packages/core/src/lib/theme.ts). */
     --color-sidebar: var(--sidebar-bg, var(--surface));
     /* Not driven by the site theme: shadcn's defaults. */
     --color-chart-5: var(--chart-5);

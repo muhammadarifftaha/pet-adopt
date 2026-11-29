@@ -1,0 +1,93 @@
+{
+  "name": "@pet-adopt/admin",
+  "version": "0.2.0",
+  "private": true,
+  "description": "Pet Adopt's admin: the screens, the page and email builders, sign-in and the first-time setup, with their route table and route modules.",
+  "license": "MIT",
+  "type": "module",
+  "imports": {
+    "#admin/*": {
+      "types": [
+        "./src/*.ts",
+        "./src/*.tsx"
+      ],
+      "default": "./src/*"
+    }
+  },
+  "exports": {
+    "./components/admin/pets/form/rich-text-extensions": "./src/components/admin/pets/form/rich-text-extensions.ts",
+    "./lib/admin/route-table": "./src/lib/admin/route-table.ts",
+    "./routes/admin/authentication": "./src/routes/admin/authentication.tsx",
+    "./routes/admin/authentication-layout": "./src/routes/admin/authentication-layout.tsx",
+    "./routes/admin/email": "./src/routes/admin/email.tsx",
+    "./routes/admin/email-layout": "./src/routes/admin/email-layout.tsx",
+    "./routes/admin/error": "./src/routes/admin/error.tsx",
+    "./routes/admin/loading": "./src/routes/admin/loading.tsx",
+    "./routes/admin/main": "./src/routes/admin/main.tsx",
+    "./routes/admin/root-layout": "./src/routes/admin/root-layout.tsx",
+    "./routes/admin/shell-layout": "./src/routes/admin/shell-layout.tsx",
+    "./routes/auth/confirm-email": "./src/routes/auth/confirm-email.tsx",
+    "./routes/auth/error": "./src/routes/auth/error.tsx",
+    "./routes/auth/invite": "./src/routes/auth/invite.tsx",
+    "./routes/auth/layout": "./src/routes/auth/layout.tsx",
+    "./routes/auth/login": "./src/routes/auth/login.tsx",
+    "./routes/auth/reset-password": "./src/routes/auth/reset-password.tsx",
+    "./routes/editor/editor.css": "./src/routes/editor/editor.css",
+    "./routes/editor/error": "./src/routes/editor/error.tsx",
+    "./routes/editor/layout": "./src/routes/editor/layout.tsx",
+    "./routes/editor/main": "./src/routes/editor/main.tsx",
+    "./routes/setup/error": "./src/routes/setup/error.tsx",
+    "./routes/setup/layout": "./src/routes/setup/layout.tsx",
+    "./routes/setup/setup": "./src/routes/setup/setup.tsx"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "lint": "eslint ."
+  },
+  "dependencies": {
+    "@hookform/resolvers": "^7.0.6",
+    "@pet-adopt/core": "workspace:*",
+    "@pet-adopt/site": "workspace:*",
+    "@pet-adopt/ui": "workspace:*",
+    "@puckeditor/core": "^0.24.0",
+    "@tanstack/react-table": "^9.3.1",
+    "@tiptap/core": "^3.35.0",
+    "@tiptap/extension-bold": "^3.35.0",
+    "@tiptap/extension-document": "^3.35.0",
+    "@tiptap/extension-italic": "^3.35.0",
+    "@tiptap/extension-link": "^3.35.0",
+    "@tiptap/extension-list": "^3.35.0",
+    "@tiptap/extension-paragraph": "^3.35.0",
+    "@tiptap/extension-text": "^3.35.0",
+    "@tiptap/extension-underline": "^3.35.0",
+    "@tiptap/extensions": "^3.35.0",
+    "@tiptap/pm": "^3.35.0",
+    "@tiptap/react": "^3.35.0",
+    "es-toolkit": "^1.53.2",
+    "nuqs": "^2.10.3",
+    "react-dropzone": "15.0.0",
+    "react-easy-crop": "6.2.5",
+    "react-hook-form": "^7.92.0",
+    "react-icons": "^5.7.0",
+    "swr": "^2.5.1",
+    "zod": "^4.6.7"
+  },
+  "peerDependencies": {
+    "@pet-adopt/plugin-sdk": "workspace:^",
+    "next": ">=16.4.0 <17",
+    "react": "^19.2.0",
+    "react-dom": "^19.2.0"
+  },
+  "devDependencies": {
+    "@pet-adopt/eslint-config": "workspace:*",
+    "@pet-adopt/plugin-sdk": "workspace:*",
+    "@types/node": "22.19.9",
+    "@types/react": "19.2.14",
+    "@types/react-dom": "19.2.3",
+    "eslint": "^9.39.5",
+    "next": "16.4.5",
+    "react": "19.2.6",
+    "react-dom": "19.2.6",
+    "typescript": "5.7.3"
+  }
+}

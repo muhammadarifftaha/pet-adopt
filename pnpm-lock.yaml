@@ -237,36 +237,15 @@ importers:
 
   apps/web:
     dependencies:
-      '@aws-sdk/client-s3':
-        specifier: ^3.1167.0
-        version: 3.1167.0
-      '@base-ui/react':
-        specifier: ^1.9.0
-        version: 1.9.0(@types/react@19.2.14)(react-dom@19.2.6(react@19.2.6))(react@19.2.6)
-      '@countrystatecity/countries':
-        specifier: 3.0.1
-        version: 3.0.1
-      '@fontsource-variable/dm-sans':
-        specifier: ^5.3.0
-        version: 5.3.0
-      '@fontsource-variable/inter':
-        specifier: ^5.3.0
-        version: 5.3.0
-      '@fontsource-variable/lora':
-        specifier: ^5.3.0
-        version: 5.3.0
-      '@fontsource-variable/nunito':
-        specifier: ^5.3.0
-        version: 5.3.0
-      '@fontsource-variable/playfair-display':
-        specifier: ^5.3.0
-        version: 5.3.0
-      '@hookform/resolvers':
-        specifier: ^7.0.6
-        version: 7.0.6(@standard-schema/spec@1.1.0)(ajv-formats@2.1.1(ajv@8.18.0))(ajv@8.18.0)(react-hook-form@7.92.0(@types/react@19.2.14)(react@19.2.6))(zod@4.6.7)
-      '@libsql/client':
-        specifier: 0.18.0
-        version: 0.18.0
+      '@pet-adopt/admin':
+        specifier: workspace:*
+        version: link:../../packages/admin
+      '@pet-adopt/core':
+        specifier: workspace:*
+        version: link:../../packages/core
+      '@pet-adopt/next':
+        specifier: workspace:*
+        version: link:../../packages/next
       '@pet-adopt/plugin-adoption-tips':
         specifier: workspace:*
         version: link:../../plugins/adoption-tips
@@ -279,6 +258,12 @@ importers:
       '@pet-adopt/plugin-sdk':
         specifier: workspace:*
         version: link:../../packages/plugin-sdk
+      '@pet-adopt/site':
+        specifier: workspace:*
+        version: link:../../packages/site
+      '@pet-adopt/site-config':
+        specifier: workspace:*
+        version: link:../../packages/site-config
       '@pet-adopt/ui':
         specifier: workspace:*
         version: link:../../packages/ui
@@ -288,6 +273,73 @@ importers:
       '@tailwindcss/postcss':
         specifier: ^4.3.5
         version: 4.3.5
+      better-auth:
+        specifier: ^1.7.21
+        version: 1.7.21(drizzle-kit@0.31.11)(drizzle-orm@0.45.4(@libsql/client@0.18.0)(@types/pg@8.23.1)(kysely@0.29.8)(pg@8.23.1))(next@16.4.5(@babel/core@7.29.13(supports-color@7.2.0))(@types/node@22.19.9)(babel-plugin-macros@3.1.0)(react-dom@19.2.6(react@19.2.6))(react@19.2.6)(sass@1.77.4))(pg@8.23.1)(react-dom@19.2.6(react@19.2.6))(react@19.2.6)
+      cross-env:
+        specifier: ^7.0.3
+        version: 7.0.3
+      drizzle-orm:
+        specifier: ^0.45.4
+        version: 0.45.4(@libsql/client@0.18.0)(@types/pg@8.23.1)(kysely@0.29.8)(pg@8.23.1)
+      next:
+        specifier: 16.4.5
+        version: 16.4.5(@babel/core@7.29.13(supports-color@7.2.0))(@types/node@22.19.9)(babel-plugin-macros@3.1.0)(react-dom@19.2.6(react@19.2.6))(react@19.2.6)(sass@1.77.4)
+      pg:
+        specifier: ^8.23.1
+        version: 8.23.1
+      postcss:
+        specifier: ^8.5.32
+        version: 8.5.32
+      react:
+        specifier: 19.2.6
+        version: 19.2.6
+      react-dom:
+        specifier: 19.2.6
+        version: 19.2.6(react@19.2.6)
+      tailwindcss:
+        specifier: ^4.3.5
+        version: 4.3.5
+    devDependencies:
+      '@pet-adopt/eslint-config':
+        specifier: workspace:*
+        version: link:../../packages/eslint-config
+      '@types/node':
+        specifier: 22.19.9
+        version: 22.19.9
+      '@types/react':
+        specifier: 19.2.14
+        version: 19.2.14
+      '@types/react-dom':
+        specifier: 19.2.3
+        version: 19.2.3(@types/react@19.2.14)
+      eslint:
+        specifier: ^9.16.0
+        version: 9.39.5(jiti@2.7.0)(supports-color@7.2.0)
+      tsx:
+        specifier: ^4.23.15
+        version: 4.23.15
+      typescript:
+        specifier: 5.7.3
+        version: 5.7.3
+
+  packages/admin:
+    dependencies:
+      '@hookform/resolvers':
+        specifier: ^7.0.6
+        version: 7.0.6(@standard-schema/spec@1.1.0)(ajv-formats@2.1.1(ajv@8.18.0))(ajv@8.18.0)(react-hook-form@7.92.0(@types/react@19.2.14)(react@19.2.6))(zod@4.6.7)
+      '@pet-adopt/core':
+        specifier: workspace:*
+        version: link:../core
+      '@pet-adopt/site':
+        specifier: workspace:*
+        version: link:../site
+      '@pet-adopt/ui':
+        specifier: workspace:*
+        version: link:../ui
+      '@puckeditor/core':
+        specifier: ^0.24.0
+        version: 0.24.0(@floating-ui/dom@1.8.0)(@types/react-dom@19.2.3(@types/react@19.2.14))(@types/react@19.2.14)(react-dom@19.2.6(react@19.2.6))(react@19.2.6)(use-sync-external-store@1.7.0(react@19.2.6))
       '@tanstack/react-table':
         specifier: ^9.3.1
         version: 9.3.1(@types/react@19.2.14)(react-dom@19.2.6(react@19.2.6))(react@19.2.6)
@@ -327,57 +379,12 @@ importers:
       '@tiptap/react':
         specifier: ^3.35.0
         version: 3.35.0(@floating-ui/dom@1.8.0)(@tiptap/core@3.35.0(@tiptap/pm@3.35.0))(@tiptap/pm@3.35.0)(@types/react-dom@19.2.3(@types/react@19.2.14))(@types/react@19.2.14)(react-dom@19.2.6(react@19.2.6))(react@19.2.6)
-      better-auth:
-        specifier: ^1.7.21
-        version: 1.7.21(drizzle-kit@0.31.11)(drizzle-orm@0.45.4(@libsql/client@0.18.0)(@types/pg@8.23.1)(kysely@0.29.8)(pg@8.23.1))(next@16.4.5(@babel/core@7.29.13(supports-color@7.2.0))(@types/node@22.19.9)(babel-plugin-macros@3.1.0)(react-dom@19.2.6(react@19.2.6))(react@19.2.6)(sass@1.77.4))(pg@8.23.1)(react-dom@19.2.6(react@19.2.6))(react@19.2.6)
-      class-variance-authority:
-        specifier: ^0.7.1
-        version: 0.7.1
-      cn:
-        specifier: ^0.5.2
-        version: 0.5.2
-      cross-env:
-        specifier: ^7.0.3
-        version: 7.0.3
-      drizzle-orm:
-        specifier: ^0.45.4
-        version: 0.45.4(@libsql/client@0.18.0)(@types/pg@8.23.1)(kysely@0.29.8)(pg@8.23.1)
-      embla-carousel-react:
-        specifier: ^8.6.0
-        version: 8.6.0(react@19.2.6)
       es-toolkit:
         specifier: ^1.53.2
         version: 1.53.2
-      libphonenumber-js:
-        specifier: 1.13.16
-        version: 1.13.16
-      lucide-react:
-        specifier: ^1.72.0
-        version: 1.72.0(@types/react@19.2.14)(react@19.2.6)
-      next:
-        specifier: 16.4.5
-        version: 16.4.5(@babel/core@7.29.13(supports-color@7.2.0))(@types/node@22.19.9)(babel-plugin-macros@3.1.0)(react-dom@19.2.6(react@19.2.6))(react@19.2.6)(sass@1.77.4)
-      nodemailer:
-        specifier: 10.5.0
-        version: 10.5.0
       nuqs:
         specifier: ^2.10.3
         version: 2.10.3(next@16.4.5(@babel/core@7.29.13(supports-color@7.2.0))(@types/node@22.19.9)(babel-plugin-macros@3.1.0)(react-dom@19.2.6(react@19.2.6))(react@19.2.6)(sass@1.77.4))(react@19.2.6)
-      pg:
-        specifier: ^8.23.1
-        version: 8.23.1
-      postcss:
-        specifier: ^8.5.32
-        version: 8.5.32
-      qrcode:
-        specifier: 1.5.4
-        version: 1.5.4
-      react:
-        specifier: 19.2.6
-        version: 19.2.6
-      react-dom:
-        specifier: 19.2.6
-        version: 19.2.6(react@19.2.6)
       react-dropzone:
         specifier: 15.0.0
         version: 15.0.0(react@19.2.6)
@@ -390,28 +397,86 @@ importers:
       react-icons:
         specifier: ^5.7.0
         version: 5.7.0(react@19.2.6)
-      shadcn:
-        specifier: ^4.23.0
-        version: 4.23.0(babel-plugin-macros@3.1.0)(supports-color@7.2.0)
-      sharp:
-        specifier: 0.35.5
-        version: 0.35.5(@types/node@22.19.9)
       swr:
         specifier: ^2.5.1
         version: 2.5.1(react@19.2.6)
-      tailwindcss:
-        specifier: ^4.3.5
-        version: 4.3.5
-      tw-animate-css:
-        specifier: ^1.4.0
-        version: 1.4.0
-      undici:
-        specifier: 7.30.1
-        version: 7.30.1
       zod:
         specifier: ^4.6.7
         version: 4.6.7
     devDependencies:
+      '@pet-adopt/eslint-config':
+        specifier: workspace:*
+        version: link:../eslint-config
+      '@pet-adopt/plugin-sdk':
+        specifier: workspace:*
+        version: link:../plugin-sdk
+      '@types/node':
+        specifier: 22.19.9
+        version: 22.19.9
+      '@types/react':
+        specifier: 19.2.14
+        version: 19.2.14
+      '@types/react-dom':
+        specifier: 19.2.3
+        version: 19.2.3(@types/react@19.2.14)
+      eslint:
+        specifier: ^9.39.5
+        version: 9.39.5(jiti@2.7.0)(supports-color@7.2.0)
+      next:
+        specifier: 16.4.5
+        version: 16.4.5(@babel/core@7.29.13(supports-color@7.2.0))(@types/node@22.19.9)(babel-plugin-macros@3.1.0)(react-dom@19.2.6(react@19.2.6))(react@19.2.6)(sass@1.77.4)
+      react:
+        specifier: 19.2.6
+        version: 19.2.6
+      react-dom:
+        specifier: 19.2.6
+        version: 19.2.6(react@19.2.6)
+      typescript:
+        specifier: 5.7.3
+        version: 5.7.3
+
+  packages/core:
+    dependencies:
+      '@aws-sdk/client-s3':
+        specifier: ^3.1167.0
+        version: 3.1167.0
+      '@countrystatecity/countries':
+        specifier: 3.0.1
+        version: 3.0.1
+      '@libsql/client':
+        specifier: 0.18.0
+        version: 0.18.0
+      '@pet-adopt/site-config':
+        specifier: workspace:*
+        version: link:../site-config
+      es-toolkit:
+        specifier: ^1.53.2
+        version: 1.53.2
+      libphonenumber-js:
+        specifier: 1.13.16
+        version: 1.13.16
+      nodemailer:
+        specifier: 10.5.0
+        version: 10.5.0
+      qrcode:
+        specifier: 1.5.4
+        version: 1.5.4
+      sharp:
+        specifier: 0.35.5
+        version: 0.35.5(@types/node@22.19.9)
+      undici:
+        specifier: 7.30.1
+        version: 7.30.1
+    devDependencies:
+      '@pet-adopt/eslint-config':
+        specifier: workspace:*
+        version: link:../eslint-config
+      '@pet-adopt/plugin-sdk':
+        specifier: workspace:*
+        version: link:../plugin-sdk
+      '@puckeditor/core':
+        specifier: ^0.24.0
+        version: 0.24.0(@floating-ui/dom@1.8.0)(@types/react-dom@19.2.3(@types/react@19.2.14))(@types/react@19.2.14)(react-dom@19.2.6(react@19.2.6))(react@19.2.6)(use-sync-external-store@1.7.0(react@19.2.6))
       '@types/node':
         specifier: 22.19.9
         version: 22.19.9
@@ -427,15 +492,116 @@ importers:
       '@types/react-dom':
         specifier: 19.2.3
         version: 19.2.3(@types/react@19.2.14)
+      better-auth:
+        specifier: ^1.7.21
+        version: 1.7.21(drizzle-kit@0.31.11)(drizzle-orm@0.45.4(@libsql/client@0.18.0)(@types/pg@8.23.1)(kysely@0.29.8)(pg@8.23.1))(next@16.4.5(@babel/core@7.29.13(supports-color@7.2.0))(@types/node@22.19.9)(babel-plugin-macros@3.1.0)(react-dom@19.2.6(react@19.2.6))(react@19.2.6)(sass@1.77.4))(pg@8.23.1)(react-dom@19.2.6(react@19.2.6))(react@19.2.6)
       drizzle-kit:
         specifier: ^0.31.11
         version: 0.31.11
+      drizzle-orm:
+        specifier: ^0.45.4
+        version: 0.45.4(@libsql/client@0.18.0)(@types/pg@8.23.1)(kysely@0.29.8)(pg@8.23.1)
       eslint:
-        specifier: ^9.16.0
+        specifier: ^9.39.5
         version: 9.39.5(jiti@2.7.0)(supports-color@7.2.0)
+      next:
+        specifier: 16.4.5
+        version: 16.4.5(@babel/core@7.29.13(supports-color@7.2.0))(@types/node@22.19.9)(babel-plugin-macros@3.1.0)(react-dom@19.2.6(react@19.2.6))(react@19.2.6)(sass@1.77.4)
+      pg:
+        specifier: ^8.23.1
+        version: 8.23.1
+      react:
+        specifier: 19.2.6
+        version: 19.2.6
+      react-dom:
+        specifier: 19.2.6
+        version: 19.2.6(react@19.2.6)
+      tsx:
+        specifier: ^4.23.15
+        version: 4.23.15
+      typescript:
+        specifier: 5.7.3
+        version: 5.7.3
+
+  packages/eslint-config:
+    dependencies:
       eslint-config-next:
         specifier: 16.3.3
         version: 16.3.3(@typescript-eslint/parser@8.72.2(eslint@9.39.5(jiti@2.7.0)(supports-color@7.2.0))(supports-color@7.2.0)(typescript@5.7.3))(eslint@9.39.5(jiti@2.7.0)(supports-color@7.2.0))(supports-color@7.2.0)(typescript@5.7.3)
+    devDependencies:
+      eslint:
+        specifier: ^9.39.5
+        version: 9.39.5(jiti@2.7.0)(supports-color@7.2.0)
+      typescript:
+        specifier: 5.7.3
+        version: 5.7.3
+
+  packages/next:
+    dependencies:
+      '@pet-adopt/admin':
+        specifier: workspace:*
+        version: link:../admin
+      '@pet-adopt/core':
+        specifier: workspace:*
+        version: link:../core
+      '@pet-adopt/site':
+        specifier: workspace:*
+        version: link:../site
+    devDependencies:
+      '@libsql/client':
+        specifier: 0.18.0
+        version: 0.18.0
+      '@pet-adopt/eslint-config':
+        specifier: workspace:*
+        version: link:../eslint-config
+      '@pet-adopt/plugin-form-builder':
+        specifier: workspace:*
+        version: link:../../plugins/form-builder
+      '@pet-adopt/plugin-instagram-feed':
+        specifier: workspace:*
+        version: link:../../plugins/instagram-feed
+      '@pet-adopt/plugin-sdk':
+        specifier: workspace:*
+        version: link:../plugin-sdk
+      '@pet-adopt/site-config':
+        specifier: workspace:*
+        version: link:../site-config
+      '@types/node':
+        specifier: 22.19.9
+        version: 22.19.9
+      '@types/react':
+        specifier: 19.2.14
+        version: 19.2.14
+      '@types/react-dom':
+        specifier: 19.2.3
+        version: 19.2.3(@types/react@19.2.14)
+      better-auth:
+        specifier: ^1.7.21
+        version: 1.7.21(drizzle-kit@0.31.11)(drizzle-orm@0.45.4(@libsql/client@0.18.0)(@types/pg@8.23.1)(kysely@0.29.8)(pg@8.23.1))(next@16.4.5(@babel/core@7.29.13(supports-color@7.2.0))(@types/node@22.19.9)(babel-plugin-macros@3.1.0)(react-dom@19.2.6(react@19.2.6))(react@19.2.6)(sass@1.77.4))(pg@8.23.1)(react-dom@19.2.6(react@19.2.6))(react@19.2.6)
+      drizzle-orm:
+        specifier: ^0.45.4
+        version: 0.45.4(@libsql/client@0.18.0)(@types/pg@8.23.1)(kysely@0.29.8)(pg@8.23.1)
+      es-toolkit:
+        specifier: ^1.53.2
+        version: 1.53.2
+      eslint:
+        specifier: ^9.39.5
+        version: 9.39.5(jiti@2.7.0)(supports-color@7.2.0)
+      next:
+        specifier: 16.4.5
+        version: 16.4.5(@babel/core@7.29.13(supports-color@7.2.0))(@types/node@22.19.9)(babel-plugin-macros@3.1.0)(react-dom@19.2.6(react@19.2.6))(react@19.2.6)(sass@1.77.4)
+      pg:
+        specifier: ^8.23.1
+        version: 8.23.1
+      react:
+        specifier: 19.2.6
+        version: 19.2.6
+      react-dom:
+        specifier: 19.2.6
+        version: 19.2.6(react@19.2.6)
+      sharp:
+        specifier: 0.35.5
+        version: 0.35.5(@types/node@22.19.9)
       tsx:
         specifier: ^4.23.15
         version: 4.23.15
@@ -460,6 +626,73 @@ importers:
       react-icons:
         specifier: ^5.7.0
         version: 5.7.0(react@19.2.6)
+      typescript:
+        specifier: 5.7.3
+        version: 5.7.3
+
+  packages/site:
+    dependencies:
+      '@fontsource-variable/dm-sans':
+        specifier: ^5.3.0
+        version: 5.3.0
+      '@fontsource-variable/inter':
+        specifier: ^5.3.0
+        version: 5.3.0
+      '@fontsource-variable/lora':
+        specifier: ^5.3.0
+        version: 5.3.0
+      '@fontsource-variable/nunito':
+        specifier: ^5.3.0
+        version: 5.3.0
+      '@fontsource-variable/playfair-display':
+        specifier: ^5.3.0
+        version: 5.3.0
+      '@pet-adopt/core':
+        specifier: workspace:*
+        version: link:../core
+      '@pet-adopt/site-config':
+        specifier: workspace:*
+        version: link:../site-config
+      '@pet-adopt/ui':
+        specifier: workspace:*
+        version: link:../ui
+      '@puckeditor/core':
+        specifier: ^0.24.0
+        version: 0.24.0(@floating-ui/dom@1.8.0)(@types/react-dom@19.2.3(@types/react@19.2.14))(@types/react@19.2.14)(react-dom@19.2.6(react@19.2.6))(react@19.2.6)(use-sync-external-store@1.7.0(react@19.2.6))
+      react-icons:
+        specifier: ^5.7.0
+        version: 5.7.0(react@19.2.6)
+      swr:
+        specifier: ^2.5.1
+        version: 2.5.1(react@19.2.6)
+    devDependencies:
+      '@pet-adopt/eslint-config':
+        specifier: workspace:*
+        version: link:../eslint-config
+      '@pet-adopt/plugin-sdk':
+        specifier: workspace:*
+        version: link:../plugin-sdk
+      '@types/node':
+        specifier: 22.19.9
+        version: 22.19.9
+      '@types/react':
+        specifier: 19.2.14
+        version: 19.2.14
+      '@types/react-dom':
+        specifier: 19.2.3
+        version: 19.2.3(@types/react@19.2.14)
+      eslint:
+        specifier: ^9.39.5
+        version: 9.39.5(jiti@2.7.0)(supports-color@7.2.0)
+      next:
+        specifier: 16.4.5
+        version: 16.4.5(@babel/core@7.29.13(supports-color@7.2.0))(@types/node@22.19.9)(babel-plugin-macros@3.1.0)(react-dom@19.2.6(react@19.2.6))(react@19.2.6)(sass@1.77.4)
+      react:
+        specifier: 19.2.6
+        version: 19.2.6
+      react-dom:
+        specifier: 19.2.6
+        version: 19.2.6(react@19.2.6)
       typescript:
         specifier: 5.7.3
         version: 5.7.3

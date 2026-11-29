@@ -56,15 +56,16 @@ jobs:
       - run: pnpm install --frozen-lockfile
 
       # Each runs through turbo across the workspace (apps/web, apps/docs, packages/*, plugins/*).
+      # check:schemas is the core package's; check:paths and check:glue are the site's.
       - run: pnpm typecheck
       - run: pnpm lint
       - run: pnpm check:schemas
-      # Every address of the site, the admin and uploads is built with apps/web/src/lib/paths.ts.
+      # Every address of the site, the admin and uploads is built with packages/core/src/lib/paths.ts.
       - run: pnpm check:paths
       # Every file under apps/web/src/app is a generated route file: equal to its template, and listed in the manifest.
       - run: pnpm check:glue
-      # The generated src/db/migrations.ts and sample picture match drizzle/ and assets/.
-      - run: pnpm --filter @pet-adopt/web check:inlined
+      # The generated src/db/migrations.ts and sample picture of packages/core match its drizzle/ and assets/.
+      - run: pnpm --filter @pet-adopt/core check:inlined
 
       # As a host's first build often is: no database yet. Pages fall back to empty content and must
       # still build, and the build must not create the SQLite file. The real build below replaces
@@ -105,7 +106,7 @@ jobs:
 
       # What only a running server shows: real pets and pages answer 200 with CDN headers on their
       # first request, unknown addresses a real 404, and the per-request routes answer
-      # (apps/web/scripts/check-routes.ts).
+      # (packages/next/scripts/check-routes.ts).
       - name: Start the built site and check its routes
         env:
           DATABASE_URL: file:./ci-site.db
@@ -143,7 +144,7 @@ jobs:
     runs-on: ubuntu-latest
     # One build of the site in demo mode, then a production server and its route checks.
     timeout-minutes: 20
-    # The public demo (apps/web/src/lib/demo.ts). No DATABASE_URL, DATABASE_AUTH_TOKEN or S3_*
+    # The public demo (packages/core/src/lib/demo.ts). No DATABASE_URL, DATABASE_AUTH_TOKEN or S3_*
     # setting at all: the demo refuses to start with any of them. Each process (the server, and each
     # script below) keeps its own throwaway copy, a SQLite file in the temp folder and the pictures in
     # memory, filled with the same sample content.
@@ -164,7 +165,7 @@ jobs:
       - run: pnpm install --frozen-lockfile
 
       # The switch, the refusal of real-data settings, a filled copy and a reset; no services needed
-      # (apps/web/scripts/check-demo.ts).
+      # (packages/next/scripts/check-demo.ts).
       - run: pnpm --filter @pet-adopt/web check:demo
 
       # Like a Vercel build of demo.pet-adopt.dev: no database to migrate or read (pages fall back

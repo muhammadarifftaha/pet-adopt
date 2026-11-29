@@ -1,0 +1,79 @@
+{
+  "name": "@pet-adopt/site",
+  "version": "0.2.0",
+  "private": true,
+  "description": "Pet Adopt's public site: the renderer, the page builder's blocks and their Puck configs, the public CSS and fonts, and the public route modules.",
+  "license": "MIT",
+  "type": "module",
+  "imports": {
+    "#site/*": {
+      "types": [
+        "./src/*.ts",
+        "./src/*.tsx"
+      ],
+      "default": "./src/*"
+    }
+  },
+  "exports": {
+    "./components/demo/DemoBanner": "./src/components/demo/DemoBanner.tsx",
+    "./components/demo/SiteDemoBanner": "./src/components/demo/SiteDemoBanner.tsx",
+    "./components/demo/wording": "./src/components/demo/wording.ts",
+    "./components/site/BuilderContent": "./src/components/site/BuilderContent.tsx",
+    "./components/site/ThemePreviewBridge": "./src/components/site/ThemePreviewBridge.tsx",
+    "./components/site/ThemeStyle": "./src/components/site/ThemeStyle.tsx",
+    "./components/site/timeline-format": "./src/components/site/timeline-format.ts",
+    "./lib/color-mode": "./src/lib/color-mode.ts",
+    "./lib/pet-placeholders": "./src/lib/pet-placeholders.ts",
+    "./puck/config": "./src/puck/config.tsx",
+    "./puck/demo-mode": "./src/puck/demo-mode.tsx",
+    "./puck/email-config": "./src/puck/email-config.tsx",
+    "./puck/pet-page-config": "./src/puck/pet-page-config.tsx",
+    "./puck/plugin-blocks": "./src/puck/plugin-blocks.tsx",
+    "./puck/register-block-configs": "./src/puck/register-block-configs.ts",
+    "./puck/server": "./src/puck/server.ts",
+    "./puck/types": "./src/puck/types.ts",
+    "./routes/site/fonts": "./src/routes/site/fonts.ts",
+    "./routes/site/home": "./src/routes/site/home.tsx",
+    "./routes/site/layout": "./src/routes/site/layout.tsx",
+    "./routes/site/not-found": "./src/routes/site/not-found.tsx",
+    "./routes/site/page": "./src/routes/site/page.tsx",
+    "./routes/site/pet-page": "./src/routes/site/pet-page.tsx",
+    "./routes/site/pets": "./src/routes/site/pets.tsx",
+    "./routes/site/styles.css": "./src/routes/site/styles.css"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "lint": "eslint ."
+  },
+  "dependencies": {
+    "@fontsource-variable/dm-sans": "^5.3.0",
+    "@fontsource-variable/inter": "^5.3.0",
+    "@fontsource-variable/lora": "^5.3.0",
+    "@fontsource-variable/nunito": "^5.3.0",
+    "@fontsource-variable/playfair-display": "^5.3.0",
+    "@pet-adopt/core": "workspace:*",
+    "@pet-adopt/site-config": "workspace:*",
+    "@pet-adopt/ui": "workspace:*",
+    "@puckeditor/core": "^0.24.0",
+    "react-icons": "^5.7.0",
+    "swr": "^2.5.1"
+  },
+  "peerDependencies": {
+    "@pet-adopt/plugin-sdk": "workspace:^",
+    "next": ">=16.4.0 <17",
+    "react": "^19.2.0",
+    "react-dom": "^19.2.0"
+  },
+  "devDependencies": {
+    "@pet-adopt/eslint-config": "workspace:*",
+    "@pet-adopt/plugin-sdk": "workspace:*",
+    "@types/node": "22.19.9",
+    "@types/react": "19.2.14",
+    "@types/react-dom": "19.2.3",
+    "eslint": "^9.39.5",
+    "next": "16.4.5",
+    "react": "19.2.6",
+    "react-dom": "19.2.6",
+    "typescript": "5.7.3"
+  }
+}

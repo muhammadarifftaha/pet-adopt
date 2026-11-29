@@ -29,7 +29,19 @@ const PUBLISHED = [
 ]
 
 /** Everything that carries the project's version (the release runbook's list). */
-const VERSIONED = ['.', 'apps/web', 'plugins/adoption-tips', ...PUBLISHED.map((p) => p.dir)]
+const VERSIONED = [
+  '.',
+  'apps/web',
+  // The engine's packages: private until they are published, raised with the rest.
+  'packages/core',
+  'packages/site',
+  'packages/admin',
+  'packages/next',
+  // The stand-in for a site's config files: core and site depend on it, so it moves with them.
+  'packages/site-config',
+  'plugins/adoption-tips',
+  ...PUBLISHED.map((p) => p.dir),
+]
 
 const VERSION = /^\d+\.\d+\.\d+$/
 const MONTHS = 'Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec'

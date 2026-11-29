@@ -1,0 +1,46 @@
+{
+  "name": "@pet-adopt/next",
+  "version": "0.2.0",
+  "private": true,
+  "description": "What a Next.js site needs to run Pet Adopt: withPetAdopt() for next.config, register() for instrumentation, the templates of the generated route files, and the checks of the assembled site.",
+  "license": "MIT",
+  "type": "module",
+  "exports": {
+    "./config": "./src/config.ts",
+    "./instrumentation": "./src/instrumentation.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "lint": "eslint ."
+  },
+  "dependencies": {
+    "@pet-adopt/admin": "workspace:*",
+    "@pet-adopt/core": "workspace:*",
+    "@pet-adopt/site": "workspace:*"
+  },
+  "peerDependencies": {
+    "next": ">=16.4.0 <17"
+  },
+  "devDependencies": {
+    "@libsql/client": "0.18.0",
+    "@pet-adopt/eslint-config": "workspace:*",
+    "@pet-adopt/plugin-form-builder": "workspace:*",
+    "@pet-adopt/plugin-instagram-feed": "workspace:*",
+    "@pet-adopt/plugin-sdk": "workspace:*",
+    "@pet-adopt/site-config": "workspace:*",
+    "@types/node": "22.19.9",
+    "@types/react": "19.2.14",
+    "@types/react-dom": "19.2.3",
+    "better-auth": "^1.7.21",
+    "drizzle-orm": "^0.45.4",
+    "es-toolkit": "^1.53.2",
+    "eslint": "^9.39.5",
+    "next": "16.4.5",
+    "pg": "^8.23.1",
+    "react": "19.2.6",
+    "react-dom": "19.2.6",
+    "sharp": "0.35.5",
+    "tsx": "^4.23.15",
+    "typescript": "5.7.3"
+  }
+}

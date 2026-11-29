@@ -1,6 +1,6 @@
 // The Instagram feed block's CSS, as text: the public site and the page builder's canvas load no
 // Tailwind, so the block brings its own rules. Every colour, radius, font and spacing value is one
-// of the site's theme variables (apps/web/src/lib/theme.ts), so the block follows the theme and
+// of the site's theme variables (packages/core/src/lib/theme.ts), so the block follows the theme and
 // light or dark mode. The section, container, heading and button looks are the site's own classes
 // (`section`, `container`, `block-heading`, `btn`); only what is new here is styled.
 //

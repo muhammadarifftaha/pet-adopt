@@ -1,0 +1,14 @@
+{
+  "extends": "./tsconfig.json",
+  "include": [
+    "**/*.ts",
+    "**/*.tsx",
+    "../../packages/core/src/**/*",
+    "../../packages/core/scripts/**/*",
+    "../../packages/site/src/**/*",
+    "../../packages/admin/src/**/*",
+    "../../packages/next/src/**/*",
+    "../../packages/next/scripts/**/*",
+    "../../packages/next/glue/**/*"
+  ]
+}

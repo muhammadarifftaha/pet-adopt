@@ -22,9 +22,6 @@
       }
     ],
     "paths": {
-      "@/*": [
-        "./src/*"
-      ],
       "@pet-adopt/site-config/config": [
         "./pet-adopt.config.ts"
       ],
