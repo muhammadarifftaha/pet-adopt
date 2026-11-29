@@ -61,6 +61,8 @@ jobs:
       - run: pnpm check:schemas
       # Every address of the site, the admin and uploads is built with apps/web/src/lib/paths.ts.
       - run: pnpm check:paths
+      # Every file under apps/web/src/app is a generated route file: equal to its template, and listed in the manifest.
+      - run: pnpm check:glue
       # The generated src/db/migrations.ts and sample picture match drizzle/ and assets/.
       - run: pnpm --filter @pet-adopt/web check:inlined
 

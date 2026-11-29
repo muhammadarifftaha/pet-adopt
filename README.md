@@ -105,14 +105,20 @@ A pnpm workspace with Turborepo:
 ```
 apps/web/                 The Next.js app, backend included
 ├── src/
-│   ├── app/              Routes (App Router). Each route group has its own layout
-│   │   ├── (frontend)/   The public site; plain CSS driven by theme variables
+│   ├── app/              Route files (App Router), all generated: each re-exports a module from routes/
+│   │   ├── (frontend)/   The public site
 │   │   ├── (admin)/      The team admin under /admin
 │   │   ├── (auth)/       Signed-out screens: sign-in, reset password, invites, confirm email
-│   │   ├── (editor)/     The page builder (/edit/[id]) and the email template builder
+│   │   ├── (editor)/     The page builder and the email template builder under /edit
 │   │   ├── (setup)/      First-time setup
 │   │   ├── sitemap.ts robots.ts
 │   │   └── api/ media/ health/
+│   ├── routes/           What the route files serve: the page, layout and handler code, a folder per area
+│   │   ├── site/         The public pages and their plain CSS (styles.css), driven by theme variables
+│   │   ├── admin/        The admin's layouts, its router and one module per screen (screens/)
+│   │   ├── editor/       The builders' layout, router and screens
+│   │   ├── auth/ setup/  The signed-out screens and the first-time setup
+│   │   └── handlers/     /api/auth, /media, /health, robots.txt and sitemap.xml
 │   ├── server/           The backend: plain TypeScript, no UI
 │   │   ├── pets.ts pages.ts media.ts settings.ts users.ts ...   The data rules, one file per area
 │   │   ├── actions/      'use server' functions the UI calls; each checks permission first
@@ -124,6 +130,8 @@ apps/web/                 The Next.js app, backend included
 │   └── lib/              Shared helpers: theme, links, SEO, cached public queries
 ├── drizzle/              Generated SQL migrations (sqlite/ and pg/), committed
 ├── scripts/              seed, migrate, check-schemas, check-backend, reset-password, ...
+│   └── glue/             The templates of the route files in src/app (pnpm check:glue)
+├── .pet-adopt/           manifest.json: every generated route file, with its template and hash
 └── pet-adopt.config.ts   Which plugins the site uses
 packages/ui/              shadcn/ui components (Base UI), shared by the app and plugins
 packages/plugin-sdk/      What plugins import (definePlugin, host(), types). Imports nothing from the app
@@ -474,6 +482,7 @@ Run from the repo root.
 | `pnpm plugin:generate <folder> <name>` | Generate a plugin's migrations after changing its tables |
 | `pnpm check:schemas` | Fail if the SQLite and PostgreSQL schemas have drifted apart |
 | `pnpm check:paths` | Fail on a hand-written `/pets`, `/admin` or `/media/` address outside the route files (build them with `apps/web/src/lib/paths.ts`) |
+| `pnpm check:glue` | Fail if a file under `apps/web/src/app` is not what its template produces, or the manifest is out of date (`pnpm --filter @pet-adopt/web check:glue --write` rewrites them) |
 | `pnpm --filter @pet-adopt/web check:inlined` | Fail if `apps/web/src/db/migrations.ts` or the sample picture are out of date (`generate:inlined` rewrites them) |
 | `pnpm check:backend` | End-to-end backend check against a throwaway database (see the script's header) |
 | `pnpm --filter @pet-adopt/web check:routes` | Check a running production build: status codes, cache headers and real 404s (see the script's header) |
@@ -496,7 +505,7 @@ Run from the repo root.
 Issues and pull requests are welcome.
 
 1. Fork, then `pnpm install` and `pnpm dev` (see Quick start). Use pnpm only.
-2. Before opening a pull request, run `pnpm typecheck`, `pnpm lint`, `pnpm check:schemas` and `pnpm check:paths`.
+2. Before opening a pull request, run `pnpm typecheck`, `pnpm lint`, `pnpm check:schemas`, `pnpm check:paths` and `pnpm check:glue`.
 3. **If you touched the backend or a schema:**
    - Also run `pnpm check:backend`, ideally on both SQLite and PostgreSQL (the script's header explains how).
    - If you changed the schema, edit **both** schema files and commit the output of `pnpm db:generate`.

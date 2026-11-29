@@ -1,7 +1,7 @@
 import Link from 'next/link'
 import { FiCheck } from 'react-icons/fi'
 
-// The steps of the first-time setup, in order (src/app/(setup)/setup/page.tsx). Steps after the
+// The steps of the first-time setup, in order (src/routes/setup/setup.tsx). Steps after the
 // account are links, so any can be visited or skipped.
 export const SETUP_STEPS = [
   { key: 'account', label: 'Your account' },

@@ -5,7 +5,7 @@ import { DEMO_DOCS_URL, demoNotice } from './wording'
 /**
  * The demo notice on the public site and in the page and email builders (PET_ADOPT_DEMO=1): a slim
  * band at the very top, in the page flow. Plain CSS on the theme's variables (`.demo-bar` rules in
- * src/app/(frontend)/styles.css, which the editor layout loads too), because neither layout loads
+ * src/routes/site/styles.css, which the editor layout loads too), because neither layout loads
  * Tailwind. A server component with no state: the layout decides whether to draw it.
  *
  * `editor`: the builders' variant, full width and left-aligned like Puck's header. The editor layout
