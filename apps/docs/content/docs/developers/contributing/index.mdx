@@ -32,6 +32,8 @@ pnpm check:paths
 
 **If you touched a route, a layout or the public reads in `apps/web/src/lib/queries.ts`:** build and start the site, then run `pnpm --filter @pet-adopt/web check:routes` against it, ideally on PostgreSQL too. A mistake there can build cleanly and only fail at run time. [Scripts](../getting-started/scripts.mdx#checks) says what it needs.
 
+**If you touched demo mode** (anything behind `isDemo()`): also run `pnpm --filter @pet-adopt/web check:demo`. It needs no services.
+
 [Scripts](../getting-started/scripts.mdx) explains every command.
 
 ## Principles
@@ -51,6 +53,7 @@ pnpm check:paths
 - **Addresses:** build the addresses of the public site, the admin and the uploads with the helpers in `apps/web/src/lib/paths.ts` (`sitePath`, `petPath`, `adminPath`, `mediaUrl`), never by hand. `pnpm check:paths` enforces it outside Next.js's route files.
 - **Uploads** are raster images only, stored in S3-compatible object storage. Keep code and docs provider-neutral: never name a particular storage provider.
 - **Plugins** never import the app, and their tables carry the plugin's prefix.
+- **The public demo:** an action that sends email, connects to an address someone typed, publishes a file someone chose, or could lock visitors out of the shared demo account refuses in demo mode (`assertNotDemo` from `apps/web/src/lib/demo.ts`, first in the action). See [The public demo](./demo.mdx#adding-a-feature).
 - **UI:** the admin uses `@pet-adopt/ui` and Tailwind; the public site uses plain CSS driven by theme variables. Every colour, radius, font and spacing value is a variable.
 - **Accessibility:** WCAG 2.2 AA. Every control has a visible label, errors are tied to their fields, and nothing depends on drag alone.
 
@@ -92,6 +95,10 @@ pnpm dev:docs        # http://localhost:3001
 ## Releasing
 
 Maintainers publish the npm packages, tag releases and write the GitHub release by following [Releasing](./releasing.mdx).
+
+## The public demo
+
+[demo.pet-adopt.dev](https://demo.pet-adopt.dev) runs this repository in demo mode, on Vercel with no database or storage of its own. [The public demo](./demo.mdx) explains how it works and how to host it.
 
 ## Licence
 

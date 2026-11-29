@@ -18,9 +18,14 @@
 //   pnpm --filter @pet-adopt/web start              (in another terminal; PORT=3100 for another port)
 //   pnpm --filter @pet-adopt/web check:routes       (BASE_URL=http://localhost:3000 by default)
 //
+// In demo mode (PET_ADOPT_DEMO=1, src/lib/demo.ts) run it with PET_ADOPT_DEMO=1 and no DATABASE_URL
+// or S3_* settings instead: it reads its own throwaway copy of the same sample content.
+//
 // One line per check; exits 1 when any fails. GET requests and database reads only.
 import { randomBytes } from 'node:crypto'
 
+// In demo mode this process fills its own throwaway copy, which saves pages (the blocks check them).
+import '../src/puck/register-block-configs'
 import { closeDatabase } from '../src/db/client'
 import { anyPublicPageSlug, anyPublicPetSlug, sitemapEntries } from '../src/server/sitemap'
 

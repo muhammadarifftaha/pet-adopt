@@ -10,6 +10,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@pet-
 import { Field, FieldDescription, FieldGroup, FieldLabel } from '@pet-adopt/ui/components/field'
 import { Input } from '@pet-adopt/ui/components/input'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@pet-adopt/ui/components/select'
+import { useDemo } from '@/components/admin/demo-mode'
 import { ErrorSummary } from '@/components/admin/ErrorSummary'
 import { useViewOnly, ViewOnlyFieldset } from '@/components/admin/view-only'
 import { saveEmailSettingsAction } from '@/server/actions/email'
@@ -58,6 +59,8 @@ const fieldId = (key: string) => `email-${key}`
 export function EmailSettingsForm({ initial }: { initial: EmailSettingsView }) {
   const viewOnly = useViewOnly()
   const router = useRouter()
+  // The public demo sends no email: the status says so instead of "Not set up" (nothing can set it up).
+  const demo = useDemo()
   const [view, setView] = React.useState(initial)
   const [values, setValues] = React.useState<Values>(() => valuesOf(initial))
   const [clearPassword, setClearPassword] = React.useState(false)
@@ -157,7 +160,9 @@ export function EmailSettingsForm({ initial }: { initial: EmailSettingsView }) {
         <CardHeader>
           <div className="flex flex-wrap items-center justify-between gap-2">
             <CardTitle>Sending email</CardTitle>
-            {view.plugin?.ready ? (
+            {demo ? (
+              <Badge variant="secondary">Turned off in the demo</Badge>
+            ) : view.plugin?.ready ? (
               <Badge variant="secondary">Sent by a plugin</Badge>
             ) : view.ready ? (
               <Badge>
@@ -172,7 +177,9 @@ export function EmailSettingsForm({ initial }: { initial: EmailSettingsView }) {
             )}
           </div>
           <CardDescription>
-            {view.plugin?.ready ? (
+            {demo ? (
+              'The demo sends no email. On your own site, password reset links, invites and form notifications go through the SMTP server set up here.'
+            ) : view.plugin?.ready ? (
               <>
                 The plugin <code>{view.plugin.name}</code> sends the site’s email, so the settings below are not used while it is set up.
               </>
@@ -183,7 +190,7 @@ export function EmailSettingsForm({ initial }: { initial: EmailSettingsView }) {
             )}
           </CardDescription>
         </CardHeader>
-        {!view.ready && view.problems.length ? (
+        {!demo && !view.ready && view.problems.length ? (
           <CardContent>
             <ul className="list-disc pl-5 text-sm">
               {view.problems.map((problem) => (

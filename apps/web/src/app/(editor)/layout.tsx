@@ -4,8 +4,11 @@ import { redirect } from 'next/navigation'
 import React from 'react'
 
 import { RemountOnNavigate } from '@/components/admin/RemountOnNavigate'
+import { SiteDemoBanner } from '@/components/demo/SiteDemoBanner'
 import { PRE_PAINT, ThemeStyle } from '@/components/site/ThemeStyle'
+import { demoResetMinutes, isDemo } from '@/lib/demo'
 import { getSettings, siteIcons } from '@/lib/queries'
+import { EditorDemoMode } from '@/puck/demo-mode'
 import { puckDarkCss, resolveTheme } from '@/lib/theme'
 import { getSessionUser } from '@/server/session'
 import { needsTwoFactorSetup } from '@/server/two-factor'
@@ -46,9 +49,15 @@ export default async function EditorLayout({ children }: { children: React.React
         {followMode ? <style dangerouslySetInnerHTML={{ __html: puckDarkCss(theme) }} /> : null}
       </head>
       <body>
+        {/* The public demo (PET_ADOPT_DEMO=1): a strip above the builder, which then fills the rest
+            of the window; the previews drawn here leave it out (both in styles.css). */}
+        {isDemo() ? <SiteDemoBanner resetMinutes={demoResetMinutes()} editor /> : null}
         {/* A fresh builder on every navigation, as before Cache Components (see RemountOnNavigate).
             Today nothing navigates between two editor addresses in the browser; this keeps it so. */}
-        <RemountOnNavigate>{children}</RemountOnNavigate>
+        {/* The builders' own controls say what the demo turns off (uploads, Send test). */}
+        <EditorDemoMode value={isDemo()}>
+          <RemountOnNavigate>{children}</RemountOnNavigate>
+        </EditorDemoMode>
       </body>
     </html>
   )

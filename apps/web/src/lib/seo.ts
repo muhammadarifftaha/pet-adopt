@@ -5,6 +5,7 @@ import type { Metadata } from 'next'
 
 import type { MediaItem } from '@/server/types'
 
+import { isDemo } from './demo'
 import { petPath, petsPath, sitePath } from './paths'
 
 /** The site's own address (production requires NEXT_PUBLIC_SERVER_URL; see instrumentation.ts). */
@@ -15,9 +16,11 @@ export const absoluteUrl = (path: string) => (/^https?:\/\//.test(path) ? path :
 
 /**
  * Whether search engines may index this copy of the site: not on a Vercel preview (VERCEL_ENV other
- * than `production`) and not when SEARCH_INDEXING=off (a staging server). Production is indexed.
+ * than `production`), not when SEARCH_INDEXING=off (a staging server) and never on the public demo
+ * (PET_ADOPT_DEMO=1, src/lib/demo.ts: sample content that anyone can change). Production is indexed.
  */
 export function searchIndexingAllowed(env: Record<string, string | undefined> = process.env): boolean {
+  if (isDemo(env)) return false
   if ((env.SEARCH_INDEXING ?? '').trim().toLowerCase() === 'off') return false
   if (env.VERCEL_ENV && env.VERCEL_ENV !== 'production') return false
   return true

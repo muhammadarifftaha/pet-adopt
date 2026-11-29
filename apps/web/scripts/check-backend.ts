@@ -2508,6 +2508,8 @@ await check('roles: the permission table is as agreed, every action checks a per
     'requestAccountDeletionAction', 'requestEmailVerificationAction',
     'createFirstAdminAction', 'finishSetupAction',
     'requestPasswordResetAction', 'resetPasswordWithTokenAction', 'acceptInviteAction', 'submitFormAction',
+    // The public demo's one-click admin (src/server/actions/demo.ts): a sign-in, refused off the demo.
+    'enterDemoAction',
   ])
   const { readFileSync, readdirSync } = await import('node:fs')
   const files = [

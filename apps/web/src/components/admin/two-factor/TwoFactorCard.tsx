@@ -17,18 +17,22 @@ import {
 } from "@pet-adopt/ui/components/dialog";
 import { Field, FieldLabel } from "@pet-adopt/ui/components/field";
 import { Input } from "@pet-adopt/ui/components/input";
+import { DemoNotice } from "@/components/admin/DemoNotice";
+import { useDemo } from "@/components/admin/demo-mode";
 import { disableTwoFactorAction, regenerateBackupCodesAction, type TwoFactorStatus } from "@/server/actions/two-factor";
 
 import { BackupCodeList } from "./BackupCodeList";
 import { TwoFactorSetup } from "./TwoFactorSetup";
 
 // Two-factor sign-in on the Account page: set it up, make new backup codes, or turn it off (not
-// while the person's role requires it). Every change asks for the password again.
+// while the person's role requires it). Every change asks for the password again. In the demo none of
+// it is possible (every visitor shares the account): a note stands in for the buttons.
 
 const FEW_CODES = 3;
 
 export function TwoFactorCard({ status, siteName }: { status: TwoFactorStatus; siteName: string }) {
   const router = useRouter();
+  const demo = useDemo();
   const [settingUp, setSettingUp] = React.useState(false);
   const [message, setMessage] = React.useState<{ text: string; id: number } | null>(null);
   const announce = (text: string) => setMessage((previous) => ({ text, id: (previous?.id ?? 0) + 1 }));
@@ -46,52 +50,58 @@ export function TwoFactorCard({ status, siteName }: { status: TwoFactorStatus; s
           After your password, you also enter a code from an authenticator app on your phone, so a stolen password alone cannot open your account.
         </p>
       </CardHeader>
-      <CardContent className="flex flex-col gap-4">
-        <p aria-live="polite" className="text-sm empty:sr-only">
-          {message ? <span key={message.id}>{message.text}</span> : null}
-        </p>
-        {!status.enabled && !settingUp ? (
-          <div>
-            <Button type="button" onClick={() => setSettingUp(true)}>
-              Set up two-factor
-            </Button>
-          </div>
-        ) : null}
-        {settingUp ? (
-          <TwoFactorSetup
-            siteName={siteName}
-            onCancel={() => setSettingUp(false)}
-            onDone={() => {
-              setSettingUp(false);
-              announce("Two-factor sign-in is on.");
-              router.refresh();
-            }}
-          />
-        ) : null}
-        {status.enabled && !settingUp ? (
-          <>
-            {left !== null ? (
-              <p className={`text-sm ${left <= FEW_CODES ? "text-destructive" : ""}`}>
-                {left} of 10 backup codes left.{left <= FEW_CODES ? " Make new ones soon." : null}
-              </p>
-            ) : null}
-            <div className="flex flex-wrap gap-2">
-              <NewCodesDialog siteName={siteName} onDone={() => router.refresh()} />
-              {status.required ? null : (
-                <TurnOffDialog
-                  onDone={() => {
-                    announce("Two-factor sign-in is off.");
-                    router.refresh();
-                  }}
-                />
-              )}
+      {demo ? (
+        <CardContent>
+          <DemoNotice what="Two-factor sign-in" why="every visitor shares this account" />
+        </CardContent>
+      ) : (
+        <CardContent className="flex flex-col gap-4">
+          <p aria-live="polite" className="text-sm empty:sr-only">
+            {message ? <span key={message.id}>{message.text}</span> : null}
+          </p>
+          {!status.enabled && !settingUp ? (
+            <div>
+              <Button type="button" onClick={() => setSettingUp(true)}>
+                Set up two-factor
+              </Button>
             </div>
-            {status.required ? (
-              <p className="text-sm text-muted-foreground">Your role must use two-factor, so it cannot be turned off. An admin can reset it if you lose your phone.</p>
-            ) : null}
-          </>
-        ) : null}
-      </CardContent>
+          ) : null}
+          {settingUp ? (
+            <TwoFactorSetup
+              siteName={siteName}
+              onCancel={() => setSettingUp(false)}
+              onDone={() => {
+                setSettingUp(false);
+                announce("Two-factor sign-in is on.");
+                router.refresh();
+              }}
+            />
+          ) : null}
+          {status.enabled && !settingUp ? (
+            <>
+              {left !== null ? (
+                <p className={`text-sm ${left <= FEW_CODES ? "text-destructive" : ""}`}>
+                  {left} of 10 backup codes left.{left <= FEW_CODES ? " Make new ones soon." : null}
+                </p>
+              ) : null}
+              <div className="flex flex-wrap gap-2">
+                <NewCodesDialog siteName={siteName} onDone={() => router.refresh()} />
+                {status.required ? null : (
+                  <TurnOffDialog
+                    onDone={() => {
+                      announce("Two-factor sign-in is off.");
+                      router.refresh();
+                    }}
+                  />
+                )}
+              </div>
+              {status.required ? (
+                <p className="text-sm text-muted-foreground">Your role must use two-factor, so it cannot be turned off. An admin can reset it if you lose your phone.</p>
+              ) : null}
+            </>
+          ) : null}
+        </CardContent>
+      )}
     </Card>
   );
 }

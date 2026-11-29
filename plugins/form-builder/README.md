@@ -153,6 +153,10 @@ Three layers, in this order, before anything is stored:
 
 Mention the captcha service in your privacy policy: it processes visitors' data to tell people from bots.
 
+### On a public demo
+
+On a site running as [the public demo](https://pet-adopt.dev/docs/developers/contributing/demo) (`host().isDemo()`), every visitor shares the admin. So a form there checks the answers and shows its thank-you message, but stores and emails nothing, and spam protection cannot be changed and never asks for a captcha.
+
 ## Who can do what
 
 | | Admin | Editor | Developer | Audit |

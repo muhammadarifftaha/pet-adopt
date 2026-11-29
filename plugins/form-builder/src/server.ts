@@ -370,6 +370,9 @@ export async function submitResponse(
   // The spam trap (on unless the form switched it off): a filled hidden box gets the usual answer, and nothing is stored.
   const trapped = form.settings.spamTrap !== false && (typeof opts.honeypot === 'string' ? opts.honeypot.trim() : opts.honeypot)
   if (trapped) return { message, stored: null }
+  // The public demo: every visitor shares the admin, so an answer would be readable by all of them.
+  // Checked answers get the usual thank-you, and nothing is stored or emailed.
+  if (host().isDemo()) return { message, stored: null }
   // Spam protection (src/captcha.ts): only while it is on and its keys were checked.
   await requireCaptcha(opts.captchaToken, opts.client)
   // The form's shared limit counts only sends that got past the trap and the captcha.

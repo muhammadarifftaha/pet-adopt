@@ -642,6 +642,13 @@ export type PluginHost = {
   /** The site's public address, without a trailing slash (`https://adopt.example.com`). */
   siteUrl(): string
   /**
+   * Whether the site runs as the public demo (`PET_ADOPT_DEMO=1`), where every visitor is signed in
+   * as one shared admin and the copy is thrown away regularly. Refuse there anything that reaches an
+   * outside service with details a visitor typed, or shows other visitors something one of them
+   * chose from outside the site (an account to connect, keys to check). False on every real site.
+   */
+  isDemo(): boolean
+  /**
    * Asks the site to redraw its public pages, after a change that affects what visitors see (what
    * a block's loader returns, for one): every page, and every kept loader result, is drawn afresh
    * on its next request. Without it a page may show the old state for about a minute. Call it in a

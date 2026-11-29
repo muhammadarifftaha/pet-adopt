@@ -95,7 +95,7 @@ A value that is not valid is listed as a problem on the Email screen.
 
 | Variable | Default | What it does |
 |---|---|---|
-| `SEARCH_INDEXING` | unset (indexed) | `off` keeps search engines away, for a staging server: `robots.txt` disallows everything, `sitemap.xml` is empty and every page sends `noindex`. A Vercel preview is never indexed, whatever this says. **Read by the running server**, not the build: `robots.txt` and `sitemap.xml` follow it on every request, and each page's `noindex` after that page's next refresh (within about a minute, or when it is saved). |
+| `SEARCH_INDEXING` | unset (indexed) | `off` keeps search engines away, for a staging server: `robots.txt` disallows everything, `sitemap.xml` is empty and every page sends `noindex`. A Vercel preview and a demo (`PET_ADOPT_DEMO`) are never indexed, whatever this says. **Read by the running server**, not the build: `robots.txt` and `sitemap.xml` follow it on every request, and each page's `noindex` after that page's next refresh (within about a minute, or when it is saved). |
 | `CSP_IMG_SRC` | empty | **Read when you build** (a production server sends the headers the build wrote, so a restart alone is not enough; in development, restart `pnpm dev`). Other sites that pictures may load from, for a plugin that shows pictures from another service (its README says what to enter). `https://` hosts separated by spaces, lower case, no path or port, each optionally starting with `*.` for its subdomains. Anything else stops the build and the server. Visitors' browsers then contact those hosts. |
 | `CSP_REPORT_ONLY` | unset | `1` sends the Content-Security-Policy as report-only: violations are logged in the browser console and nothing is blocked. Handy while you try new embeds or scripts; remove it to enforce the policy again. **Read when you build**, like `CSP_IMG_SRC`. |
 
@@ -105,6 +105,15 @@ A value that is not valid is listed as a problem on the Email screen.
 |---|---|---|
 | `ACTIVITY_LOG_DAYS` | `365` | How many days the activity log keeps its entries (at least 1). Older ones are removed automatically. |
 | `NEXT_PUBLIC_DEFAULT_COUNTRY_CODE` | `60` (Malaysia) | **Read when you build.** The country calling code for phone numbers typed without one: added to WhatsApp numbers that start with `0`, and used when a site's WhatsApp number has no code. |
+
+## Demo mode
+
+For running a public demo like [demo.pet-adopt.dev](https://demo.pet-adopt.dev), never a real site. [The public demo](../contributing/demo.mdx) explains how it works and how to host it.
+
+| Variable | Default | What it does |
+|---|---|---|
+| `PET_ADOPT_DEMO` | unset | `1` (exactly) runs the site as a throwaway demo that anyone can use. The database is replaced by a SQLite file in the system's temporary folder, and uploads by memory, so nothing lasts. Each server keeps its own copy, filled with the sample content. Visitors open the admin with one button, as one shared admin account. Email, uploads and anything that could lock other visitors out are turned off, a banner says it is a demo, and search engines are kept away. **The server refuses to start** while `DATABASE_URL`, `DATABASE_AUTH_TOKEN` or any `S3_` setting is set, so it can never run over a real site's data. Set it for the build too: pages built without it show no banner until their first refresh. |
+| `DEMO_RESET_MINUTES` | `60` | Demo mode only: how often, in minutes, each server fills its copy with the sample content again, dropping every change (1 to 1440). |
 
 ## For the command-line tools
 

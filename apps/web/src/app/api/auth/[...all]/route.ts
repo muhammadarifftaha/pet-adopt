@@ -1,9 +1,11 @@
 import { asRole } from '@pet-adopt/plugin-sdk'
 
+import { isDemo, notInDemo } from '@/lib/demo'
 import { recordActivity, recordArchivedSignIn, recordFailedSignIn } from '@/server/activity'
 import { ACCOUNT_ARCHIVED, getAuth } from '@/server/auth'
 import { forgetEmailChange } from '@/server/pending-links'
 import { UserError } from '@/server/result'
+import { clearDemoCookie, getSessionUser } from '@/server/session'
 import { clearAttempts, guardPasswordChange, guardSignIn } from '@/server/throttle'
 
 // Per request with no segment config: handle() reads request.url before anything else, which keeps
@@ -11,6 +13,8 @@ import { clearAttempts, guardPasswordChange, guardSignIn } from '@/server/thrott
 
 const SIGN_IN = '/api/auth/sign-in/email'
 const CHANGE_PASSWORD = '/api/auth/change-password'
+const SIGN_OUT = '/api/auth/sign-out'
+const GET_SESSION = '/api/auth/get-session'
 /** A sign-in body is two short strings. Anything bigger is not a sign-in. */
 const MAX_SIGN_IN_BODY = 10_000
 
@@ -19,16 +23,28 @@ const MAX_SIGN_IN_BODY = 10_000
 // validation and the rules in src/server/users.ts. A list of what is closed would miss the next one
 // a Better Auth upgrade or plugin adds; a list of what is open cannot. Everything else is done
 // through server actions.
-const ALLOWED = new Set([SIGN_IN, CHANGE_PASSWORD, '/api/auth/sign-out', '/api/auth/get-session'])
+const ALLOWED = new Set([SIGN_IN, CHANGE_PASSWORD, SIGN_OUT, GET_SESSION])
 /**
  * Sign-in providers' callbacks (src/server/auth-providers.ts): the provider sends the browser back
  * here. Starting a sign-in, connecting and disconnecting go through server actions.
  */
 const PROVIDER_CALLBACK = /^\/api\/auth\/callback\/[a-z0-9-]{1,60}$/
+/**
+ * The public demo (src/lib/demo.ts) signs nobody in through Better Auth: visitors carry the demo
+ * cookie (src/server/session.ts). Only these stay open there. The password sign-in and change answer
+ * with the demo's reason; everything else, provider callbacks included, is not found.
+ */
+const DEMO_ALLOWED = new Set([SIGN_OUT, GET_SESSION])
+const DEMO_REFUSED: Record<string, string> = { [SIGN_IN]: 'Signing in with a password', [CHANGE_PASSWORD]: 'Changing the password' }
 
 async function handle(request: Request) {
   const { pathname } = new URL(request.url)
-  if (!ALLOWED.has(pathname) && !PROVIDER_CALLBACK.test(pathname)) return new Response('Not found', { status: 404 })
+  if (isDemo()) {
+    // Before any other work, Better Auth included.
+    const refused = DEMO_REFUSED[pathname]
+    if (refused) return Response.json({ code: 'DEMO', message: notInDemo(refused).message }, { status: 403 })
+    if (!DEMO_ALLOWED.has(pathname)) return new Response('Not found', { status: 404 })
+  } else if (!ALLOWED.has(pathname) && !PROVIDER_CALLBACK.test(pathname)) return new Response('Not found', { status: 404 })
 
   const auth = await getAuth()
 
@@ -99,7 +115,19 @@ async function handle(request: Request) {
     }
   }
 
-  if (request.method === 'POST' && pathname === '/api/auth/sign-out') {
+  if (request.method === 'POST' && pathname === SIGN_OUT && isDemo()) {
+    // Better Auth's handler still runs (it checks the request's origin); signing out of the demo is
+    // dropping the demo cookie, which Next adds to the response.
+    const user = await getSessionUser()
+    const response = await auth.handler(request)
+    if (response.ok) {
+      await clearDemoCookie()
+      if (user) await recordActivity({ actor: user, action: 'auth.sign-out', area: 'sign-in', summary: 'Signed out' })
+    }
+    return response
+  }
+
+  if (request.method === 'POST' && pathname === SIGN_OUT) {
     const session = await auth.api.getSession({ headers: request.headers })
     const response = await auth.handler(request)
     if (response.ok && session?.user) {

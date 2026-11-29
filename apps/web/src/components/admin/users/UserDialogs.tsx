@@ -23,6 +23,7 @@ import { adminPath } from "@/lib/paths";
 import type { InviteResult } from "@/server/invites";
 import type { UserListItem } from "@/server/users";
 
+import { DemoNotice } from "@/components/admin/DemoNotice";
 import { ErrorSummary } from "@/components/admin/ErrorSummary";
 
 import { InviteOutcome } from "./InviteDialogs";
@@ -408,7 +409,8 @@ function AddUserForm({ minPasswordLength, onDone }: { minPasswordLength: number;
 
 // --- Edit name and role -----------------------------------------------------------------------
 
-export function EditUserDialog({ user, isMe, onDone }: { user: UserListItem; isMe: boolean; onDone: Done }) {
+/** `demoAccount`: the public demo's shared account, whose name is all that can change. */
+export function EditUserDialog({ user, isMe, demoAccount = false, onDone }: { user: UserListItem; isMe: boolean; demoAccount?: boolean; onDone: Done }) {
   const [open, setOpen] = React.useState(false);
   return (
     <Dialog open={open} onOpenChange={setOpen}>
@@ -420,6 +422,7 @@ export function EditUserDialog({ user, isMe, onDone }: { user: UserListItem; isM
         <EditUserForm
           user={user}
           isMe={isMe}
+          demoAccount={demoAccount}
           onDone={(message) => {
             setOpen(false);
             onDone(message);
@@ -430,7 +433,7 @@ export function EditUserDialog({ user, isMe, onDone }: { user: UserListItem; isM
   );
 }
 
-function EditUserForm({ user, isMe, onDone }: { user: UserListItem; isMe: boolean; onDone: Done }) {
+function EditUserForm({ user, isMe, demoAccount, onDone }: { user: UserListItem; isMe: boolean; demoAccount: boolean; onDone: Done }) {
   const [name, setName] = React.useState(user.name);
   const [role, setRole] = React.useState<Role>(user.role);
   const [email, setEmail] = React.useState(user.email);
@@ -487,25 +490,32 @@ function EditUserForm({ user, isMe, onDone }: { user: UserListItem; isMe: boolea
       </DialogHeader>
       <FormErrorSummary errors={errors.fieldErrors} formError={errors.formError} labels={{ name: "Name", email: "Email", role: "Role" }} idFor={id} summaryRef={errors.summaryRef} />
       <TextField id={`${prefix}-name`} label="Name" required autoComplete="off" maxLength={80} value={name} onChange={(e) => setName(e.target.value)} error={errors.fieldErrors.name} />
-      <TextField
-        id={`${prefix}-email`}
-        label="Email"
-        type="email"
-        required
-        autoComplete="off"
-        maxLength={200}
-        value={email}
-        onChange={(e) => setEmail(e.target.value)}
-        error={errors.fieldErrors.email}
-        hint="They sign in with it. A change takes effect at once, and both the old and the new address get a notice."
-      />
-      <RoleField
-        idPrefix={prefix}
-        value={role}
-        onChange={setRole}
-        error={errors.fieldErrors.role}
-        warning={demotingMe ? `This is your own account: with the ${ROLE_INFO[role].label} role you will no longer be able to manage users as soon as you save.` : null}
-      />
+      {demoAccount ? (
+        // The email and role go back unchanged (the server refuses any other value for this account).
+        <DemoNotice what="Changing the email or role of the demo account" why="every visitor shares it" />
+      ) : (
+        <>
+          <TextField
+            id={`${prefix}-email`}
+            label="Email"
+            type="email"
+            required
+            autoComplete="off"
+            maxLength={200}
+            value={email}
+            onChange={(e) => setEmail(e.target.value)}
+            error={errors.fieldErrors.email}
+            hint="They sign in with it. A change takes effect at once, and both the old and the new address get a notice."
+          />
+          <RoleField
+            idPrefix={prefix}
+            value={role}
+            onChange={setRole}
+            error={errors.fieldErrors.role}
+            warning={demotingMe ? `This is your own account: with the ${ROLE_INFO[role].label} role you will no longer be able to manage users as soon as you save.` : null}
+          />
+        </>
+      )}
       <DialogFooter>
         <SubmitButton pending={pending} busyText="Saving…">
           Save changes

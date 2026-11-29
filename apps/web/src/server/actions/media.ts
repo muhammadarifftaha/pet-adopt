@@ -1,5 +1,7 @@
 'use server'
 
+import { assertNotDemo } from '@/lib/demo'
+
 import { changedFields, quoted, recordActivity, type Actor } from '../activity'
 import { getMedia, getMediaByIds, listMedia, loadLayoutTexts, mediaUsage, updateMediaDetails } from '../media'
 import { assertId, logError, run, UserError, ValidationError, type ActionResult } from '../result'
@@ -40,6 +42,9 @@ export async function getMediaAction(id: number): Promise<ActionResult<{ media: 
 /** FormData fields: `file` (an image up to 10 MB), `alt` (a short description) and optional `name` (display name). */
 export async function uploadMediaAction(formData: FormData): Promise<ActionResult<MediaItem>> {
   return run(async () => {
+    // Demo mode: nobody publishes a file of their choosing on the shared demo (the library comes with
+    // the sample pictures). Renaming, describing and deleting images stay allowed.
+    assertNotDemo('Uploading images', 'the library comes with the sample pictures')
     const user = await requirePermission('media:edit')
     const file = formData.get('file')
     if (!(file instanceof File) || file.size === 0) throw new ValidationError({ file: 'Choose an image to upload.' })

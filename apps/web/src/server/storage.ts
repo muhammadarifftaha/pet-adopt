@@ -4,6 +4,11 @@
 // For development, docker-compose.yml runs an S3-compatible server.
 // Visitors never talk to the bucket: the /media route reads from here, so the CSP and next/image
 // only ever see this site's own URLs, and the bucket can stay private.
+//
+// Demo mode (PET_ADOPT_DEMO=1, src/lib/demo.ts) never reads the S3_* settings: pictures live in this
+// server's memory, beside its throwaway database (see "Demo mode" below).
+import { demoProblem, isDemo } from '@/lib/demo'
+
 import { SAFE_STORAGE_KEY } from './media-url'
 
 export type StoredFile = { body: Buffer; contentType?: string }
@@ -169,10 +174,94 @@ async function s3Storage(settings: S3Settings = s3Settings()): Promise<Storage> 
 let cached: Promise<Storage> | undefined
 
 export function getStorage(): Promise<Storage> {
+  // The demo keeps its pictures in memory and never reads S3_*: it refuses to run while one is set.
+  if (isDemo()) {
+    const problem = demoProblem()
+    return problem ? Promise.reject(new Error(problem)) : Promise.resolve(demoStorage)
+  }
   // s3Settings() runs inside, so missing settings reject here (and are tried again next time).
   cached ??= Promise.resolve().then(() => s3Storage())
   cached.catch(() => {
     cached = undefined
   })
   return cached
+}
+
+// ---- Demo mode -------------------------------------------------------------------------------------
+//
+// The demo's pictures, in this server's memory. Kept on globalThis: the /media route, server actions
+// and register() are separate bundles in one process, and all of them must see the same files.
+//
+// Each copy of the demo (src/db/client.ts makes a new one every DEMO_RESET_MINUTES) writes into a new,
+// empty generation. The previous generation stays readable until the next copy, because public pages
+// are cached for a minute or so and may still show its pictures; older ones are dropped.
+
+type MemoryFile = { body: Buffer; contentType: string }
+type Generation = { files: Map<string, MemoryFile>; bytes: number }
+type MemoryHolder = { current: Generation; previous: Generation; saved?: Generation }
+
+/** Uploads are off in the demo, so only the sample pictures, their previews and email copies land here. */
+const DEMO_GENERATION_BYTES = 100 * 1024 * 1024
+
+const emptyGeneration = (): Generation => ({ files: new Map(), bytes: 0 })
+const memory = ((globalThis as { __petAdoptDemoStorage?: MemoryHolder }).__petAdoptDemoStorage ??= {
+  current: emptyGeneration(),
+  previous: emptyGeneration(),
+})
+
+const demoStorage: Storage = {
+  async put(key, body, contentType) {
+    assertKey(key)
+    const { current } = memory
+    const before = current.files.get(key)?.body.byteLength ?? 0
+    if (current.bytes - before + body.byteLength > DEMO_GENERATION_BYTES) throw new Error('The demo keeps its pictures in memory, and that space is full.')
+    // A copy: the caller's buffer may be reused.
+    current.files.set(key, { body: Buffer.from(body), contentType })
+    current.bytes += body.byteLength - before
+  },
+  async get(key) {
+    assertKey(key)
+    const file = memory.current.files.get(key) ?? memory.previous.files.get(key)
+    return file ? { body: file.body, contentType: file.contentType } : null
+  },
+  async exists(key) {
+    assertKey(key)
+    return memory.current.files.has(key) || memory.previous.files.has(key)
+  },
+  async delete(key) {
+    assertKey(key)
+    for (const generation of [memory.current, memory.previous]) {
+      const file = generation.files.get(key)
+      if (!file) continue
+      generation.files.delete(key)
+      generation.bytes -= file.body.byteLength
+    }
+  },
+  describe: () => 'memory (demo)',
+}
+
+/** A new copy of the demo starts: it writes into an empty generation; the one before stays readable. */
+export function startDemoStorageCopy(): void {
+  memory.saved = memory.previous
+  memory.previous = memory.current
+  memory.current = emptyGeneration()
+}
+
+/** The new copy failed: its files go, and the copy still in use gets its pictures back as they were. */
+export function cancelDemoStorageCopy(): void {
+  memory.current = memory.previous
+  memory.previous = memory.saved ?? emptyGeneration()
+  memory.saved = undefined
+}
+
+/** The new copy is in use: the generation before the previous one is gone for good. */
+export function finishDemoStorageCopy(): void {
+  memory.saved = undefined
+}
+
+/** Drops every picture (the demo's database was closed). */
+export function emptyDemoStorage(): void {
+  memory.current = emptyGeneration()
+  memory.previous = emptyGeneration()
+  memory.saved = undefined
 }

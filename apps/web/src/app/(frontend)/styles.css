@@ -92,6 +92,26 @@ p { margin: 0 0 1em; }
 .social-links { list-style: none; padding: 0; margin: 0; display: flex; gap: 16px; flex-wrap: wrap; }
 .social-links-large a { font-size: 1.1rem; font-weight: 600; }
 
+/* The demo notice (PET_ADOPT_DEMO=1, src/components/demo/SiteDemoBanner.tsx): a slim band above the
+   header, in the page flow, in the theme's caution colours (a pair readable in light and dark). The
+   editor layout loads this file too, for the builders' variant (.demo-bar-editor). */
+.demo-bar { background: var(--warn-bg); color: var(--warn-ink); border-bottom: 1px solid var(--line); font-size: 0.875rem; line-height: 1.4; }
+.demo-bar-inner { margin-top: 0; margin-bottom: 0; padding-top: 6px; padding-bottom: 6px; }
+.demo-bar a { color: inherit; font-weight: 600; text-decoration: underline; text-underline-offset: 2px; }
+.demo-bar a:focus-visible { outline-color: currentColor; }
+/* The page and email builders: full width and in Puck's font, like Puck's own header under it. */
+.demo-bar-editor { font-family: var(--puck-font-family, var(--font-body)); }
+.demo-bar-editor .demo-bar-inner { padding: 4px 16px; }
+/* Puck's layout is as tall as the window (100dvh), so with the band above it the body becomes a
+   column of that height and Puck takes what is left. `_PuckLayout_` is the CSS-module name of Puck
+   0.24's layout element: if an upgrade renames it, the page only scrolls by the band's height. */
+body:has(> .demo-bar-editor):has(> .Puck) { display: flex; flex-direction: column; height: 100dvh; }
+body:has(> .demo-bar-editor) > .Puck { flex: 1 1 auto; min-height: 0; }
+body:has(> .demo-bar-editor) > .Puck [class*='_PuckLayout_'] { height: 100%; }
+/* The editor layout also draws the previews (/edit/<id>/preview, the theme preview) that the admin
+   shows in frames under its own band: they leave it out, so a frame shows only the page. */
+body:not(:has(> .Puck)) > .demo-bar-editor { display: none; }
+
 /* Sections. Padding scales with the theme's spacing (--density). */
 .section { padding: calc(48px * var(--density)) 0; }
 .spacing-sm { padding: calc(24px * var(--density)) 0; }

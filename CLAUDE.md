@@ -28,6 +28,7 @@ Use **pnpm** only. From the repository root:
 - `pnpm dev`, `pnpm build`
 - `pnpm typecheck`, `pnpm lint`: run both before finishing a change.
 - `pnpm check:schemas`: fails when the two database schemas drift apart.
+- `pnpm check:paths`, `pnpm --filter @pet-adopt/web check:inlined`, `pnpm --filter @pet-adopt/web check:demo`: quick checks that need no database (addresses, generated files, demo mode).
 - `pnpm check:backend`: end-to-end checks of the data layer. Its script header lists what it needs; run it on SQLite and PostgreSQL after a data-layer change.
 - `pnpm db:generate`, `pnpm migrate`, `pnpm seed`
 - Add a dependency with `pnpm --filter <package> add <name>`, never at the root.
@@ -42,6 +43,10 @@ Use **pnpm** only. From the repository root:
 - **Anything a person can type that ends up in a page** (links, embeds, rich text, block options, theme values) goes through the existing validators and sanitisers. Do not render stored values as HTML or put them into class names unchecked.
 - **Anything the server connects to because someone typed an address** follows the existing checks for those settings. Read them before adding another.
 - **Uploads** are raster images only, stored in S3-compatible object storage. Keep code and docs provider-neutral.
+- **Addresses:** build `/pets`, `/admin` and `/media/` addresses with `src/lib/paths.ts`, never by hand outside route files. `pnpm check:paths` enforces it.
+- **Boundaries:** `pnpm lint` keeps the data layer, the public site and the admin apart (`apps/web/eslint-boundaries.mjs`). Fix a reported import by moving code, not by loosening the rule.
+- **Migrations:** `pnpm db:generate` also writes `src/db/migrations.ts`; commit it with the SQL.
+- **Demo mode** (`PET_ADOPT_DEMO=1`, `src/lib/demo.ts`): a public demo where every visitor shares one admin account on throwaway data. A new action that sends email, connects to a typed address, publishes a chosen file or could lock that account must refuse there (`assertNotDemo`, or `host().isDemo()` in a plugin), with a case in `check:demo`.
 - **Plugins** never import the app, and their tables carry the plugin's prefix.
 - **UI:** the admin uses `@pet-adopt/ui` and Tailwind; the public site uses plain CSS driven by theme variables. Every colour, radius, font and spacing value is a variable.
 - **Accessibility:** WCAG 2.2 AA. Every control has a visible label, errors are tied to their fields, and nothing depends on drag alone.

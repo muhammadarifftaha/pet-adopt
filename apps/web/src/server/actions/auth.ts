@@ -6,6 +6,7 @@ import { eq } from 'drizzle-orm'
 import { headers } from 'next/headers'
 
 import { getDatabase } from '@/db/client'
+import { assertNotDemo, isDemo } from '@/lib/demo'
 
 import { recordActivity, recordArchivedSignIn, recordFailedSignIn } from '../activity'
 import { getSettings } from '../settings'
@@ -14,7 +15,7 @@ import { ACCOUNT_ARCHIVED, getAuth, MIN_PASSWORD_LENGTH } from '../auth'
 import { authErrorCode, isAuthError } from '../auth-errors'
 import { removeAvatar, saveAvatar } from '../avatars'
 import { asRecord, Fields, logError, run, UserError, ValidationError, type ActionResult } from '../result'
-import { getSessionUser, requireUser } from '../session'
+import { clearDemoCookie, getSessionUser, requireUser } from '../session'
 import { clearAttempts, guardPasswordChange, guardSignIn } from '../throttle'
 import { rememberPendingSignIn } from '../two-factor'
 import type { SessionUser, SignInResult } from '../types'
@@ -31,6 +32,8 @@ const MAX_PASSWORD_LENGTH = 128
  */
 export async function signInAction(input: { email: string; password: string }): Promise<ActionResult<SignInResult>> {
   return run(async () => {
+    // The demo opens the admin with one button (enterDemoAction in actions/demo.ts), never a password.
+    assertNotDemo('Signing in with a password', 'use “Open the admin” on the sign-in page')
     const raw = asRecord(input)
     const f = new Fields(raw, true)
     const email = f.requiredText('email', 200)
@@ -89,8 +92,13 @@ export async function signInAction(input: { email: string; password: string }): 
 export async function signOutAction(): Promise<ActionResult> {
   return run(async () => {
     const user = await getSessionUser()
-    const auth = await getAuth()
-    await auth.api.signOut({ headers: await headers() })
+    if (isDemo()) {
+      // The demo has no Better Auth sessions: signing out is dropping the demo cookie.
+      await clearDemoCookie()
+    } else {
+      const auth = await getAuth()
+      await auth.api.signOut({ headers: await headers() })
+    }
     if (user) await recordActivity({ actor: user, action: 'auth.sign-out', area: 'sign-in', summary: 'Signed out' })
   })
 }
@@ -111,6 +119,7 @@ export async function updateProfileAction(input: { name: string }): Promise<Acti
 /** Changes your own password and signs you out on every other device. */
 export async function changePasswordAction(input: { currentPassword: string; newPassword: string }): Promise<ActionResult> {
   return run(async () => {
+    assertNotDemo('Changing the password', 'every visitor shares this account')
     const user = await requireUser()
     const raw = asRecord(input)
     const current = typeof raw.currentPassword === 'string' ? raw.currentPassword : ''
@@ -157,6 +166,7 @@ export async function changePasswordAction(input: { currentPassword: string; new
  */
 export async function uploadAvatarAction(form: FormData): Promise<ActionResult<{ image: string }>> {
   return run(async () => {
+    assertNotDemo('Uploading a profile picture', 'the demo takes no uploads')
     const user = await requireUser()
     const file = form.get('file')
     if (!(file instanceof Blob)) throw new ValidationError({ file: 'Choose a picture.' })
@@ -183,6 +193,7 @@ export async function removeAvatarAction(): Promise<ActionResult> {
  */
 export async function requestAccountDeletionAction(input: { password: string }): Promise<ActionResult<{ deleteAfter: Date }>> {
   return run(async () => {
+    assertNotDemo('Deleting the account', 'every visitor shares this account')
     const user = await requireUser()
     const { deleteAfter, name, email } = await requestOwnDeletion(user.id, input)
     await recordActivity({

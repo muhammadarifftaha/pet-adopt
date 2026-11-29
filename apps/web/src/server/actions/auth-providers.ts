@@ -7,6 +7,7 @@
 // ../auth.ts.
 import { headers } from 'next/headers'
 
+import { assertNotDemo } from '@/lib/demo'
 import { safeRedirectPath } from '@/lib/links'
 import { adminPath } from '@/lib/paths'
 
@@ -27,6 +28,12 @@ import { requirePermission, requireUser } from '../session'
 import { clientAddress, CLIENT_RULE, consumeAttempt } from '../throttle'
 
 export type MyProvider = PublicProvider & { connected: boolean }
+
+// Demo mode: a provider makes the server connect to addresses someone typed, and a connection would
+// be shared by every visitor of the one demo account. Every change and every provider sign-in is
+// refused first, before any other work; the lists stay readable.
+const DEMO_WHAT = 'Using sign-in providers'
+const DEMO_WHY = 'it connects to no outside services'
 
 async function enabledProvider(slug: unknown): Promise<PublicProvider> {
   const provider = typeof slug === 'string' ? (await listEnabledProviders()).find((p) => p.slug === slug) : undefined
@@ -53,6 +60,7 @@ export async function listAuthProvidersAction(): Promise<ActionResult<AuthProvid
 /** Adds (`id` null) or changes a provider. Better Auth is rebuilt with it at once on this server. */
 export async function saveAuthProviderAction(id: number | null, input: unknown): Promise<ActionResult<AuthProviderView>> {
   return run(async () => {
+    assertNotDemo(DEMO_WHAT, DEMO_WHY)
     const actor = await requirePermission('users:edit')
     const { provider, fields } = await saveAuthProvider(id === null ? null : assertId(id), input)
     forgetAuth()
@@ -73,6 +81,7 @@ export async function saveAuthProviderAction(id: number | null, input: unknown):
 /** Deletes a provider; everyone connected to it is disconnected. */
 export async function deleteAuthProviderAction(id: number): Promise<ActionResult> {
   return run(async () => {
+    assertNotDemo(DEMO_WHAT, DEMO_WHY)
     const actor = await requirePermission('users:edit')
     const target = assertId(id)
     const removed = await deleteAuthProvider(target)
@@ -96,6 +105,7 @@ export async function deleteAuthProviderAction(id: number): Promise<ActionResult
  */
 export async function startProviderSignInAction(input: { provider: string; redirectTo?: string }): Promise<ActionResult<{ url: string }>> {
   return run(async () => {
+    assertNotDemo(DEMO_WHAT, DEMO_WHY)
     const requestHeaders = await headers()
     const address = clientAddress(requestHeaders)
     if (address) await consumeAttempt(`oauth:ip:${address}`, CLIENT_RULE)
@@ -131,6 +141,7 @@ export async function getMyProvidersAction(): Promise<ActionResult<MyProvider[]>
  */
 export async function connectProviderAction(slug: string): Promise<ActionResult<{ url: string }>> {
   return run(async () => {
+    assertNotDemo(DEMO_WHAT, DEMO_WHY)
     await requireUser()
     const provider = await enabledProvider(slug)
     const auth = await getAuth()
@@ -150,6 +161,7 @@ export async function connectProviderAction(slug: string): Promise<ActionResult<
 /** Disconnects a provider from your account. Your password keeps working. */
 export async function disconnectProviderAction(slug: string): Promise<ActionResult> {
   return run(async () => {
+    assertNotDemo(DEMO_WHAT, DEMO_WHY)
     const user = await requireUser()
     if (typeof slug !== 'string' || !(await connectedProviders(user.id)).has(slug)) throw new UserError('That provider is not connected.')
     const name = (await listAuthProviders()).find((p) => p.slug === slug)?.name ?? slug

@@ -3,6 +3,7 @@
 import { headers } from 'next/headers'
 import { after } from 'next/server'
 
+import { DEMO_ACCOUNT, isDemo, notInDemo } from '@/lib/demo'
 
 import { acceptInvite } from '../invites'
 import { createResetLink, prepareResetEmail, resetPasswordWithToken } from '../password-reset'
@@ -63,8 +64,10 @@ export async function createResetLinkAction(userId: string): Promise<ActionResul
   return run(async () => {
     const actor = await requirePermission('users:edit')
     if (typeof userId !== 'string' || !userId || userId.length > 64) throw new UserError('User not found.')
-    const link = await createResetLink(userId)
     const user = (await listUsers()).find((item) => item.id === userId)
+    // The demo's shared account (actions/users.ts keeps it the same way): a link would set its password.
+    if (isDemo() && user?.email.toLowerCase() === DEMO_ACCOUNT.email) throw notInDemo('A reset link for the demo account', 'every visitor shares it')
+    const link = await createResetLink(userId)
     await recordActivity({
       actor,
       action: 'user.reset-link',

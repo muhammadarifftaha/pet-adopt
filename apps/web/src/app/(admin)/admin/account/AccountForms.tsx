@@ -9,6 +9,8 @@ import { Button } from '@pet-adopt/ui/components/button'
 import { Card, CardContent, CardFooter, CardHeader } from '@pet-adopt/ui/components/card'
 import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel } from '@pet-adopt/ui/components/field'
 import { Input } from '@pet-adopt/ui/components/input'
+import { DemoNotice } from '@/components/admin/DemoNotice'
+import { useDemo } from '@/components/admin/demo-mode'
 import { callAction } from '@/lib/admin/call-action'
 import { changePasswordSchema, profileSchema, type ChangePasswordSchemaType, type ProfileSchemaType } from '@/lib/zod-schema/auth'
 import { changePasswordAction, updateProfileAction } from '@/server/actions/auth'
@@ -20,7 +22,8 @@ import type { SessionUser } from '@/server/types'
 //    on every other device. The server is the authority on the rules (minimum length: 12 in
 //    production, 8 in development) and limits wrong current passwords like a sign-in.
 // Server errors are put on their fields; anything else shows above the form. Success is announced in
-// a status line.
+// a status line. In the demo the password cannot change (every visitor shares the account): a note
+// stands in for that form; the name still can.
 
 type Failure = { ok: false; error: string; fieldErrors?: Record<string, string> }
 
@@ -110,6 +113,7 @@ function NameForm({ user }: { user: SessionUser }) {
 }
 
 function PasswordForm({ user, minLength }: { user: SessionUser; minLength: number }) {
+  const demo = useDemo()
   const [saved, setSaved] = React.useState(false)
   const form = useForm<ChangePasswordSchemaType>({
     resolver: zodResolver(changePasswordSchema(minLength)),
@@ -145,6 +149,19 @@ function PasswordForm({ user, minLength }: { user: SessionUser; minLength: numbe
       )}
     />
   )
+
+  if (demo) {
+    return (
+      <Card>
+        <CardHeader>
+          <h2 className="text-base font-semibold">Change password</h2>
+        </CardHeader>
+        <CardContent>
+          <DemoNotice what="Changing the password" why="every visitor shares this account" />
+        </CardContent>
+      </Card>
+    )
+  }
 
   return (
     <Card>

@@ -1,5 +1,6 @@
 'use server'
 
+import { assertNotDemo } from '@/lib/demo'
 import { isEmailAddress } from '@/lib/email-address'
 import { sendFailureReason } from '@/lib/mail-error'
 
@@ -16,8 +17,13 @@ import { consumeAttempt } from '../throttle'
 
 const TEST_EMAIL_RULE = { max: 5, windowMs: 15 * 60 * 1000 }
 
+// Demo mode sends no email (getEmailSender answers null there) and never connects to a mail server
+// someone typed: saving the settings and the test email are refused first, before any other work.
+const DEMO_WHY = 'it sends no email'
+
 export async function sendTestEmailAction(to: string): Promise<ActionResult<{ to: string }>> {
   return run(async () => {
+    assertNotDemo('Sending email')
     const user = await requirePermission('settings:edit', { unconfirmed: true })
     const address = typeof to === 'string' ? to.trim() : ''
     if (!isEmailAddress(address)) throw new ValidationError({ to: 'Enter an email address, like name@example.com.' })
@@ -55,6 +61,7 @@ export async function getEmailSettingsAction(): Promise<ActionResult<EmailSettin
  */
 export async function saveEmailSettingsAction(input: unknown): Promise<ActionResult<EmailSettingsView>> {
   return run(async () => {
+    assertNotDemo('Changing the email settings', DEMO_WHY)
     const user = await requirePermission('settings:edit', { unconfirmed: true })
     const { changed } = await saveEmailSettings(input)
     if (changed.length) await recordActivity({ actor: user, action: 'settings.email', area: 'settings', summary: 'Changed the email settings', fields: changed })

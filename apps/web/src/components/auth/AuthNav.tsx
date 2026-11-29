@@ -39,17 +39,20 @@ type Item = {
 const ITEMS: Item[] = [
   { href: sitePath(), label: "Back to Site", Icon: FaRegArrowAltCircleLeft },
   { href: adminPath("login"), label: "Sign in" },
-  { href: adminPath("reset-password"), label: "Password Reset" },
+  { href: adminPath("reset-password"), label: "Password Reset" }, // left out in the demo
 ];
 
-export function AuthNav({ label = "Account" }: { label?: string }) {
+const RESET_HREF = adminPath("reset-password");
+
+/** `demo`: the public demo, where nobody has a password to reset (the (auth) layout passes it). */
+export function AuthNav({ label = "Account", demo = false }: { label?: string; demo?: boolean }) {
   // usePathname() also works during server rendering, so aria-current is in the first HTML.
   const pathname = usePathname();
 
   return (
     <nav aria-label={label}>
       <ul className="flex flex-row items-center justify-end gap-1">
-        {ITEMS.map(({ href, label: text, Icon }) => {
+        {(demo ? ITEMS.filter((item) => item.href !== RESET_HREF) : ITEMS).map(({ href, label: text, Icon }) => {
           const current = pathname === href;
           return (
             <li key={href}>

@@ -25,6 +25,7 @@ description: The site's services a plugin reaches through host(), the errors it 
 | `privacyPolicy()` | The site's privacy policy while it is live, and where an admin chooses it |
 | `timeZone()` | The site's time zone, or `null`. Pass it to `formatWhen` |
 | `siteUrl()` | The site's public address, without a trailing slash |
+| `isDemo()` | Whether the site runs as the public demo, where every visitor shares one admin. Refuse there anything that calls an outside service with details a visitor typed, or shows everyone something one visitor chose. `false` on every real site |
 | `revalidateSite()` | Asks the site to redraw its public pages after a change visitors see, and drops every kept block loader result. Call it in a server action once the change succeeded. Never throws; does nothing outside a request or while a page is being drawn (a block loader included) |
 | `secrets.seal(plain, purpose)` | Encrypts a secret, such as an API key, before you store it |
 | `secrets.open(sealed, purpose)` | Decrypts it, or returns `null` when it cannot be opened |

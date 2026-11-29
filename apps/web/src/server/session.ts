@@ -1,9 +1,13 @@
 // Who is signed in. Every server action starts with requirePermission(...), or requireUser() for a
 // person's own account. What each role may do is the table in the plugin SDK (`can`).
 import { asRole, can, ROLE_INFO, type Permission } from '@pet-adopt/plugin-sdk'
-import { headers } from 'next/headers'
+import { eq } from 'drizzle-orm'
+import { cookies, headers } from 'next/headers'
 import { connection } from 'next/server'
 import { cache } from 'react'
+
+import { getDatabase } from '@/db/client'
+import { DEMO_ACCOUNT, DEMO_COOKIE, isDemo } from '@/lib/demo'
 
 import { getAuth } from './auth'
 import { UserError } from './result'
@@ -20,6 +24,11 @@ export const getSessionUser = cache(async (): Promise<SessionUser | null> => {
   // read after it. connection() resolves at once in server actions and route handlers.
   const requestHeaders = await headers()
   await connection()
+  // The public demo (src/lib/demo.ts) has no Better Auth sessions at all: a visitor who pressed
+  // "Open the admin" carries the demo cookie and is the shared demo account of whichever server
+  // instance answers (each has its own copy, so the cookie cannot name an account id). No cookie
+  // means signed out. Off the demo the cookie means nothing and is never read.
+  if (isDemo()) return (await cookies()).get(DEMO_COOKIE)?.value === DEMO_COOKIE_VALUE ? demoAccount() : null
   const auth = await getAuth()
   const session = await auth.api.getSession({ headers: requestHeaders })
   if (!session?.user) return null
@@ -38,6 +47,73 @@ export const getSessionUser = cache(async (): Promise<SessionUser | null> => {
   if (archivedAt) return null
   return { id, email, name, role: asRole(role), twoFactorEnabled: Boolean(twoFactorEnabled), signInMethod, image: image ?? null, emailVerified: emailVerified !== false }
 })
+
+// --- The public demo (src/lib/demo.ts) -------------------------------------------------------
+// One shared account that every visitor opens with one click (enterDemoAction in actions/demo.ts).
+// The cookie carries nothing worth forging (anyone gets it with that click), so it is not sealed;
+// what keeps it harmless is that it is only honoured while the demo is switched on, and the demo
+// refuses to start over a real database or bucket (demoProblem).
+
+/** How a demo visitor "signed in" (SessionUser.signInMethod): neither a password nor a provider. */
+export const DEMO_SIGN_IN_METHOD = 'demo'
+const DEMO_COOKIE_VALUE = '1'
+/** A day, then the visitor presses the button again. */
+const DEMO_COOKIE_SECONDS = 24 * 60 * 60
+
+function demoCookieOptions(maxAge: number) {
+  return { httpOnly: true, sameSite: 'lax' as const, secure: process.env.NODE_ENV === 'production', path: '/', maxAge }
+}
+
+/**
+ * The demo's shared account in this instance's copy, as a signed-in person, or null: when the demo
+ * is off (so this can never open a real site, whoever calls it), or the account is missing or
+ * archived. Role, picture and the rest come from the row, like any account.
+ */
+export async function demoAccount(): Promise<SessionUser | null> {
+  if (!isDemo()) return null
+  const { db, t } = await getDatabase()
+  const [row] = await db
+    .select({
+      id: t.users.id,
+      email: t.users.email,
+      name: t.users.name,
+      role: t.users.role,
+      twoFactorEnabled: t.users.twoFactorEnabled,
+      archivedAt: t.users.archivedAt,
+      image: t.users.image,
+      emailVerified: t.users.emailVerified,
+    })
+    .from(t.users)
+    .where(eq(t.users.email, DEMO_ACCOUNT.email))
+    .limit(1)
+  if (!row || row.archivedAt) return null
+  return {
+    id: row.id,
+    email: row.email,
+    name: row.name,
+    role: asRole(row.role),
+    twoFactorEnabled: Boolean(row.twoFactorEnabled),
+    signInMethod: DEMO_SIGN_IN_METHOD,
+    image: row.image ?? null,
+    emailVerified: row.emailVerified !== false,
+  }
+}
+
+/** Whether this request already carries the demo cookie (only meaningful while the demo is on). */
+export async function hasDemoCookie(): Promise<boolean> {
+  return isDemo() && (await cookies()).get(DEMO_COOKIE)?.value === DEMO_COOKIE_VALUE
+}
+
+/** Gives this browser the demo cookie: signed in as the demo account on every instance. Demo only. */
+export async function setDemoCookie(): Promise<void> {
+  if (!isDemo()) throw new UserError('This site is not the demo.')
+  ;(await cookies()).set(DEMO_COOKIE, DEMO_COOKIE_VALUE, demoCookieOptions(DEMO_COOKIE_SECONDS))
+}
+
+/** Removes the demo cookie (signing out of the demo). Same attributes, so the browser replaces it. */
+export async function clearDemoCookie(): Promise<void> {
+  ;(await cookies()).set(DEMO_COOKIE, '', demoCookieOptions(0))
+}
 
 /**
  * Anyone signed in, whatever their role. Only for a person's own account (name, password,

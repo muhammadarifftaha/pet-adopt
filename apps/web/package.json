@@ -20,6 +20,7 @@
     "check:schemas": "tsx scripts/check-schemas.ts",
     "check:paths": "tsx scripts/check-paths.ts",
     "check:backend": "tsx scripts/check-backend.ts",
+    "check:demo": "cross-env PET_ADOPT_DEMO=1 tsx scripts/check-demo.ts",
     "check:routes": "tsx --env-file-if-exists=.env scripts/check-routes.ts",
     "seed": "tsx --env-file-if-exists=.env scripts/seed.ts",
     "setup:env": "tsx scripts/setup-env.ts",

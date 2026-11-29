@@ -3,12 +3,14 @@ import Image from 'next/image'
 import Link from 'next/link'
 import React from 'react'
 
+import { SiteDemoBanner } from '@/components/demo/SiteDemoBanner'
 import { RemountOnNavigate } from '@/components/site/RemountOnNavigate'
 import { SmartLink } from '@/components/site/SmartLink'
 import { SocialLinks } from '@/components/site/SocialIcons'
 import { ThemeStyle } from '@/components/site/ThemeStyle'
 import { ThemeToggle } from '@/components/site/ThemeToggle'
 import { WhatsAppButton } from '@/components/site/WhatsAppButton'
+import { demoResetMinutes, isDemo } from '@/lib/demo'
 import { getPrivacyPolicy, getSettings, mediaOf, siteIcons } from '@/lib/queries'
 import { robotsFor } from '@/lib/seo'
 import { fillMessage } from '@/lib/whatsapp'
@@ -57,6 +59,9 @@ export default async function FrontendLayout({ children }: { children: React.Rea
         <ThemeStyle settings={settings} />
       </head>
       <body>
+        {/* The public demo (PET_ADOPT_DEMO=1) says so above everything. An environment value, so
+            it is allowed here (see the note above) and baked into pages built with the switch on. */}
+        {isDemo() ? <SiteDemoBanner resetMinutes={demoResetMinutes()} /> : null}
         <header className="site-header">
           <div className="container header-inner">
             <Link href="/" className="brand">

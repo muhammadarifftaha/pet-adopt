@@ -4,11 +4,17 @@
 // screen (updateUserAction).
 import { asRole } from '@pet-adopt/plugin-sdk'
 
+import { assertNotDemo } from '@/lib/demo'
+
 import { recordActivity } from '../activity'
 import { getEmailSender } from '../email'
 import { cancelEmailChange, confirmEmailChange, pendingEmailChange, requestEmailChange, requestEmailVerification } from '../email-change'
 import { run, type ActionResult } from '../result'
 import { requireUser } from '../session'
+
+// Demo mode: every visitor shares one account and the demo sends no email, so changing or
+// confirming an address is refused first, before any other work. Reading the status stays.
+const DEMO_WHY = 'every visitor shares one account'
 
 export type EmailChangeStatus = {
   /** A change you asked for that waits for its confirmation link. */
@@ -28,6 +34,7 @@ export async function getEmailChangeStatusAction(): Promise<ActionResult<EmailCh
 /** `{ email, password }`: emails a confirmation link to the new address and a notice to the old one. */
 export async function requestEmailChangeAction(input: { email: string; password: string }): Promise<ActionResult<{ email: string; expiresAt: Date }>> {
   return run(async () => {
+    assertNotDemo('Changing the email', DEMO_WHY)
     const user = await requireUser()
     const pending = await requestEmailChange(user.id, input)
     // Addresses are personal data: the entry says what happened, not to which address.
@@ -39,6 +46,7 @@ export async function requestEmailChangeAction(input: { email: string; password:
 /** Cancels the change you asked for; its link stops working. */
 export async function cancelEmailChangeAction(): Promise<ActionResult> {
   return run(async () => {
+    assertNotDemo('Changing the email', DEMO_WHY)
     const user = await requireUser()
     await cancelEmailChange(user.id)
   })
@@ -47,6 +55,7 @@ export async function cancelEmailChangeAction(): Promise<ActionResult> {
 /** `{ token }` from the confirmation page: the account signs in with the new address from now on. */
 export async function confirmEmailChangeAction(input: { token: string }): Promise<ActionResult<{ email: string }>> {
   return run(async () => {
+    assertNotDemo('Changing the email', DEMO_WHY)
     const changed = await confirmEmailChange(input?.token)
     // Possibly signed out (the link proved who they are), so the entry is theirs.
     await recordActivity({
@@ -64,6 +73,7 @@ export async function confirmEmailChangeAction(input: { token: string }): Promis
 /** Emails a link to confirm your current address; until confirmed you can look but not change. */
 export async function requestEmailVerificationAction(): Promise<ActionResult<{ email: string; expiresAt: Date }>> {
   return run(async () => {
+    assertNotDemo('Confirming an email', 'it sends no email')
     const user = await requireUser()
     return requestEmailVerification(user.id)
   })
