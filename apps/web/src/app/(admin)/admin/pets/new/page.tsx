@@ -20,8 +20,7 @@ export default async function NewPetPage() {
   return (
     <>
       <PageHeader title="Add pet" />
-      <PetForm pet={null} siteName={siteName} siteCountry={siteCountryCode(settings)} />
-      <PetTimelineUnsaved />
+      <PetForm pet={null} siteName={siteName} siteCountry={siteCountryCode(settings)} timeline={<PetTimelineUnsaved />} />
     </>
   )
 }

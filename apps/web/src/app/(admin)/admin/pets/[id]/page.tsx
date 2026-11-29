@@ -29,9 +29,12 @@ export default async function EditPetPage({ params }: { params: Promise<{ id: st
       <PageHeader title={pet.name} description={`/pets/${pet.slug}`} />
       <ViewOnly value={!can(user.role, 'pets:edit')}>
         <ViewOnlyNotice role={user.role} what="this pet" />
-        <PetForm pet={pet} siteName={siteName} siteCountry={siteCountryCode(settings)} />
-        {/* Outside the pet's <form>: updates save on their own, never with the pet. */}
-        <PetTimeline petId={pet.id} petName={pet.name} initial={timeline.ok ? timeline.data : []} />
+        <PetForm
+          pet={pet}
+          siteName={siteName}
+          siteCountry={siteCountryCode(settings)}
+          timeline={<PetTimeline petId={pet.id} petName={pet.name} initial={timeline.ok ? timeline.data : []} />}
+        />
       </ViewOnly>
     </>
   )
