@@ -3,6 +3,7 @@ import type { Metadata } from 'next'
 import { redirect } from 'next/navigation'
 import React from 'react'
 
+import { RemountOnNavigate } from '@/components/admin/RemountOnNavigate'
 import { PRE_PAINT, ThemeStyle } from '@/components/site/ThemeStyle'
 import { getSettings, siteIcons } from '@/lib/queries'
 import { puckDarkCss, resolveTheme } from '@/lib/theme'
@@ -12,6 +13,11 @@ import { needsTwoFactorSetup } from '@/server/two-factor'
 import '../(frontend)/fonts'
 import '../(frontend)/styles.css'
 import './editor.css'
+
+// Cache Components: the builders and previews are drawn per request for the signed-in person and
+// may wait for their data. Without this the build refuses them, because this layout reads the
+// session first. It covers every page below; the pages repeat it only to keep `next dev` quiet.
+export const instant = false
 
 export async function generateMetadata(): Promise<Metadata> {
   return { icons: siteIcons(await getSettings()) }
@@ -39,7 +45,11 @@ export default async function EditorLayout({ children }: { children: React.React
         {/* Puck's colours in dark mode, from the site theme's dark colours (validated values only). */}
         {followMode ? <style dangerouslySetInnerHTML={{ __html: puckDarkCss(theme) }} /> : null}
       </head>
-      <body>{children}</body>
+      <body>
+        {/* A fresh builder on every navigation, as before Cache Components (see RemountOnNavigate).
+            Today nothing navigates between two editor addresses in the browser; this keeps it so. */}
+        <RemountOnNavigate>{children}</RemountOnNavigate>
+      </body>
     </html>
   )
 }

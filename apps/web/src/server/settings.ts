@@ -7,6 +7,7 @@ import type * as S from '@/db/schema/sqlite'
 import { validateLink, validateWebUrl } from '@/lib/links'
 import { SOCIAL_PLATFORMS } from '@/lib/options'
 import { isSystemPageSlug } from '@/puck/data'
+import { TAGS } from '@/lib/cache'
 import { safeRevalidate } from '@/lib/revalidate'
 import {
   BUTTON_OPTIONS,
@@ -355,6 +356,6 @@ export async function updateSettings(raw: unknown): Promise<SiteSetting> {
     if (!Object.keys(gone).length) throw error
     throw new ValidationError(gone)
   }
-  safeRevalidate([['/', 'layout']])
+  safeRevalidate([['/', 'layout']], [TAGS.settings])
   return getSettings()
 }

@@ -6,15 +6,31 @@ import React from 'react'
 import { BuilderContent } from '@/components/site/BuilderContent'
 import { SPECIES, labelFor } from '@/lib/options'
 import { petSeo } from '@/lib/pet-seo'
-import { getPetBySlug, getPetPage, getPublishedPage, getSettings } from '@/lib/queries'
+import { getPetBySlug, getPetPage, getPublishedPage, getSettings, onePetSlug } from '@/lib/queries'
 import { jsonLd, pageMetadata, petBreadcrumbsLd } from '@/lib/seo'
 import { DEFAULT_PET_PAGE_DATA, isPuckData, PET_PAGE_SLUG } from '@/puck/data'
 
-export const revalidate = 60
+// Rendered on a pet's first visit, then cached, as `revalidate = 60` did: that first request waits
+// for the complete page, gets the real status (404 for an unknown pet) and is stored and sent with
+// `s-maxage`. The price: everything this page, its metadata and the (frontend) layout read must come
+// from the cached functions in src/lib/queries.ts. One uncached query, headers(), or new Date()
+// outside them is a 500 for every real pet at run time, and <Suspense> does not excuse it here.
+export const ensureStatic = 'navigation'
 
-// Pet pages are rendered on first visit, then cached.
-export function generateStaticParams() {
-  return []
+// params is awaited at the top on purpose: a <Suspense> or loading.tsx above notFound() would answer
+// 200 to link-preview bots and Bing for an unknown pet. This export allows that, and keeps `next dev`
+// quiet. Keep both exports: with generateStaticParams, params at the top and neither of them, the
+// route builds and works, then answers 500 for every pet after the first revalidatePath('/', 'layout').
+export const instant = false
+
+/** Never a real pet: slugs are lower-case letters, digits and dashes (SLUG_PATTERN). */
+const NO_SLUG = '__none__'
+
+// Cache Components refuses an empty list. One real pet when the database answers, so the build checks
+// a real page; with no database, an address that can never exist, which the page turns into a 404.
+// Every other pet is rendered on its first visit.
+export async function generateStaticParams(): Promise<{ slug: string }[]> {
+  return [{ slug: (await onePetSlug()) ?? NO_SLUG }]
 }
 
 type Args = { params: Promise<{ slug: string }> }

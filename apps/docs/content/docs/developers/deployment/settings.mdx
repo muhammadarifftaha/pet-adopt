@@ -42,7 +42,7 @@ Usually leave these unset: on a new site the server prints a one-time setup link
 
 | Variable | Default | What it does |
 |---|---|---|
-| `SKIP_BUILD_MIGRATE` | unset | `1` skips the migration, for builds that cannot reach the database. Run `pnpm migrate` before starting the server then. |
+| `SKIP_BUILD_MIGRATE` | unset | `1` skips the migration, for builds that cannot reach the database. Run `pnpm migrate` before starting the server then. Such a build needs no database: its pages are rebuilt on their first request after the server starts. |
 | `MIGRATE_ON_PREVIEW` | unset | Vercel preview builds (`VERCEL_ENV` other than `production`) skip the migration, because a preview usually shares the production database. `1` runs it anyway, for previews with a database of their own. |
 
 ## Upload storage
@@ -95,7 +95,7 @@ A value that is not valid is listed as a problem on the Email screen.
 
 | Variable | Default | What it does |
 |---|---|---|
-| `SEARCH_INDEXING` | unset (indexed) | `off` keeps search engines away, for a staging server: `robots.txt` disallows everything, `sitemap.xml` is empty and every page sends `noindex`. A Vercel preview is never indexed, whatever this says. |
+| `SEARCH_INDEXING` | unset (indexed) | `off` keeps search engines away, for a staging server: `robots.txt` disallows everything, `sitemap.xml` is empty and every page sends `noindex`. A Vercel preview is never indexed, whatever this says. **Read by the running server**, not the build: `robots.txt` and `sitemap.xml` follow it on every request, and each page's `noindex` after that page's next refresh (within about a minute, or when it is saved). |
 | `CSP_IMG_SRC` | empty | **Read when you build** (a production server sends the headers the build wrote, so a restart alone is not enough; in development, restart `pnpm dev`). Other sites that pictures may load from, for a plugin that shows pictures from another service (its README says what to enter). `https://` hosts separated by spaces, lower case, no path or port, each optionally starting with `*.` for its subdomains. Anything else stops the build and the server. Visitors' browsers then contact those hosts. |
 | `CSP_REPORT_ONLY` | unset | `1` sends the Content-Security-Policy as report-only: violations are logged in the browser console and nothing is blocked. Handy while you try new embeds or scripts; remove it to enforce the policy again. **Read when you build**, like `CSP_IMG_SRC`. |
 

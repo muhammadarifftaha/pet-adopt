@@ -6,6 +6,9 @@ import { PageHeader } from '@/components/admin/PageHeader'
 import { parseId, requirePermissionPage, unwrap, unwrapOrNotFound } from '@/lib/admin/unwrap'
 import { getThemeAction, listThemesAction } from '@/server/actions/themes'
 
+// Per request, and may wait for its data: see `instant` in the root layout.
+export const instant = false
+
 export const metadata = { title: 'Edit theme' }
 
 export default async function EditThemePage({ params }: { params: Promise<{ id: string }> }) {

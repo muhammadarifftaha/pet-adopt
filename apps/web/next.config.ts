@@ -75,6 +75,8 @@ const contentSecurityPolicy = [
 ].join('; ')
 
 const nextConfig: NextConfig = {
+  cacheComponents: true,
+  partialPrefetching: true,
   // Native database drivers and sharp must be loaded from node_modules at runtime, not bundled.
   serverExternalPackages: ['@countrystatecity/countries', '@libsql/client', 'libsql', 'nodemailer', 'pg', 'sharp', 'undici'],
   // Packages installed from local source (the workspace plugins and SDK, or a plugin in a local
@@ -92,6 +94,12 @@ const nextConfig: NextConfig = {
         pathname: '/media/**',
       },
     ],
+  },
+  // The homepage's slug is "home" but its address is /. Redirected here, before any rendering: the
+  // same redirect() inside the cached page answered its first request with the Location header twice
+  // (Next 16.4.5 under Cache Components). The page keeps its own redirect as a fallback.
+  async redirects() {
+    return [{ source: '/home', destination: '/', permanent: false }]
   },
   async headers() {
     return [

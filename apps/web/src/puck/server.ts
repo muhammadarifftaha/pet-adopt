@@ -15,7 +15,11 @@ export function toSiteMeta(settings: SiteSetting): PuckSiteMetadata['site'] {
   }
 }
 
-/** Server-side metadata for Puck: site settings plus direct (no network) pet queries. */
+/**
+ * Server-side metadata for Puck: site settings plus the pet and plugin block reads. Every closure
+ * calls a cached read (src/lib/queries.ts, plugin-block-data.ts), so whatever a block fetches is
+ * cached and tagged too: the pet and page routes must read nothing uncached.
+ */
 export async function buildSiteMetadata(searchParams?: CatalogParams, pet?: PetPageData | null): Promise<PuckSiteMetadata> {
   const settings = await getSettings()
   return {

@@ -20,6 +20,7 @@ import { isEqual } from 'es-toolkit'
 import { getDatabase, type Db, type Schema } from '@/db/client'
 import type * as S from '@/db/schema/sqlite'
 import { RESERVED_SLUGS } from '@/lib/options'
+import { TAGS } from '@/lib/cache'
 import { safeRevalidate } from '@/lib/revalidate'
 import { sanitizeLayout } from '@/puck/sanitize'
 import { DEFAULT_HOME_DATA, DEFAULT_PET_PAGE_DATA, DEFAULT_PETS_DATA, isPuckData, PET_PAGE_SLUG, isSystemPageSlug, stripControlChars, stripTransient } from '@/puck/data'
@@ -40,9 +41,16 @@ export const KEEP_VERSIONS = 50
 
 /**
  * What to refresh when a page changes: its address, or for the Pet page template (no address of its
- * own) every pet's page.
+ * own) every pet's page. The pattern is the route's folder path, route group included: without
+ * `(frontend)` it matches no pet page (the `page:pet-page` tag reaches them too).
  */
-const toPath = (slug: string): string | [string, 'page'] => (slug === 'home' ? '/' : slug === PET_PAGE_SLUG ? ['/pets/[slug]', 'page'] : `/${slug}`)
+const toPath = (slug: string): string | [string, 'page'] =>
+  slug === 'home' ? '/' : slug === PET_PAGE_SLUG ? ['/(frontend)/pets/[slug]', 'page'] : `/${slug}`
+/**
+ * The cache tags to expire when what visitors see of a page changes (live, offline, renamed): the
+ * cached reads of those addresses, and everything that lists live pages (sitemap, privacy policy).
+ */
+const pageTags = (...slugs: string[]): string[] => [TAGS.pages, ...new Set(slugs.map(TAGS.page))]
 /** Serialises writes to one page, so version numbers cannot collide. */
 const pageLock = (id: number) => `pages:${id}`
 
@@ -174,8 +182,8 @@ export function hasUnpublishedChanges(row: { puckDraft: unknown; puckPublished: 
  * Refreshes a page's paths and, when the page is the site's privacy policy, every page as well: the
  * footer and the forms link to it by its title and address, and only while it is live.
  */
-async function revalidatePage(id: number, paths: Parameters<typeof safeRevalidate>[0]): Promise<void> {
-  safeRevalidate(paths)
+async function revalidatePage(id: number, paths: Parameters<typeof safeRevalidate>[0], tags: string[] = []): Promise<void> {
+  safeRevalidate(paths, tags)
   const { db, t } = await getDatabase()
   const [settings] = await db.select({ privacyPageId: t.siteSettings.privacyPageId }).from(t.siteSettings).limit(1)
   if (settings?.privacyPageId === id) safeRevalidate([['/', 'layout']])
@@ -239,7 +247,7 @@ export async function savePageDetails(id: number | null, raw: unknown, opts: { b
         .insert(t.pages)
         .values(defined as unknown as typeof t.pages.$inferInsert)
         .returning({ id: t.pages.id, slug: t.pages.slug })
-      safeRevalidate([toPath(row.slug)])
+      safeRevalidate([toPath(row.slug)], pageTags(row.slug))
       return row
     }
     const result = await withTransaction(
@@ -264,11 +272,13 @@ export async function savePageDetails(id: number | null, raw: unknown, opts: { b
           const draft = draftOf(row)
           await saveOpenVersion(tx, t, { pageId: id, title: draft.title, data: row.puckDraft, details: draft, by: opts.by })
         }
-        return { id: row.id, slug: row.slug, previousSlug: before.slug }
+        // A live page keeps its live columns (the settings wait in details_draft); any other page
+        // has its title and address written now.
+        return { id: row.id, slug: row.slug, previousSlug: before.slug, wroteLive: before.status !== 'published' }
       },
       { lock: pageLock(id) },
     )
-    await revalidatePage(id, [toPath(result.slug), toPath(result.previousSlug)])
+    await revalidatePage(id, [toPath(result.slug), toPath(result.previousSlug)], result.wroteLive ? pageTags(result.slug, result.previousSlug) : [])
     return { id: result.id, slug: result.slug }
   } catch (error) {
     if (isUniqueViolation(error)) throw new ValidationError({ slug: 'Another page already uses this address.' })
@@ -497,7 +507,7 @@ export async function publishPage(
     { lock: pageLock(id) },
   )
   // A new address: the old one stops showing the page, so refresh both.
-  await revalidatePage(id, [toPath(result.slug), toPath(result.previousSlug)])
+  await revalidatePage(id, [toPath(result.slug), toPath(result.previousSlug)], pageTags(result.slug, result.previousSlug))
   return { slug: result.slug, version: result.version }
 }
 
@@ -514,7 +524,7 @@ export async function unpublishPage(id: number): Promise<void> {
     const [page] = await db.select({ id: t.pages.id }).from(t.pages).where(eq(t.pages.id, id)).limit(1)
     throw new UserError(page ? ARCHIVED : 'Page not found.')
   }
-  await revalidatePage(id, [toPath(row.slug)])
+  await revalidatePage(id, [toPath(row.slug)], pageTags(row.slug))
 }
 
 /** Takes the page off the site and makes it read-only. Everything is kept for a restore. */
@@ -532,7 +542,7 @@ export async function archivePage(id: number): Promise<void> {
     if (!page) throw new UserError('Page not found.')
     return // Already archived.
   }
-  await revalidatePage(id, [toPath(row.slug)])
+  await revalidatePage(id, [toPath(row.slug)], pageTags(row.slug))
 }
 
 /**
@@ -550,7 +560,7 @@ export async function restorePage(id: number): Promise<void> {
     const [page] = await db.select({ id: t.pages.id }).from(t.pages).where(eq(t.pages.id, id)).limit(1)
     throw new UserError(page ? 'This page is not archived.' : 'Page not found.')
   }
-  await revalidatePage(id, [toPath(row.slug)])
+  await revalidatePage(id, [toPath(row.slug)], pageTags(row.slug))
 }
 
 /** Deletes a page and its history for good. Only an archived page can be deleted. */
@@ -565,7 +575,8 @@ export async function deletePage(id: number): Promise<void> {
     const [page] = await db.select({ id: t.pages.id }).from(t.pages).where(eq(t.pages.id, id)).limit(1)
     throw new UserError(page ? 'Archive the page before deleting it.' : 'Page not found.')
   }
-  safeRevalidate([toPath(row.slug)])
+  // settings too: a deleted privacy policy page clears site_settings.privacy_page_id (ON DELETE SET NULL).
+  safeRevalidate([toPath(row.slug)], [...pageTags(row.slug), TAGS.settings])
 }
 
 /** A page's versions, newest first, without their layouts. */
@@ -783,7 +794,8 @@ async function ensureSystemPage(def: SystemPage): Promise<'created' | 'moved' | 
     },
     { lock: 'pages:system' },
   )
-  if (result !== 'exists') safeRevalidate([def.path])
+  // settings too: a page moved off this id may be the privacy policy (privacy_page_id follows it, ON UPDATE CASCADE).
+  if (result !== 'exists') safeRevalidate([def.path], [...pageTags(def.slug), TAGS.settings])
   return result
 }
 

@@ -5,6 +5,9 @@ import { ViewOnly, ViewOnlyNotice } from '@/components/admin/view-only'
 import { requirePermissionPage, unwrap } from '@/lib/admin/unwrap'
 import { listUsersAction } from '@/server/actions/users'
 
+// Per request, and may wait for its data: see `instant` in the root layout.
+export const instant = false
+
 export const metadata = { title: 'Archived accounts' }
 
 // Authentication > Archived accounts. Admins restore or delete them; audit views the list.

@@ -15,6 +15,9 @@ import { FilterBar } from "@/components/admin/pets/FilterBar";
 import { PetList } from "@/components/admin/pets/PetList";
 import { ViewOnly } from "@/components/admin/view-only";
 
+// Per request, and may wait for its data: see `instant` in the root layout.
+export const instant = false;
+
 export const metadata: Metadata = { title: "Pets" };
 
 // The filters live in the URL (?search=&status=&species=&page=), so the list can be linked to and

@@ -3,6 +3,7 @@ import Image from 'next/image'
 import Link from 'next/link'
 import React from 'react'
 
+import { RemountOnNavigate } from '@/components/site/RemountOnNavigate'
 import { SmartLink } from '@/components/site/SmartLink'
 import { SocialLinks } from '@/components/site/SocialIcons'
 import { ThemeStyle } from '@/components/site/ThemeStyle'
@@ -18,6 +19,12 @@ import './fonts'
 import './styles.css'
 
 const serverURL = process.env.NEXT_PUBLIC_SERVER_URL || 'http://localhost:3000'
+
+// The homepage, pet pages and builder pages set `ensureStatic = 'navigation'`, which covers this
+// layout too: it and its metadata may read only cached functions from src/lib/queries.ts and
+// environment values. An uncached query, headers(), cookies() or new Date() here breaks every one of
+// those pages. No segment config on the layout itself: /pets reads searchParams, which
+// `ensureStatic` forbids.
 
 export async function generateMetadata(): Promise<Metadata> {
   const settings = await getSettings()
@@ -72,7 +79,9 @@ export default async function FrontendLayout({ children }: { children: React.Rea
             </nav>
           </div>
         </header>
-        <main>{children}</main>
+        <main>
+          <RemountOnNavigate>{children}</RemountOnNavigate>
+        </main>
         <footer className="site-footer">
           <div className="container footer-inner">
             <div>

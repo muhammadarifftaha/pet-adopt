@@ -7,6 +7,9 @@ import { requirePermissionPage, unwrap } from '@/lib/admin/unwrap'
 import { listUsersAction } from '@/server/actions/users'
 import { MIN_PASSWORD_LENGTH } from '@/server/auth'
 
+// Per request, and may wait for its data: see `instant` in the root layout.
+export const instant = false
+
 export const metadata = { title: 'Users' }
 
 // Accounts that can sign in to the admin (admins only). The table and its dialogs are client

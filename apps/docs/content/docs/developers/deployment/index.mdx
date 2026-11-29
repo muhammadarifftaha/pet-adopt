@@ -124,6 +124,8 @@ SKIP_BUILD_MIGRATE=1 pnpm build     # on the build machine
 pnpm migrate                        # on a machine that can reach the database, before starting
 ```
 
+The build itself works with no database at all. The pages it makes are then empty, and each is rebuilt on its first request after the server starts.
+
 **Preview builds on Vercel** (`VERCEL_ENV` other than `production`) skip migrations, because a preview usually shares the production database. Set `MIGRATE_ON_PREVIEW=1` when previews have their own database.
 
 ### 6. Start

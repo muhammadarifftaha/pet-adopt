@@ -1,10 +1,14 @@
 import type { Metadata } from "next";
+import { connection } from "next/server";
 
 import { AcceptInviteForm } from "@/components/auth/AcceptInviteForm";
 import { ResetUnavailable } from "@/components/auth/ResetPasswordForm";
+import { getSettings } from "@/lib/queries";
 import { MIN_PASSWORD_LENGTH } from "@/server/auth";
 import { isInviteTokenValid } from "@/server/invites";
-import { getSettings } from "@/server/settings";
+
+// Per request, and may wait for its data: see `instant` in the root layout.
+export const instant = false;
 
 export const metadata: Metadata = {
   title: "Accept invite",
@@ -14,6 +18,9 @@ export const metadata: Metadata = {
 
 // An admin invited this person (src/server/invites.ts): they choose their first password here.
 export default async function AcceptInvitePage({ searchParams }: { searchParams: Promise<{ token?: string | string[] }> }) {
+  // Wait for a real request before the database and the clock (the token check reads both): `next
+  // build` stops here, so a build with no database never reaches them.
+  await connection();
   const [settings, { token }] = await Promise.all([getSettings(), searchParams]);
   const invite = typeof token === "string" ? await isInviteTokenValid(token) : null;
 

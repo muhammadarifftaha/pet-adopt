@@ -2,7 +2,8 @@ import { logError } from '@/server/result'
 import { SAFE_FILENAME } from '@/server/media-url'
 import { getStorage } from '@/server/storage'
 
-export const dynamic = 'force-dynamic'
+// Per request with no segment config: GET awaits params before anything else, which keeps it out of
+// prerendering (Cache Components).
 
 const TYPES: Record<string, string> = {
   jpg: 'image/jpeg',

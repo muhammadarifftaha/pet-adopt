@@ -10,7 +10,9 @@ import { getSessionUser } from '@/server/session'
 
 import { EmailEditor } from './EmailEditor'
 
-export const dynamic = 'force-dynamic'
+// Per request, and may wait for its data: see `instant` in the root layout.
+export const instant = false
+
 export const metadata: Metadata = { title: 'Email builder', robots: { index: false, follow: false } }
 
 // The email builder (Email > Templates). Admins and developers edit; audit looks through it

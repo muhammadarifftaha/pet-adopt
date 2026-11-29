@@ -24,6 +24,7 @@ import {
 } from '@/lib/options'
 import { dayInZone, foldText } from '@pet-adopt/plugin-sdk'
 
+import { TAGS } from '@/lib/cache'
 import { safeRevalidate } from '@/lib/revalidate'
 import { slugify } from '@/lib/slugify'
 import { normalizePhone } from '@/lib/whatsapp'
@@ -517,8 +518,9 @@ export async function savePet(id: number | null, raw: unknown): Promise<{ id: nu
         }
         return petId
       })
-      // Pet grids can sit on any page the owners build, so refresh the whole site.
-      safeRevalidate([['/', 'layout']])
+      // Pet grids can sit on any page the owners build, so refresh the whole site; the tags expire
+      // every cached list and this pet's own reads.
+      safeRevalidate([['/', 'layout']], [TAGS.pets, TAGS.pet(saved)])
       return { id: saved, slug }
     } catch (error) {
       if (isUniqueViolation(error)) {
@@ -543,7 +545,7 @@ export async function deletePet(id: number): Promise<void> {
   const { db, t } = await getDatabase()
   const deleted = await db.delete(t.pets).where(eq(t.pets.id, id)).returning({ id: t.pets.id })
   if (!deleted.length) throw new UserError('Pet not found.')
-  safeRevalidate([['/', 'layout']])
+  safeRevalidate([['/', 'layout']], [TAGS.pets, TAGS.pet(id)])
 }
 
 /** The pet's folded search text: name, breed and location (see foldText). */

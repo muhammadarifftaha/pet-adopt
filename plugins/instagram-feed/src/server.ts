@@ -15,7 +15,9 @@
 //  - The feed is served from the plugin's cache. Older than an hour, it is read again first, one
 //    read at a time per process; a failed read keeps the old feed, records why, and is not tried
 //    again for five minutes. A visitor's page waits at most a few seconds for it, and nothing is
-//    read while the site is being built.
+//    read while the site is being built. The site keeps what the block loader returns for about a
+//    minute, so the loader (and with it the hourly read and the token's renewal) runs when that
+//    copy is refreshed, not on every visit.
 //  - A read belongs to the connection it started with. The sealed token names that connection (it
 //    is sealed anew on every connect and every renewal, so no two are alike): each thing a read
 //    writes to the settings row is written only while the row still holds it, and a read that
@@ -625,6 +627,12 @@ export function setPageWaitForChecks(ms: number | null): void {
  * to show: Instagram being slow must not hold up every visitor, and the read finishes on its own.
  * The team's own screens (`wait: 'full'`) wait for a first feed, so they do not show "nothing" for
  * a feed that is on its way. While the site is being built nothing is read: the cache is served.
+ *
+ * A page's wait is safe inside the site's cache of loader results ('use cache'), where the read may
+ * have been started by another request: the timer below is made by this call, so the wait never
+ * outlasts it, and the read itself is plain network and database work (never `fetch`, nothing
+ * from the request) that always finishes. A read still running when the page is done finishes on
+ * its own; its feed is shown when the site next refreshes its copy (about a minute).
  */
 async function ensureFresh(row: SettingsRow, cachedAt: Date | null, wait: 'page' | 'full'): Promise<void> {
   if (duringBuild()) return
@@ -681,7 +689,8 @@ export async function getFeed(options: { count?: unknown; pinned?: unknown; wait
  * The page builder block's loader (public). Reads `count` and `pinned` from the block's saved,
  * unchecked options. Never throws: null when no account is connected, the plugin's tables are not
  * set up yet, or nothing is cached (a first read that takes longer than a page waits gives null
- * this time and the feed the next). Only public data: no token, account id or error.
+ * this time, which the site keeps for about a minute, and the feed after that). Only public data:
+ * no token, account id or error.
  */
 export async function loadInstagramFeed(props: Record<string, unknown>): Promise<InstagramFeedData | null> {
   try {

@@ -10,6 +10,9 @@ import { getSettings } from '@/server/settings'
 
 import { PetForm } from '../PetForm'
 
+// Per request, and may wait for its data: see `instant` in the root layout.
+export const instant = false
+
 export const metadata = { title: 'Edit pet' }
 
 export default async function EditPetPage({ params }: { params: Promise<{ id: string }> }) {

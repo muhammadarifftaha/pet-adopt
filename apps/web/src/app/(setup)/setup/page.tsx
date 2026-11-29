@@ -1,6 +1,7 @@
 import Link from 'next/link'
 import { can } from '@pet-adopt/plugin-sdk'
 import { redirect } from 'next/navigation'
+import { connection } from 'next/server'
 
 import { EmailConfirmBanner } from '@/components/admin/EmailConfirmBanner'
 import { EmailSettingsForm } from '@/components/admin/settings/EmailSettingsForm'
@@ -21,12 +22,18 @@ import { announceSetupLink, ensureSetupLink, hasAccounts, isSetupDone, isSetupKe
 
 import { checkStorage } from './storage-check'
 
+// Per request, and may wait for its data: see `instant` in the root layout.
+export const instant = false
+
 export const metadata = { title: 'Set up your site' }
 
 // First-time setup (src/server/setup.ts). With no account yet: the first admin account, with the
 // key from the setup link in the server's log. Then, for an admin: the site's basics, a theme,
 // sample content and email, each skippable, until it is finished or skipped.
 export default async function SetupPage({ searchParams }: { searchParams: Promise<{ key?: string | string[]; step?: string | string[] }> }) {
+  // Wait for a real request before the database (counting accounts, then maybe writing the setup
+  // key with random bytes and printing the link): `next build` stops here.
+  await connection()
   const { key, step: rawStep } = await searchParams
 
   if (!(await hasAccounts())) {

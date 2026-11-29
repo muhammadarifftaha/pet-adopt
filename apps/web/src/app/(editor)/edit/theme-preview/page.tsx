@@ -8,10 +8,12 @@ import { BuilderContent } from '@/components/site/BuilderContent'
 import { ThemePreviewBridge } from '@/components/site/ThemePreviewBridge'
 import { getSessionUser } from '@/server/session'
 
+// Per request, and may wait for its data: see `instant` in the root layout.
+export const instant = false
+
 // The theme editor's live preview (signed in only): a sample page built from real blocks, so a
 // theme is judged on what visitors will see. The editor layout loads the site's CSS and fonts; the
 // bridge applies the theme being edited, sent by the editor page, on top of the active one.
-export const dynamic = 'force-dynamic'
 export const metadata: Metadata = { title: 'Theme preview', robots: { index: false, follow: false } }
 
 const SAMPLE: Data = {

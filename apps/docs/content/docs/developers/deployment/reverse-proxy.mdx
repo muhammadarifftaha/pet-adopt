@@ -86,6 +86,12 @@ adopt.example.com {
 
 Use the ranges your CDN publishes, and keep them current. Also make sure the server accepts connections only from the CDN, or a visitor can skip it.
 
+### Page caching
+
+- **Public pages** (the homepage, pet pages and your own pages) answer with `Cache-Control: s-maxage=60, stale-while-revalidate=3540`. A CDN may keep a page for a minute, then serve that copy while it fetches a fresh one, for up to an hour.
+- **A change saved in the admin** refreshes the site's own copy at once, but not the CDN's. Behind a CDN, a change takes up to about a minute to show.
+- **Link-preview services and Bing** (WhatsApp, Facebook, X, Slack, LinkedIn, Bingbot and the like) always get a page drawn just for them, not the cached copy, so each of their visits costs the server a page render. A CDN in front answers most of them from its own copy.
+
 ### Upload size
 
 Whatever proxy you use, allow request bodies of at least 11 MB, or image uploads near the 10 MB limit will fail at the proxy.

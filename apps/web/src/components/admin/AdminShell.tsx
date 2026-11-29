@@ -18,6 +18,7 @@ import type { SessionUser } from "@/server/types";
 
 import { AdminNav } from "./AdminNav";
 import { ADMIN_NAV } from "./nav-items";
+import { RemountOnNavigate } from "./RemountOnNavigate";
 import { UserMenu } from "./UserMenu";
 import { ViewSiteLink } from "./ViewSiteLink";
 
@@ -96,7 +97,9 @@ export async function AdminShell({
         </header>
         {banner}
         <main id="main-content" tabIndex={-1} className="flex-1 p-4 md:p-6">
-          {children}
+          {/* A fresh screen on every navigation, as before Cache Components (see RemountOnNavigate).
+              The sidebar, header and banner stay outside, as they always have. */}
+          <RemountOnNavigate>{children}</RemountOnNavigate>
         </main>
       </div>
     </SidebarProvider>

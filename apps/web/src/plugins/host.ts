@@ -5,6 +5,7 @@
 import { provideHost } from '@pet-adopt/plugin-sdk'
 import { headers } from 'next/headers'
 
+import { tag, TAGS } from '@/lib/cache'
 import { isEmailAddress } from '@/lib/email-address'
 import { PetStatus } from '@/lib/options'
 import { safeRevalidate } from '@/lib/revalidate'
@@ -38,8 +39,12 @@ provideHost({
   // Namespaced, so a plugin cannot touch the sign-in counters (and so they are purged with the rest).
   consumeAttempt: (key, rule) => consumeAttempt(`plugin:${key}`, rule),
   phone: { validate: (raw) => validatePhone(raw), toE164: (raw) => toE164(raw) },
+  // choices, privacyPolicy and timeZone also run inside a block loader, whose result is cached
+  // (src/puck/plugin-block-data.ts): tagging what they read there expires that result with the data.
+  // Outside a cache scope (a plugin's server action) tag() does nothing.
   choices: async (source) => {
     if (source === 'pets') {
+      tag(TAGS.pets)
       const pets = await listPetChoices()
       return pets.map((pet) => ({ value: String(pet.id), label: pet.status === PetStatus.Pending ? `${pet.name} (adoption pending)` : pet.name }))
     }
@@ -67,17 +72,22 @@ provideHost({
   // Plugin purposes are kept apart from the site's own ("plugin:" + the plugin's purpose).
   secrets: { seal: (plain, purpose) => seal(plain, `plugin:${purpose}`), open: (sealed, purpose) => open(sealed, `plugin:${purpose}`) },
   privacyPolicy: async () => {
+    tag(TAGS.settings, TAGS.pages)
     const policy = await getPrivacyPolicy()
     return { policy: policy ? { title: policy.title, href: policy.href } : null, settingsHref: '/admin/settings?tab=navigation' }
   },
-  timeZone: async () => (await getSettings()).timeZone,
+  timeZone: async () => {
+    tag(TAGS.settings)
+    return (await getSettings()).timeZone
+  },
   siteUrl: () => SITE_URL,
-  // Every public page: a plugin's block can be on any of them.
+  // Every public page: a plugin's block can be on any of them. The tag expires every cached block
+  // loader result (src/puck/plugin-block-data.ts), wherever it is read (the editor's preview too).
   revalidateSite: () => {
     try {
-      safeRevalidate([['/', 'layout']])
+      safeRevalidate([['/', 'layout']], [TAGS.pluginBlocks])
     } catch {
-      // Never a plugin's problem: pages then refresh on their own timer.
+      // Never a plugin's problem: pages then refresh when their cache lifetime runs out (a minute).
     }
   },
   emailTemplates: async (purpose) => (await listEmailTemplates(purpose)).map(({ id, name, seedKey }) => ({ id, name, seedKey })),

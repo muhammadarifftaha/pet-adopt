@@ -14,6 +14,9 @@ import { listPetsAction } from '@/server/actions/pets'
 import { isSetupDone } from '@/server/setup'
 import { redirect } from 'next/navigation'
 
+// Per request, and may wait for its data: see `instant` in the root layout.
+export const instant = false
+
 export const metadata = { title: 'Dashboard' }
 
 // Counts come from the list actions (there is no dedicated stats action): `limit: 1` keeps them cheap

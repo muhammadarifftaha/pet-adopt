@@ -307,8 +307,9 @@ export type Plugin = {
   emailTemplates?: PluginEmailTemplate[]
   /**
    * The server half of the page builder blocks this plugin adds: for each block's `name`, the
-   * function that loads what it shows (see `PluginBlock`). Server-only. It runs for visitors and
-   * for the page builder's preview, so it must return only what any visitor may see.
+   * function that loads what it shows (see `PluginBlock` and `PluginBlockLoader`). Server-only. Its
+   * result is shown to every visitor and in the page builder's preview, so it must return only what
+   * any visitor may see.
    */
   blockLoaders?: Record<string, PluginBlockLoader>
   /** Other plugins this one is built from (flattened, in order, before this one). */
@@ -472,7 +473,8 @@ export type PluginBlock<Props extends Record<string, unknown> = Record<string, u
    * The options the loader reads. When given, the page builder runs the loader again only when one
    * of them changes (and when the block is first shown), and redraws the block with what it has
    * for any other change. Without it the loader runs after every change to the block, each
-   * keystroke in a text option included. The public site always runs the loader.
+   * keystroke in a text option included. The public site keeps what the loader returned for about
+   * a minute (see `PluginBlockLoader`).
    */
   dataOptions?: ReadonlyArray<keyof Props & string>
   /**
@@ -491,6 +493,15 @@ export type PluginBlock<Props extends Record<string, unknown> = Record<string, u
  * object or array, at most 1 MB (it crosses to the browser in the editor), or null for nothing:
  * any other value, or a larger result, reaches `render` as `data: null`. A loader that throws is
  * logged and also gives null.
+ *
+ * The site keeps the result, for every visitor, for about a minute (null included), keyed by the
+ * block's options; `host().revalidateSite()` drops it at once. So the loader runs when that copy is
+ * refreshed, not on every visit: work it does as it reads (refreshing a feed from another
+ * service) happens at that pace, and anything it leaves running after it returns is not waited
+ * for. It runs inside the site's cache, where the request cannot be read: never call
+ * `requirePermission`, `requireUser`, `requireAdmin` or `clientAddress` from it (they read the
+ * request, which throws there, and the block gets null). It may also run during `pnpm build`, often
+ * with no database: return null then, and the site loads it again once it runs.
  *
  * A later version of the SDK may call it with a second argument (what the site knows about the
  * page being drawn). Declare one parameter, or ignore the rest: do not pass a function that
@@ -632,8 +643,10 @@ export type PluginHost = {
   siteUrl(): string
   /**
    * Asks the site to redraw its public pages, after a change that affects what visitors see (what
-   * a block's loader returns, for one). Without it a page may show the old state for up to a
-   * minute. Safe to call anywhere and never throws; outside a request it does nothing.
+   * a block's loader returns, for one): every page, and every kept loader result, is drawn afresh
+   * on its next request. Without it a page may show the old state for about a minute. Call it in a
+   * server action once the change succeeded. Never throws; outside a request it does nothing, and
+   * it cannot work while a page is being drawn (a block loader included).
    */
   revalidateSite(): void
   /**

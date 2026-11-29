@@ -16,6 +16,12 @@ import Providers from "./providers";
 // Do NOT import ../(frontend)/styles.css here: it is unlayered plain CSS, so it would beat
 // Tailwind's utilities (for example the link colour) and fight with the shadcn components.
 
+// Cache Components: every admin screen is drawn per request for the signed-in person and may wait
+// for its data (no static shell, no loading skeleton). Without this the build refuses the routes,
+// because this layout reads the session before anything else. It covers every page below; the
+// pages repeat it only to keep `next dev`'s per-page check quiet.
+export const instant = false;
+
 // Tabs read "Pets | <site name> admin", so owners with several sites can tell them apart.
 export async function generateMetadata(): Promise<Metadata> {
   const settings = await getSettings();

@@ -3,19 +3,26 @@ import { ProviderSignIn } from "@/components/auth/ProviderSignIn";
 import { errorCode, providerSignInError } from "@/lib/auth-provider-errors";
 import { listEnabledProviders } from "@/server/auth-providers";
 import { safeRedirectPath } from "@/lib/links";
+import { getSettings } from "@/lib/queries";
 import { redirect as goTo } from "next/navigation";
+import { connection } from "next/server";
 
 import { getSessionUser } from "@/server/session";
 import { DELETION_GRACE_DAYS } from "@/server/users";
 import { hasAccounts } from "@/server/setup";
-import { getSettings } from "@/server/settings";
 import { logError } from "@/server/result";
+
+// Per request, and may wait for its data: see `instant` in the root layout.
+export const instant = false;
 
 export default async function AdminLoginPage({
   searchParams,
 }: {
   searchParams: Promise<{ redirect?: string | string[]; error?: string | string[]; closed?: string | string[] }>;
 }) {
+  // Wait for a real request before the database (the session lookup does too; this keeps the page
+  // safe if that order ever changes).
+  await connection();
   // Someone who is already signed in has nothing to do here.
   if (await getSessionUser()) goTo(safeRedirectPath((await searchParams).redirect));
   // A new site has no accounts: the first one is made with the setup link (src/server/setup.ts).

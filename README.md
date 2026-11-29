@@ -415,7 +415,7 @@ This is the short version. **[The deployment guide](https://pet-adopt.dev/docs/d
    pnpm migrate          # the same migrations on their own, any time
    ```
    - **Preview builds** on Vercel (`VERCEL_ENV` other than `production`) skip migrations, because a preview usually shares the production database. Set `MIGRATE_ON_PREVIEW=1` when previews have their own database.
-   - **Builds that can't reach the database** (a Docker image built without it): set `SKIP_BUILD_MIGRATE=1`, and run `pnpm migrate` before starting the server.
+   - **Builds that can't reach the database** (a Docker image built without it): set `SKIP_BUILD_MIGRATE=1`, and run `pnpm migrate` before starting the server. The build works with no database; its pages are rebuilt on their first request after the server starts.
 3. **Set the required variables.** In production the server refuses to start without them:
    - `BETTER_AUTH_SECRET`: at least 32 random characters (`openssl rand -hex 32`). Stored secrets (the SMTP password, provider and captcha keys) are encrypted with a key derived from it. Changing it means entering those secrets again.
    - `NEXT_PUBLIC_SERVER_URL`: your public address, such as `https://adopt.example.com`. Links in emails and share cards are built from it, and it is the only origin allowed to make signed-in requests.
@@ -428,7 +428,11 @@ This is the short version. **[The deployment guide](https://pet-adopt.dev/docs/d
 5. **Set up email** in Admin → Email (or with the `SMTP_*` variables), so invites, password resets and form notifications can go out.
 6. `pnpm build && pnpm start`, behind a reverse proxy you control (see Security defaults).
 
-**Caching:** pages refresh as soon as you publish, and also every 60 seconds.
+**Caching:**
+
+- **Pages** refresh as soon as you save a change in the admin or publish (the next visit shows it), and otherwise in the background about once a minute. They send `s-maxage=60, stale-while-revalidate=3540` for a CDN; a save does not reach a CDN's copy.
+- **Each server keeps its own cache.** With several servers, a save refreshes the one that handled it and the others catch up within about a minute.
+- **Uptime monitors** should watch `/health`. In production a signed-out request for an admin page answers 200, and the page sends the browser to the sign-in page.
 
 ## Security defaults
 
@@ -468,6 +472,7 @@ Run from the repo root.
 | `pnpm plugin:generate <folder> <name>` | Generate a plugin's migrations after changing its tables |
 | `pnpm check:schemas` | Fail if the SQLite and PostgreSQL schemas have drifted apart |
 | `pnpm check:backend` | End-to-end backend check against a throwaway database (see the script's header) |
+| `pnpm --filter @pet-adopt/web check:routes` | Check a running production build: status codes, cache headers and real 404s (see the script's header) |
 | `pnpm admin:reset-password <email>` | Set a new password (from `NEW_PASSWORD`), sign the account out everywhere and lift its lockout |
 | `pnpm --filter @pet-adopt/web admin:reset-2fa <email>` | Turn off two-factor for an account (for the last admin) |
 | `pnpm --filter @pet-adopt/web storage:check` | Check the upload storage settings with a test file |
@@ -490,6 +495,7 @@ Issues and pull requests are welcome.
 3. **If you touched the backend or a schema:**
    - Also run `pnpm check:backend`, ideally on both SQLite and PostgreSQL (the script's header explains how).
    - If you changed the schema, edit **both** schema files and commit the output of `pnpm db:generate`.
+   - If you changed a route, a layout or the public reads in `apps/web/src/lib/queries.ts`, build and start the site and run `pnpm --filter @pet-adopt/web check:routes` against it.
 4. **Keep the project self-contained.** New features should work with npm packages only, with no required outside service. Optional integrations (S3 storage, Turso, captcha) are fine when the default needs nothing.
 5. **Never put secrets in the repo.** `.env` is git-ignored; document new variables in `apps/web/.env.example`.
 

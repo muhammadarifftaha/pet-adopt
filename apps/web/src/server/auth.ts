@@ -213,6 +213,9 @@ function createAuth({ db, t, dialect }: Database, providers: GenericOAuthConfig[
 
 export type Auth = ReturnType<typeof createAuth>
 
+// checkedAt is performance.now(), not Date.now(): getAuth() runs inside page renders, where Next
+// (Cache Components) treats a wall-clock read as a value that changes per request and reports it.
+// A monotonic timer is fine there, and the recheck only needs elapsed time.
 type Holder = { promise?: Promise<Auth>; version?: string; checkedAt?: number }
 const holder = ((globalThis as { __petAdoptAuth?: Holder }).__petAdoptAuth ??= {})
 
@@ -222,7 +225,7 @@ async function build(): Promise<Auth> {
   const { providerConfigs, providersVersion } = await import('./auth-providers')
   const [configs, version] = await Promise.all([providerConfigs(), providersVersion()])
   holder.version = version
-  holder.checkedAt = Date.now()
+  holder.checkedAt = performance.now()
   // Everything Better Auth does runs with its requests held to public addresses (provider-guard.ts):
   // building it reads the providers' discovery documents, and its handler and API calls exchange
   // codes and read user info and signing keys at addresses an admin typed in.
@@ -237,8 +240,11 @@ async function build(): Promise<Auth> {
  * that saved them (forgetAuth), within PROVIDER_RECHECK_MS on the others.
  */
 export async function getAuth(): Promise<Auth> {
-  if (holder.promise && Date.now() - (holder.checkedAt ?? 0) > PROVIDER_RECHECK_MS) {
-    holder.checkedAt = Date.now()
+  const now = performance.now()
+  // Negative only when checkedAt came from another clock (a dev reload of older code): check then too.
+  const sinceCheck = now - (holder.checkedAt ?? Number.NEGATIVE_INFINITY)
+  if (holder.promise && (sinceCheck > PROVIDER_RECHECK_MS || sinceCheck < 0)) {
+    holder.checkedAt = now
     try {
       const { providersVersion } = await import('./auth-providers')
       if ((await providersVersion()) !== holder.version) holder.promise = undefined

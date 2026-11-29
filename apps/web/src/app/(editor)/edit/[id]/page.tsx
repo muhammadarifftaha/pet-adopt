@@ -15,7 +15,9 @@ import { getSessionUser } from '@/server/session'
 
 import { PageEditor } from './PageEditor'
 
-export const dynamic = 'force-dynamic'
+// Per request, and may wait for its data: see `instant` in the root layout.
+export const instant = false
+
 export const metadata: Metadata = { title: 'Page builder', robots: { index: false, follow: false } }
 
 export default async function EditPage({ params }: { params: Promise<{ id: string }> }) {

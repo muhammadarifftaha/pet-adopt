@@ -18,6 +18,9 @@ import { DELETION_GRACE_DAYS, isLastActiveAdmin } from '@/server/users'
 
 import { AccountForms } from './AccountForms'
 
+// Per request, and may wait for its data: see `instant` in the root layout.
+export const instant = false
+
 export const metadata = { title: 'Account' }
 
 export default async function AccountPage({ searchParams }: { searchParams: Promise<{ connected?: string | string[]; error?: string | string[] }> }) {

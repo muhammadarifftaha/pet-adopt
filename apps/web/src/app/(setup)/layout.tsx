@@ -9,6 +9,11 @@ import { getSettings, siteIcons } from "@/lib/queries";
 import "@pet-adopt/ui/globals.css";
 import "../(frontend)/fonts";
 
+// Cache Components: the setup screens are drawn per request (the setup key, the session, the
+// database) and may wait for it. Without this the build refuses the route. The page repeats it only
+// to keep `next dev`'s per-page check quiet.
+export const instant = false;
+
 export async function generateMetadata(): Promise<Metadata> {
   return {
     title: { default: "Set up your site", template: "%s | Setup" },
@@ -20,6 +25,7 @@ export async function generateMetadata(): Promise<Metadata> {
 }
 
 export default async function SetupLayout({ children }: { children: React.ReactNode }) {
+  // Only cached reads in this layout: it never reads the request itself (the page does).
   const settings = await getSettings();
   return (
     // suppressHydrationWarning: the saved light/dark mode may be set on <html> before hydration.
