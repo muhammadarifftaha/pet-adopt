@@ -126,6 +126,10 @@ The token is stored encrypted and never shown again. The plugin checks it by rea
 
 Connecting a different account also forgets the pinned posts: pins belong to the account.
 
+### On a public demo
+
+On a site running as [the public demo](https://pet-adopt.dev/docs/developers/contributing/demo) (`host().isDemo()`), connecting an account, saving app keys, refreshing and pinning are refused: every visitor shares the admin there, and one visitor's account would show on everyone's pages.
+
 ## The block
 
 Add **Instagram feed** to a page in the page builder. Every part can be shown or hidden.
