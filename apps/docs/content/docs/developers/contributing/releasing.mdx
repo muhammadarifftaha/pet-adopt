@@ -1,9 +1,9 @@
 ---
 title: Releasing
-description: The maintainers' runbook for publishing the npm packages, tagging the release and writing the GitHub release.
+description: "The maintainers' runbook for releasing: the release pull request, and what the publish workflow does when it is merged."
 ---
 
-The maintainers' runbook for publishing Pet Adopt's npm packages, tagging the release and writing the GitHub release.
+The maintainers' runbook for releasing Pet Adopt: a release is a pull request that raises the version and dates the changelog. Merging it publishes the npm packages, tags the commit and writes the GitHub release.
 
 ## What gets published
 
@@ -31,7 +31,7 @@ The maintainers' runbook for publishing Pet Adopt's npm packages, tagging the re
 
 [`CHANGELOG.md`](https://github.com/muhammadarifftaha/pet-adopt/blob/main/CHANGELOG.md) lists what changed in each release, newest first, in the [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) format.
 
-- **Each release has a section** headed with its version and date. Until it is released, the heading reads `## X.Y.Z (not released yet)`.
+- **Each release has a section** headed with its version and date, as `## 0.2.0 (29 Nov 2026)`: day, the month's first three letters, year. The publish workflow refuses any other heading. Until the release pull request, changes collect under `## Unreleased`.
 - **Anything that needs action** from people who update goes under **Upgrading** in that release.
 - **The GitHub release** carries that version's section as its notes.
 
@@ -45,7 +45,7 @@ Read this before every publish.
 - **A published tarball is public at once.** Mirrors copy it within minutes. Treat a secret that was published as leaked, even after an unpublish.
 - **A pushed tag that people have fetched** should not be moved. Fix forward with a new version.
 
-The dry run exists so that none of this is needed. Run it every time.
+Merging a release pull request starts the publish, so the checks happen before the merge: CI checks the release rules and packs the three packages on the pull request, with the same checks a publish runs. The approval the publish waits for is the last look before anything reaches npm.
 
 ## One-time setup on npmjs.com
 
@@ -67,11 +67,9 @@ Do this once, before the first release.
 
 5. **The `release` environment on GitHub.** In the repository's **Settings**, open **Environments** and check that `release` exists with:
 
-   - **Required reviewers:** the maintainers who may approve a publish.
-   - **Prevent self-review** off while there is a single maintainer; otherwise nobody can approve your own run.
+   - **Required reviewers:** the maintainers who may approve a publish. Keep them: a release then stops after **Pack and check** and waits for one approval for all three packages. Read the packed file list and the digests in that job before you approve. A dry run never asks.
+   - **Prevent self-review** off while there is a single maintainer; otherwise nobody can approve your own run. With one maintainer, **Allow administrators to bypass** can stay on; switch it off once there are two.
    - **Deployment branches and tags:** selected branches, `main` only.
-
-   A real publish then stops after **Pack and check** and waits for an approval. Read the packed file list and the tarball digest in that job before you approve. A dry run never asks.
 
 6. **After that, publish only through the workflow.** It uses npm's trusted publishing, so no npm token is stored in the repository. Once the workflow has published successfully, set each package to require two-factor and refuse tokens, in the same settings page.
 
@@ -80,7 +78,7 @@ Do this once, before the first release.
 Work on a branch from `main`, with a clean working tree.
 
 1. **Set the version** in every `package.json` listed under [Versions](#versions).
-2. **Write the changelog entry** in [`CHANGELOG.md`](https://github.com/muhammadarifftaha/pet-adopt/blob/main/CHANGELOG.md): rename the "not released yet" heading to the version and the date. Put anything that needs action under **Upgrading**.
+2. **Write the changelog entry** in [`CHANGELOG.md`](https://github.com/muhammadarifftaha/pet-adopt/blob/main/CHANGELOG.md): rename `## Unreleased` to the version and the date (`## 0.2.0 (29 Nov 2026)`). Put anything that needs action under **Upgrading**.
 3. **Run the checks,** from the repository root:
 
    ```bash
@@ -126,28 +124,30 @@ Work on a branch from `main`, with a clean working tree.
 
    - **To check the styles for real,** delete the line `@source "../../../../plugins";` from `packages/ui/src/styles/globals.css` in the scratch clone first. Otherwise Tailwind still finds the class names in the plugins' source, and a missing `@source` line for `node_modules` would go unnoticed.
 
-6. **Merge to `main`** and wait for CI to pass.
-7. **Run the publish workflow's dry run for each package.** In GitHub, open **Actions**, choose **Publish packages** (`.github/workflows/publish-packages.yml`), and run it from `main` with **Dry run** left on, once for each of the three packages. It installs, typechecks, packs and checks the package, and publishes nothing. Read the list of files it prints, and the summary line with the version.
+6. **Open the release pull request** and wait for CI. Its **Release rules** step says "This commit releases X.Y.Z" when the rules hold (every versioned `package.json` on that version, a plain X.Y.Z, the dated changelog section), and fails with the reason otherwise. Its **Pack the npm packages** job packs and checks the three packages. Change the version only in a release pull request: any commit on `main` that changes it is a release.
+7. **Merge it with "Create a merge commit" or "Squash and merge", never "Rebase and merge".** A rebase puts the version change in an earlier commit, which CI does not run on, so nothing would be published (`main`'s later runs then warn that its version is not on npm). Merge nothing else until its CI on `main` has finished: the publish packs the release commit only if it is still `main`'s newest commit by then (see below).
 
-## The order of a release
+## What happens after the merge
 
-Publish in this order. Each step depends on the one before it.
+When CI passes on `main`, the **Publish packages** workflow (`.github/workflows/publish-packages.yml`) asks whether that commit is a release: a release is the commit that raises the project's version (`.github/scripts/release-plan.cjs`). Any other commit stops there, without asking you anything. A commit that lowers it, as reverting a release that was never published does, publishes nothing. For the release commit, the workflow:
 
-1. **`@pet-adopt/plugin-sdk`.** Both plugins take it as a peer dependency.
-2. **`@pet-adopt/plugin-form-builder`.**
-3. **`@pet-adopt/plugin-instagram-feed`.** The two plugins do not depend on each other; this order is only to keep it the same every time.
-4. **The git tag:**
+1. **Checks** the release rules again, that the version is newer than what npm has, that the commit was still `main`'s newest when its CI finished (so the commit packed, the tag and npm's provenance all name the same commit), and that the `release` environment still requires an approval. It stops with the reason if one fails.
+2. **Packs and checks** each package npm does not have yet, with the same checks as CI (`.github/scripts/check-package.cjs`), and prints each tarball's digest.
+3. **Waits for your approval,** once for the whole release, under **Review deployments** in the run. Read the packed file lists and digests in **Pack and check** first.
+4. **Publishes them in order:** `@pet-adopt/plugin-sdk` first (both plugins take it as a peer dependency), then `@pet-adopt/plugin-form-builder`, then `@pet-adopt/plugin-instagram-feed`. Each file must have the digest the pack job printed, and say inside it that it is the package and version expected.
+5. **Tags the commit** `vX.Y.Z` and **creates the GitHub release**, with that version's section of `CHANGELOG.md` as its notes, marked as the latest.
 
-   ```bash
-   git tag vX.Y.Z
-   git push origin vX.Y.Z
-   ```
+Check each package's page on npmjs.com afterwards.
 
-5. **The GitHub release.** Create it from the tag, and paste that version's section of `CHANGELOG.md` as its notes.
+**If the release commit's CI does not pass,** the workflow's **Release waiting for CI** job fails with that message. If it was a flake and the commit is still `main`'s newest, re-run CI on it: the publish starts when it passes. Otherwise fix the problem in a new pull request (keeping the version) and publish by hand.
 
-For each package, run the publish workflow from `main` with **Dry run** switched off. It refuses a version that is already on npm. When **Pack and check** has passed, the run waits on the `release` environment: check its file list and digest, then approve it under **Review deployments**. After each one, check the package's page on npmjs.com before starting the next.
+**If `main` moved on** before the publish started (another merge landed first), the plan stops: publish by hand (below). That releases `main`'s newest commit, which carries the version.
 
-**If a step fails part-way,** stop. The packages already published stay published. Fix the problem, and publish the remaining packages at the same version if they were never published. If a published package is itself wrong, bump every package to the next patch version and start the order again.
+**If you reject the approval,** nothing is published, and a later merge does not try again. Fix what was wrong in a new pull request (the version stays the same, since it was never published), then publish by hand.
+
+**By hand:** in GitHub, open **Actions**, choose **Publish packages** and run it from `main`, for one package or **all**. **Dry run** is on unless you switch it off: it packs and checks, and publishes nothing. A real run of **all** applies the release rules to `main`'s newest commit, waits for the same approval, publishes what npm is missing, then tags and writes the release.
+
+**If a run fails part-way,** use **Re-run failed jobs** on that run (after 14 days the packed tarballs are gone: use **Re-run all jobs**). Packages already on npm are skipped, and the tag and the release are made only when missing. A published package that is itself wrong cannot be replaced: raise every package to the next patch version and release again.
 
 ## The first release
 
@@ -184,4 +184,4 @@ Then:
 - **Install from npm in a scratch site.** In a fresh clone, swap the workspace plugins for the published ones (see "Installing" in each plugin's README), then build, start and open the admin. This is the path site owners take.
 - **pnpm can hold back a brand-new version** for a while after it is published (its `minimumReleaseAge` setting). If a site does not pick up the new version, name it: `pnpm --filter @pet-adopt/web add @pet-adopt/plugin-form-builder@X.Y.Z`, and look at what `pnpm-lock.yaml` recorded.
 - **Check each package's page** on npmjs.com: the README, the version, and the provenance badge (the workflow publishes with `--provenance`).
-- **Open the next changelog section** (`## X.Y.Z (not released yet)`) when the next change lands.
+- **Open the next changelog section** (`## Unreleased`) when the next change lands. Do not raise the versions yet: that is the next release pull request.

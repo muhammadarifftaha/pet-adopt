@@ -49,6 +49,7 @@ Use **pnpm** only. From the repository root:
 ## Conventions
 
 - **Branch names** are `<type>/<topic>`: `feat/`, `fix/`, `hotfix/`, `chore/`, `docs/`, `refactor/`, then a short topic in lowercase with dashes.
-- Scripts live in `apps/web/scripts`, run with `tsx`, and load `.env` only through the package scripts.
+- Scripts live in `apps/web/scripts`, run with `tsx`, and load `.env` only through the package scripts. CI-only helpers are the exception: `.github/scripts`, plain Node with no dependencies.
+- **Releases** are a pull request that raises every version and dates the changelog; merging it starts the publish workflow, which waits for one approval. Change the version only in a release pull request.
 - CI actions are pinned to commit SHAs; pin any new one the same way.
 - Maintainers may keep longer working notes in `.claude/`, which is git-ignored.
