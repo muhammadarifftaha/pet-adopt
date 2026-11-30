@@ -4,7 +4,9 @@ What changed in each release, newest first. The format follows [Keep a Changelog
 
 **Versions:** the project is below 1.0, so a minor version (0.2.0) may need action from you when you update, and a patch version (0.1.1) never does. Anything that needs action is listed under **Upgrading** in that release. Each release is a git tag (`v0.1.0`), and the npm packages carry the same version number. To update a site, see [Updating](https://pet-adopt.dev/docs/developers/deployment/backups-and-updates#updating) in the deployment guide.
 
-## Unreleased
+## 0.3.0 (30 Nov 2026)
+
+A new site now starts with one command, `pnpm create pet-adopt`, and updates with another. The site can also run as a public demo.
 
 ### Starting and updating a site
 
@@ -37,6 +39,12 @@ What changed in each release, newest first. The format follows [Keep a Changelog
 
 - **`isUserError(error)` and `isValidationError(error)`** (`@pet-adopt/plugin-sdk`): use them in place of `instanceof UserError` / `instanceof ValidationError`. The site is compiled into several bundles that may each hold a copy of the classes, so `instanceof` can answer false for an error that is one. Nothing else changes: the classes, and plugins built against an earlier SDK, work as before. The form builder and the Instagram feed plugin use the two functions, so those plugin versions need an SDK with them.
 - **`host().isDemo()`** (`@pet-adopt/plugin-sdk`): whether the site runs as the public demo. The Instagram feed plugin uses it to refuse connecting an account, its app keys, refreshing and pins there, and the form builder to switch its spam protection off; those plugin versions need an SDK with it.
+
+### Upgrading
+
+- **The npm packages:** update them together. They share the version, and the plugins take `@pet-adopt/plugin-sdk` `^0.3.0` as a peer: `pnpm add @pet-adopt/plugin-form-builder@latest @pet-adopt/plugin-sdk@latest`.
+- **Plugin authors:** replace `instanceof UserError` and `instanceof ValidationError` with `isUserError(error)` and `isValidationError(error)`. The classes still work for throwing.
+- **A site that started as a clone** needs nothing new: `git pull`, `pnpm install`, `pnpm build`. `pnpm pet-adopt:update` is only for sites made with `pnpm create pet-adopt`.
 
 ## 0.2.0 (29 Nov 2026)
 

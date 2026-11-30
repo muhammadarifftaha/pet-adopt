@@ -1,6 +1,6 @@
 {
   "name": "create-pet-adopt",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "Start a new Pet Adopt site: pnpm create pet-adopt my-shelter",
   "license": "MIT",
   "repository": {
