@@ -472,7 +472,7 @@ Run from the repo root.
 | `pnpm db:generate` | Generate SQL migrations for both databases after changing the schema |
 | `pnpm migrate` | Apply pending migrations (the site's and the plugins') |
 | `pnpm plugin:generate <folder> <name>` | Generate a plugin's migrations after changing its tables |
-| `pnpm check:schemas` | Fail if the SQLite and PostgreSQL schemas have drifted apart |
+| `pnpm check:schemas` | Fail if the SQLite and PostgreSQL schemas have drifted apart, or the migrations are out of date order |
 | `pnpm check:backend` | End-to-end backend check against a throwaway database (see the script's header) |
 | `pnpm --filter @pet-adopt/web check:routes` | Check a running production build: status codes, cache headers and real 404s (see the script's header) |
 | `pnpm --filter @pet-adopt/web check:demo` | Check demo mode (`PET_ADOPT_DEMO=1`, the public demo): no services needed |

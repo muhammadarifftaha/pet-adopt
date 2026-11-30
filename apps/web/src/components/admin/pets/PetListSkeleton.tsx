@@ -51,9 +51,11 @@ export function PetCardSkeleton({ index = 0 }: { index?: number }) {
           />
         </CardDescription>
       </CardHeader>
-      <CardFooter className="flex justify-end gap-2">
-        <Skeleton className="h-8 w-16" />
-        <Skeleton className="h-8 w-20" />
+      {/* Wraps where PetCard's two buttons do (about 71 and 87 px wide), so a narrow card keeps its
+          height when the data arrives. */}
+      <CardFooter className="flex flex-wrap justify-end gap-2">
+        <Skeleton className="h-8 w-[4.5rem] shrink-0" />
+        <Skeleton className="h-8 w-[5.5rem] shrink-0" />
       </CardFooter>
     </Card>
   );

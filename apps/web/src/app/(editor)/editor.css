@@ -117,6 +117,9 @@ html[data-follow-mode][data-mode='dark'] {
   background: var(--puck-color-white); color: var(--puck-color-text); font: inherit; font-size: 14px;
 }
 
+/* Why a picker's list did not load (a plugin that is not set up yet). */
+.pet-picker-note { margin: 6px 0 0; font-size: 13px; line-height: 1.4; color: var(--puck-color-text); overflow-wrap: anywhere; }
+
 /* The email builder (/edit/email/<id>): the placeholder list in the root's sidebar, the "send test"
    field in the header, and the list of problems a save found. */
 .email-placeholder-help { font-size: 13px; line-height: 1.5; color: var(--puck-color-text); }

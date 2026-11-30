@@ -27,7 +27,7 @@ Use **pnpm** only. From the repository root:
 
 - `pnpm dev`, `pnpm build`
 - `pnpm typecheck`, `pnpm lint`: run both before finishing a change.
-- `pnpm check:schemas`: fails when the two database schemas drift apart.
+- `pnpm check:schemas`: fails when the two database schemas drift apart, or the migrations are out of date order.
 - `pnpm --filter @pet-adopt/web check:demo`: checks demo mode; needs no database.
 - `pnpm check:backend`: end-to-end checks of the data layer. Its script header lists what it needs; run it on SQLite and PostgreSQL after a data-layer change.
 - `pnpm db:generate`, `pnpm migrate`, `pnpm seed`
