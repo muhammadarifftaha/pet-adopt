@@ -13,7 +13,10 @@ What changed in each release, newest first. The format follows [Keep a Changelog
 ### Fixed
 
 - A plugin's screens could fail with "This plugin storage does not belong to any plugin" until the server restarted, after a public page and then a sign-in request were the first things a new server answered.
+- **Sign-in providers:** the check that refuses private addresses at the connection puts itself back when something replaces `globalThis.fetch` after it was installed (Next's development server does on a reload, and so can a monitoring library), and refuses every provider request when it cannot. It was installed once per process before, so a replacement could remove it without notice. Production servers were not affected unless other code replaced `fetch`.
 - The pet form showed the Timeline card under every tab; it now sits at the end of the Photos and story tab.
+- Two processes opening a new local SQLite database at the same moment (the server and `pnpm seed` or `pnpm migrate`, say) no longer leave one of them failing with "table `accounts` already exists": the one that lost looks again and finds the migrations already run.
+- On SQLite, a plugin's migrations now run with foreign keys off, as the site's own always did. A plugin migration that rebuilds a table would otherwise have deleted every row pointing at it (a form's responses when the forms table is rebuilt). No plugin released so far has such a migration.
 
 ### Plugins
 
