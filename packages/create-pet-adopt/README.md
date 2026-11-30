@@ -89,7 +89,7 @@ That runs `pnpm dlx create-pet-adopt@latest update`, which moves the site from t
 
 - **To one release, not the newest:** `pnpm dlx create-pet-adopt@X.Y.Z update`.
 - **It refuses** when the folder is not a git repository, when there are uncommitted changes, and when the site does not record its release (`petAdopt.version` in `package.json`, and `.pet-adopt/template.json`). Nothing is changed then.
-- **Exit code:** 0 when done, 2 when a conflict was left for you to resolve, 1 when it refused and changed nothing, 3 when it stopped part of the way or `pnpm install` failed (the output says how to go on).
+- **Exit code:** 0 when done, 2 when a conflict was left for you to resolve (with `--dry-run`: when one would be), 1 when it refused and changed nothing, 3 when it stopped part of the way or `pnpm install` failed (the output says how to go on).
 - **A file the release added where you have your own,** or a picture both changed, is not merged: yours stays, and the release's is written beside it as `<name>.pet-adopt-new`.
 
 ## The first day of a release

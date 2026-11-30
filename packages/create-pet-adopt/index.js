@@ -74,8 +74,8 @@ Options
                            downloaded from npm, and only when a file needs merging
   -h, --help               Show this
 
-Exit code: 0 when done (or for a dry run), 2 when a conflict was left for you to resolve,
-1 when the update was refused and nothing was changed, 3 when it stopped part of the way or
+Exit code: 0 when done, 2 when a conflict was left for you to resolve (with --dry-run: when
+one would be), 1 when the update was refused and nothing was changed, 3 when it stopped part of the way or
 pnpm install failed (the output says how to go on).
 `
 
@@ -904,8 +904,9 @@ async function update(args) {
   }
   console.log(`\nWhat changed in Pet Adopt: ${PROJECT_URL}/blob/main/CHANGELOG.md`)
   if (!would) console.log('Nothing was committed. Review with `git status` and `git diff`, then commit.')
-  // 2 only when a conflict was written; a dry run wrote nothing.
-  if (report.conflicts.length && !would) process.exitCode = 2
+  // 2 for a conflict, written or (in a dry run) only foreseen, so a script can ask before updating.
+  // A failed install keeps its 3.
+  if (report.conflicts.length && !process.exitCode) process.exitCode = 2
 }
 
 // A folder that is really called "update" can be given as ./update.

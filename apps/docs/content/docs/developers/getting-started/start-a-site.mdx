@@ -154,7 +154,7 @@ Then it runs `pnpm install`.
 - **To one release, not the newest:** `pnpm dlx create-pet-adopt@X.Y.Z update`.
 - **It refuses,** and changes nothing, when the folder is not a git repository, when there are uncommitted changes, and when the site does not record its release.
 - **What the site records:** `petAdopt.version` in `package.json`, and `.pet-adopt/template.json` (the release's list of files, with a hash of each). Keep both committed and do not edit them by hand.
-- **Exit code:** 0 when done, 2 when a conflict was left for you to resolve, 1 when it refused.
+- **Exit code:** 0 when done, 2 when a conflict was left for you to resolve (with `--dry-run`: when one would be), 1 when it refused and changed nothing, 3 when it stopped part of the way or `pnpm install` failed.
 - **What each release changes** is in the [changelog](https://github.com/muhammadarifftaha/pet-adopt/blob/main/CHANGELOG.md). Anything that needs action from you is listed under **Upgrading**.
 
 ## Next steps
