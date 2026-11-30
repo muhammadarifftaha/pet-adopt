@@ -4,7 +4,7 @@ import { isDemo, notInDemo } from '@/lib/demo'
 import { recordActivity, recordArchivedSignIn, recordFailedSignIn } from '@/server/activity'
 import { ACCOUNT_ARCHIVED, getAuth } from '@/server/auth'
 import { forgetEmailChange } from '@/server/pending-links'
-import { UserError } from '@/server/result'
+import { isUserError } from '@/server/result'
 import { clearDemoCookie, getSessionUser } from '@/server/session'
 import { clearAttempts, guardPasswordChange, guardSignIn } from '@/server/throttle'
 
@@ -72,7 +72,7 @@ async function handle(request: Request) {
     try {
       ;({ keys } = await guardSignIn(email, request.headers))
     } catch (error) {
-      if (error instanceof UserError) return Response.json({ message: error.message }, { status: 429 })
+      if (isUserError(error)) return Response.json({ message: error.message }, { status: 429 })
       throw error
     }
     const response = await auth.handler(request)
@@ -101,7 +101,7 @@ async function handle(request: Request) {
       try {
         ;({ keys } = await guardPasswordChange(session.user.id))
       } catch (error) {
-        if (error instanceof UserError) return Response.json({ message: error.message }, { status: 429 })
+        if (isUserError(error)) return Response.json({ message: error.message }, { status: 429 })
         throw error
       }
       const response = await auth.handler(request)

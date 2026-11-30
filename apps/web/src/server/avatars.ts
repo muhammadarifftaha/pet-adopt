@@ -18,7 +18,7 @@ import sharp, { type Metadata } from 'sharp'
 import { getDatabase } from '@/db/client'
 
 import { MEDIA_PATH, mediaUrl } from './media-url'
-import { logError, ValidationError } from './result'
+import { isValidationError, logError, ValidationError } from './result'
 import { getStorage } from './storage'
 
 export const AVATAR_SIZE = 256
@@ -257,7 +257,7 @@ export async function adoptProviderPicture(userId: string, url: string | null, f
     await store(userId, await render(data, centre(width, height)))
     return true
   } catch (error) {
-    if (!(error instanceof ValidationError)) logError(error, 'could not use the provider picture')
+    if (!isValidationError(error)) logError(error, 'could not use the provider picture')
     return false
   }
 }

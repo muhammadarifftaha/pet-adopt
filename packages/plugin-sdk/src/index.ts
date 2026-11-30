@@ -532,6 +532,22 @@ export type FieldErrors = Record<string, string>
 
 export type ActionResult<T = void> = { ok: true; data: T } | { ok: false; error: string; fieldErrors?: FieldErrors }
 
+// The site is compiled into several bundles (pages, route handlers, server actions), and each may
+// hold its own copy of this module, so an error thrown through one copy is not `instanceof` another
+// copy's class. Recognise these errors with `isUserError` / `isValidationError`, never `instanceof`.
+// A copy is known by the mark its constructor leaves, or (a copy from an SDK released before the
+// mark) by being a real Error whose `name` the constructor set. Keep `name` as it is in a subclass.
+const USER_ERROR = Symbol.for('pet-adopt.user-error')
+const VALIDATION_ERROR = Symbol.for('pet-adopt.validation-error')
+
+const mark = (error: Error, key: symbol) => Object.defineProperty(error, key, { value: true })
+const marked = (error: Error, key: symbol) => (error as unknown as Record<symbol, unknown>)[key] === true
+
+function isFieldErrors(value: unknown): value is FieldErrors {
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) return false
+  return Object.values(value).every((message) => typeof message === 'string')
+}
+
 /** One or more fields are invalid. Safe to show to the user. */
 export class ValidationError extends Error {
   constructor(
@@ -540,6 +556,7 @@ export class ValidationError extends Error {
   ) {
     super(message)
     this.name = 'ValidationError'
+    mark(this, VALIDATION_ERROR)
   }
 }
 
@@ -548,7 +565,27 @@ export class UserError extends Error {
   constructor(message: string) {
     super(message)
     this.name = 'UserError'
+    mark(this, USER_ERROR)
   }
+}
+
+/**
+ * Whether `error` is a `UserError` (or a subclass), from this copy of the SDK or another one. Use
+ * it in place of `instanceof UserError`. A `ValidationError` is not a `UserError`.
+ */
+export function isUserError(error: unknown): error is UserError {
+  if (error instanceof UserError) return true
+  return error instanceof Error && (marked(error, USER_ERROR) || error.name === 'UserError')
+}
+
+/**
+ * Whether `error` is a `ValidationError`, from this copy of the SDK or another one. Use it in place
+ * of `instanceof ValidationError`.
+ */
+export function isValidationError(error: unknown): error is ValidationError {
+  if (error instanceof ValidationError) return true
+  if (!(error instanceof Error) || !(marked(error, VALIDATION_ERROR) || error.name === 'ValidationError')) return false
+  return isFieldErrors((error as { fieldErrors?: unknown }).fieldErrors)
 }
 
 // --- Host services -------------------------------------------------------------------------

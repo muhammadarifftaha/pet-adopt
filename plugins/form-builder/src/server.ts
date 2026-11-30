@@ -3,7 +3,7 @@
 // these through ./actions.ts; check:backend calls them directly.
 import { createHash } from 'node:crypto'
 
-import { accessPermission, can, csvCell, foldText, host, UserError, ValidationError, type EmailTemplateUse, type Role } from '@pet-adopt/plugin-sdk'
+import { accessPermission, can, csvCell, foldText, host, isUserError, UserError, ValidationError, type EmailTemplateUse, type Role } from '@pet-adopt/plugin-sdk'
 import { and, asc, desc, eq, inArray, isNull, sql } from 'drizzle-orm'
 
 import {
@@ -203,7 +203,7 @@ export async function loadFormBlock(props: Record<string, unknown>): Promise<For
   } catch (error) {
     // A UserError here is "the plugin's tables are not set up": the admin screens say so already.
     // While the site is being built there is often no database: nothing worth logging.
-    if (!(error instanceof UserError) && process.env.NEXT_PHASE !== 'phase-production-build') host().logError(error, 'form-builder: loading a form for a page')
+    if (!isUserError(error) && process.env.NEXT_PHASE !== 'phase-production-build') host().logError(error, 'form-builder: loading a form for a page')
     return null
   }
 }
@@ -466,7 +466,7 @@ export async function confirmToVisitor(form: FormRecord, answers: FormAnswer[], 
     await host().consumeAttempt(`form-builder:confirm:${hash}`, CONFIRM_ADDRESS_RULE)
     if (client) await host().consumeAttempt(`form-builder:confirm-ip:${client}`, CONFIRM_CLIENT_RULE)
   } catch (error) {
-    if (error instanceof UserError) return false
+    if (isUserError(error)) return false
     host().logError(error, `form-builder: could not check the confirmation limits for form ${form.id}`)
     return false
   }

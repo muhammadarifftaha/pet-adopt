@@ -26,7 +26,7 @@ import { eq } from 'drizzle-orm'
 
 import { getDatabase } from '@/db/client'
 
-import { logError, UserError } from './result'
+import { isUserError, logError, UserError } from './result'
 
 export type Throttle = { max: number; windowMs: number }
 
@@ -252,7 +252,7 @@ export async function guardResetRequest(email: unknown, headers: Headers): Promi
     await consumeAttempt(`pwreset:email:${emailDigest(email)}`, RESET_EMAIL_RULE)
     return true
   } catch (error) {
-    if (error instanceof UserError) return false
+    if (isUserError(error)) return false
     throw error
   }
 }

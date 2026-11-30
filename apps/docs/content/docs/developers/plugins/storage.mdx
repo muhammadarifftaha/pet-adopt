@@ -90,7 +90,7 @@ Until a plugin's migrations have run:
 
 - its screens show a notice that says what to run;
 - its dashboard cards are left out;
-- `storage.open()` throws a `UserError` with a message for the owner;
+- `storage.open()` throws a `UserError` with a message for the owner (recognise it with `isUserError`);
 - its block loaders give no data, so its blocks show what they show without data;
 - the server prints a warning when it starts.
 

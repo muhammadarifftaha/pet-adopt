@@ -63,6 +63,19 @@ Inside `host().run`:
 | `UserError` | `{ ok: false, error }` with its message |
 | Anything else | A general failure. The error is logged on the server |
 
+To tell these errors apart in a `catch`, use **`isUserError(error)`** and **`isValidationError(error)`**, not `instanceof`. The site is compiled into several bundles, and each may hold its own copy of the classes, so an error thrown by the site (by `storage.open()` or a `host()` service, say) can fail `instanceof UserError` in your plugin although it is one.
+
+```ts
+try {
+  return await loadFeed()
+} catch (error) {
+  if (!isUserError(error)) host().logError(error, 'my-plugin: loading the feed')
+  return null
+}
+```
+
+A `ValidationError` is not a `UserError`. A class of your own that extends `UserError` is recognised too.
+
 Rules:
 
 - **Messages are shown to people.** Write them for the person, and put no secret or internal detail in them.

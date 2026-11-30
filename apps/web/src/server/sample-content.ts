@@ -17,7 +17,7 @@ import { mix, resolveTheme } from '@/lib/theme'
 
 import { deletePage, publishPage, savePageDetails, archivePage } from './pages'
 import { deletePet, savePet } from './pets'
-import { logError, UserError } from './result'
+import { isUserError, logError } from './result'
 import { getSettings } from './settings'
 import { removeUpload, saveUpload } from './uploads'
 
@@ -341,7 +341,7 @@ export async function removeSampleContent(): Promise<{ pets: number; aboutPage: 
         await removeUpload(mediaId)
       } catch (error) {
         // Still in use somewhere else (the owner put it on a page): it stays, as it should.
-        if (error instanceof UserError) continue
+        if (isUserError(error)) continue
         logError(error, `Could not remove the placeholder picture ${mediaId}`)
         left.push(`the placeholder picture for ${pet.name}`)
       }

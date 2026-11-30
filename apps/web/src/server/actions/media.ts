@@ -4,7 +4,7 @@ import { assertNotDemo } from '@/lib/demo'
 
 import { changedFields, quoted, recordActivity, type Actor } from '../activity'
 import { getMedia, getMediaByIds, listMedia, loadLayoutTexts, mediaUsage, updateMediaDetails } from '../media'
-import { assertId, logError, run, UserError, ValidationError, type ActionResult } from '../result'
+import { assertId, isUserError, logError, run, ValidationError, type ActionResult } from '../result'
 import { requirePermission } from '../session'
 import type { MediaItem } from '../types'
 import { removeUpload, saveUpload } from '../uploads'
@@ -102,7 +102,7 @@ export async function deleteManyMediaAction(ids: number[]): Promise<ActionResult
       } catch (error) {
         // Keep going whatever the error: the images before this one are already gone, so the answer
         // must still list them (and the screen refresh its grid).
-        if (error instanceof UserError) failed.push({ id, message: error.message })
+        if (isUserError(error)) failed.push({ id, message: error.message })
         else {
           logError(error, `Could not delete image ${id}`)
           failed.push({ id, message: 'Could not be deleted because of a server problem. Try again.' })
