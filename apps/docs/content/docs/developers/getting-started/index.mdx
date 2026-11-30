@@ -1,9 +1,13 @@
 ---
 title: Quick start
-description: Install Pet Adopt, start its local services and run it on your machine.
+description: Clone the Pet Adopt repository, start its local services and run it on your machine.
 ---
 
-A site starts as a clone of the repository. This page gets one running on your own machine, with a local database, upload storage and a test inbox.
+This page runs Pet Adopt from a clone of its repository, with a local database, upload storage and a test inbox. That is the way to work on Pet Adopt itself, or to try it from source.
+
+<Callout title="Starting a site of your own?">
+Use `pnpm create pet-adopt` instead: see [Start a site](./start-a-site.mdx). It gives you the same app as one package, in a repository of your own, with a command to update it later. The local services, the settings and the first account work as described here; only the folders differ (a site has no `apps/web`).
+</Callout>
 
 ## Requirements
 
@@ -13,7 +17,7 @@ A site starts as a clone of the repository. This page gets one running on your o
 
 ## Install and run
 
-Clone the repository (or your fork of it, if you want your own copy on GitHub), then:
+Clone the repository (or your fork of it, if you mean to send changes), then:
 
 ```bash
 git clone <your-fork-url> pet-adopt
@@ -68,7 +72,7 @@ The storage keys in `docker-compose.yml` only work for that local server. Never 
 - **Uploads:** they always go to S3-compatible storage, never to the server's disk. In development that is the Garage server. To confirm it works:
 
   ```bash
-  pnpm --filter @pet-adopt/web storage:check
+  pnpm storage:check
   ```
 
 - **Email:** in development, mail goes to Mailpit. It accepts any mail (and any user name and password) on port 1025 and shows it at http://localhost:8025. Point **Admin → Email → Sending** at it: server `localhost`, port `1025`, encryption **None**. Or set it in `apps/web/.env`:

@@ -1,6 +1,6 @@
 ---
 title: Packaging and local development
-description: Publishing a plugin to npm, what a site does to install it, developing a plugin in a site, and the checklist before publishing.
+description: Publishing a plugin to npm, what a site does to install it, developing a plugin in the repository, and the checklist before publishing.
 ---
 
 ## Packaging for npm
@@ -64,28 +64,28 @@ A plugin with tables includes `schema` and `migrations.ts` as well, with `"rootD
 - **A block has its own entry point** (`./block` above), because the browser loads it. Keep it out of the main entry's exports. See [The two halves](./blocks.mdx#the-two-halves).
 - **Clear `dist` first.** `build:package` deletes `dist` before `tsc` runs, as the packages in the repository do, so a file removed from the source is not shipped from an older build.
 - **Peer dependencies:** the SDK and `@pet-adopt/ui` must be peer dependencies, so the plugin uses the site's copies. Add `drizzle-orm` when the plugin has tables, and `next` when it imports from `next/...`. List the same packages under `devDependencies` to build against. Inside the repository the SDK peer is written `workspace:^`, which pnpm turns into `^<version>` when it packs.
-- **`@pet-adopt/ui`** is only needed by a plugin whose screens use it. It is not on npm: it is a workspace package inside every site (`packages/ui`). So a plugin that uses it must be built inside a workspace that has it, which means a site or the Pet Adopt repository (see [Local development](#local-development)). Write its version as a wide range (`>=0.1.0`), not the current release: each site keeps the copy it started with, so a narrow range would warn on every older site. Also mark it optional (`"peerDependenciesMeta": { "@pet-adopt/ui": { "optional": true } }`): it is never on npm, so a required peer would warn on every install.
+- **`@pet-adopt/ui`** is only needed by a plugin whose screens use it. It is not on npm: every site has its own copy as source (the `ui/` folder of a created site, `packages/ui` in the repository). So a plugin that uses it must be built inside a workspace that has it, which means the Pet Adopt repository (see [Local development](#local-development)). Write its version as a wide range (`>=0.1.0`), not the current release: each site keeps the copy it started with, so a narrow range would warn on every older site. Also mark it optional (`"peerDependenciesMeta": { "@pet-adopt/ui": { "optional": true } }`): it is never on npm, so a required peer would warn on every install.
 - **README and LICENSE:** npm adds them to the package whatever `files` says. Say in the README how a site installs the plugin (next section).
 - **Check the result:** `pnpm pack --pack-destination <folder>` writes the tarball without publishing it. Look inside for `dist/`, for every address in `exports`, and for `'use client'` and `'use server'` on the first line of the files that had them.
 
 ### What the site adds
 
-A site that installs an npm plugin does up to five things. Your README should list the ones your plugin needs:
+A site that installs an npm plugin does up to five things, in its own folder (a site made with `pnpm create pet-adopt`: see [Start a site](../getting-started/start-a-site.mdx)). Your README should list the ones your plugin needs:
 
-1. **Install it** into the web app, from the site's root folder: `pnpm --filter @pet-adopt/web add <package>`.
-2. **List the plugin** in `apps/web/pet-adopt.config.ts`.
-3. **List its blocks,** if it has any, in `apps/web/pet-adopt.blocks.ts`, imported from the block entry point.
-4. **Tell Tailwind to read it,** if it has admin screens. Tailwind does not look in `node_modules` by itself. `packages/ui/src/styles/globals.css` lists what it reads, as `@source` lines.
+1. **Install it, together with the SDK:** `pnpm add <package>@latest @pet-adopt/plugin-sdk@latest`. Adding both in one command keeps the plugin and the SDK on the same release.
+2. **List the plugin** in `pet-adopt.config.ts`.
+3. **List its blocks,** if it has any, in `pet-adopt.blocks.ts`, imported from the block entry point.
+4. **Tell Tailwind to read it,** if it has admin screens. Tailwind does not look in `node_modules` by itself. `ui/src/styles/globals.css` lists what it reads, as `@source` lines.
    - **A package named `@pet-adopt/plugin-*`** is covered already, by this line:
 
      ```css
-     @source "../../../../apps/web/node_modules/@pet-adopt/plugin-*/dist";
+     @source "../../../node_modules/@pet-adopt/plugin-*/dist";
      ```
 
    - **A plugin with any other name** needs a line of its own beside it:
 
      ```css
-     @source "../../../../apps/web/node_modules/<package>/dist";
+     @source "../../../node_modules/<package>/dist";
      ```
 
    Without it, the plugin's screens lose every class that nothing else on the site uses.
@@ -97,9 +97,9 @@ Anything else the plugin needs belongs in its README as well. The Instagram feed
 
 A plugin kept as a folder works the same as one from npm, and needs no build. The site's Next.js compiles any dependency installed with `workspace:`, `link:` or `file:`.
 
-### In the repository, or in a site
+### In the repository
 
-A site starts as a clone of the Pet Adopt repository, so both have a `plugins/` folder that is already in `pnpm-workspace.yaml` and in the Tailwind `@source` lines.
+The Pet Adopt repository has a `plugins/` folder that is already in `pnpm-workspace.yaml` and in the Tailwind `@source` lines. A site made with `pnpm create pet-adopt` is a single package with no such folder: develop the plugin in a clone of the repository, then try it in a site as a packed file ([below](#trying-a-packed-plugin)).
 
 1. Make a folder under `plugins/`, with a `package.json` whose `exports` points at the source (`"./src/index.tsx"`, plus `"./block": "./src/block.tsx"` for a block). Copy [`plugins/adoption-tips`](https://github.com/muhammadarifftaha/pet-adopt/tree/main/plugins/adoption-tips) to start.
 2. Run `pnpm install` at the root, so the new package gets its dependencies.
@@ -122,7 +122,7 @@ A site starts as a clone of the Pet Adopt repository, so both have a `plugins/` 
 To try a plugin as a site would get it from npm, before publishing it:
 
 1. `pnpm pack --pack-destination <a scratch folder>` in the plugin's folder.
-2. In a site, `pnpm --filter @pet-adopt/web add <path to the .tgz>`.
+2. In a site, `pnpm add <path to the .tgz>`.
 
 A plugin installed from a tarball is compiled JavaScript, so it also needs an `@source` line for its `dist`, unless its name starts with `@pet-adopt/plugin-`.
 

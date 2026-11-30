@@ -21,11 +21,16 @@ const path = require('node:path')
 
 const root = path.resolve(__dirname, '..', '..')
 
-/** The npm packages, in publishing order: the plugins take the SDK as a peer dependency. */
+/**
+ * The four npm packages, in publishing order: the plugins take the SDK as a peer dependency, and
+ * create-pet-adopt goes last because the site template inside it names the SDK's version (a site
+ * made from it must find that version on npm).
+ */
 const PUBLISHED = [
   { dir: 'packages/plugin-sdk', name: '@pet-adopt/plugin-sdk' },
   { dir: 'plugins/form-builder', name: '@pet-adopt/plugin-form-builder' },
   { dir: 'plugins/instagram-feed', name: '@pet-adopt/plugin-instagram-feed' },
+  { dir: 'packages/create-pet-adopt', name: 'create-pet-adopt' },
 ]
 
 /** Everything that carries the project's version (the release runbook's list). */

@@ -1,5 +1,5 @@
 // Page builder blocks that plugins add (`definePluginBlock` in @pet-adopt/plugin-sdk, listed in
-// apps/web/pet-adopt.blocks.ts). Each one is turned into a Puck block here: its options become
+// pet-adopt.blocks.ts). Each one is turned into a Puck block here: its options become
 // fields, what its loader returns arrives in one render-only prop (`pluginData`, never saved), and
 // its `render` is called with checked options.
 //

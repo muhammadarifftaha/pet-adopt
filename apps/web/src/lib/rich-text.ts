@@ -6,7 +6,7 @@
 // tests all use the same rules. `validateRichText` does not just check: it BUILDS a new document
 // from the allowed parts, so nothing else (unknown nodes, marks or attributes) can get through.
 // The editor (components/admin/pets/form/RichTextField.tsx) offers exactly this set; a test keeps
-// the two in step (scripts/check-backend.ts).
+// the two in step (the project's check:backend).
 
 /** Visible characters allowed in the health notes (line breaks do not count). */
 export const HEALTH_NOTES_MAX_CHARS = 2000;

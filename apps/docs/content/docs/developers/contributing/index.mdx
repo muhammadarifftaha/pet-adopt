@@ -57,7 +57,7 @@ pnpm check:schemas
 
 ## Conventions
 
-- **pnpm only.** Add a dependency to the package that uses it, with `pnpm --filter <package> add <name>`, never at the root.
+- **pnpm only.** Add a dependency to the package that uses it, with `pnpm --filter <package> add <dependency>`, never at the root.
 - **Scripts** live in `apps/web/scripts`, run with `tsx`, and load `.env` only through the package scripts.
 - **CI actions are pinned to commit SHAs,** with the version in a comment. Pin any new one the same way.
 - **Versions in `package.json` are pinned on purpose.** Check the installed version before assuming an API.

@@ -3,7 +3,7 @@ title: Project structure
 description: Where the code lives, which packages are published, and how the pieces fit together.
 ---
 
-The repository is a pnpm workspace with [Turborepo](https://turborepo.com): several packages in one repository, with one install and tasks that run across all of them.
+The repository is a pnpm workspace with [Turborepo](https://turborepo.com): several packages in one repository, with one install and tasks that run across all of them. A site made with `pnpm create pet-adopt` is laid out differently, as one package: see [What a site holds](./start-a-site.mdx#what-a-site-holds).
 
 ## Layout
 
@@ -34,6 +34,7 @@ apps/web/                 The Next.js app, backend included
 apps/docs/                This documentation site
 packages/ui/              shadcn/ui components (Base UI), shared by the app and plugins
 packages/plugin-sdk/      What plugins import (definePlugin, host(), types). Imports nothing from the app
+packages/create-pet-adopt/  pnpm create pet-adopt: starts a site from apps/web and packages/ui, and updates one
 plugins/form-builder/     The form builder plugin
 plugins/instagram-feed/   The Instagram feed plugin (optional)
 plugins/adoption-tips/    A small example plugin (not published)
@@ -43,17 +44,18 @@ A **route group** is a folder in brackets, such as `(admin)`: it groups routes u
 
 ## Packages
 
-Three packages are published to npm from the repository:
+Four packages are published to npm from the repository:
 
 | Package | Folder | What it is |
 | --- | --- | --- |
 | `@pet-adopt/plugin-sdk` | [`packages/plugin-sdk`](https://github.com/muhammadarifftaha/pet-adopt/tree/main/packages/plugin-sdk) | Everything a plugin and a site's `pet-adopt.config.ts` and `pet-adopt.blocks.ts` import |
 | `@pet-adopt/plugin-form-builder` | [`plugins/form-builder`](https://github.com/muhammadarifftaha/pet-adopt/tree/main/plugins/form-builder) | The form builder plugin and its **Form** block |
 | `@pet-adopt/plugin-instagram-feed` | [`plugins/instagram-feed`](https://github.com/muhammadarifftaha/pet-adopt/tree/main/plugins/instagram-feed) | The Instagram feed plugin and its block |
+| `create-pet-adopt` | [`packages/create-pet-adopt`](https://github.com/muhammadarifftaha/pet-adopt/tree/main/packages/create-pet-adopt) | `pnpm create pet-adopt`: starts a new site and updates one. It carries the site's files |
 
-- **Not published:** the web app and `@pet-adopt/ui`. A site is a clone of the repository, so they are source you own. The example plugin ([`plugins/adoption-tips`](https://github.com/muhammadarifftaha/pet-adopt/tree/main/plugins/adoption-tips)) stays in the repository for plugin authors to copy.
+- **Not published as packages of their own:** the web app and `@pet-adopt/ui`. `create-pet-adopt` copies both into a new site, so they are source you own. The example plugin ([`plugins/adoption-tips`](https://github.com/muhammadarifftaha/pet-adopt/tree/main/plugins/adoption-tips)) stays in the repository for plugin authors to copy.
 - **Versions:** the packages share the project's version. [CHANGELOG.md](https://github.com/muhammadarifftaha/pet-adopt/blob/main/CHANGELOG.md) lists what changed, and [Releasing](../contributing/releasing.mdx) is the maintainers' guide to publishing them.
-- **Installing one in a site:** see [Plugins](../plugins/index.mdx).
+- **Installing a plugin in a site:** see [Add a plugin](./start-a-site.mdx#add-a-plugin).
 
 ## How the pieces fit
 

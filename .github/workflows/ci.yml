@@ -60,6 +60,10 @@ jobs:
       - run: pnpm lint
       - run: pnpm check:schemas
 
+      # Every instruction to add a plugin from npm installs the SDK in the same command.
+      - name: Plugin install instructions
+        run: node .github/scripts/check-plugin-installs.cjs
+
       # As a host's first build often is: no database yet. Pages fall back to empty content and must
       # still build, and the build must not create the SQLite file. The real build below replaces
       # this .next folder.
@@ -244,7 +248,7 @@ jobs:
       # Packing compiles the packages, which needs the workspace's own dependencies.
       - run: pnpm install --frozen-lockfile
 
-      # The three packages publish-packages.yml can send to npm, packed as they would be
+      # The SDK and the two plugins publish-packages.yml can send to npm, packed as they would be
       # published (each package's `prepack` builds dist/), outside the checkout.
       - name: Pack
         run: |
@@ -280,3 +284,92 @@ jobs:
           # The SDK has no runtime dependencies (its imports are types only): it must load alone.
           node --input-type=module -e "const sdk = await import(process.argv[1]); if (typeof sdk.definePlugin !== 'function' || typeof sdk.host !== 'function') { console.error('::error::@pet-adopt/plugin-sdk: definePlugin or host is missing from dist/index.js'); process.exit(1) }" "$RUNNER_TEMP/try/plugin-sdk/package/dist/index.js" || status=1
           exit "$status"
+
+  create:
+    name: Create a site
+    runs-on: ubuntu-latest
+    # Packs create-pet-adopt, makes a site with it, then type-checks, lints and builds that site.
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - run: pnpm install --frozen-lockfile
+
+      # The SDK first: the template's lockfile is made from the packed file (PET_ADOPT_PACKAGES),
+      # because its version is not on npm before a release.
+      - name: Pack the SDK and create-pet-adopt
+        run: |
+          mkdir -p "$RUNNER_TEMP/pack" "$RUNNER_TEMP/try"
+          (cd packages/plugin-sdk && pnpm pack --pack-destination "$RUNNER_TEMP/pack")
+          (cd packages/create-pet-adopt && PET_ADOPT_PACKAGES="$RUNNER_TEMP/pack" pnpm pack --pack-destination "$RUNNER_TEMP/pack")
+          ls -l "$RUNNER_TEMP/pack"
+          version=$(node -p "require('./packages/create-pet-adopt/package.json').version")
+          tar -xzf "$RUNNER_TEMP/pack/create-pet-adopt-$version.tgz" -C "$RUNNER_TEMP/try"
+          node .github/scripts/check-package.cjs packages/create-pet-adopt "$RUNNER_TEMP/try/package" create-pet-adopt
+
+      # Outside the checkout, so the site gets a repository of its own.
+      - name: Create a site
+        working-directory: ${{ runner.temp }}
+        run: |
+          git config --global user.name "CI"
+          git config --global user.email "ci@example.test"
+          node "$RUNNER_TEMP/try/package/index.js" site --yes --packages "$RUNNER_TEMP/pack"
+
+      - name: One commit, nothing left over, no settings file in it
+        working-directory: ${{ runner.temp }}/site
+        run: |
+          test "$(git rev-list --count HEAD)" -eq 1
+          test -z "$(git status --porcelain)"
+          test -f .env
+          if git ls-files --error-unmatch .env >/dev/null 2>&1; then echo "::error::.env is in the first commit."; exit 1; fi
+          test ! -e turbo.json
+          test ! -e CLAUDE.md
+
+      - name: Nothing of the project's own repository in the site
+        run: node packages/create-pet-adopt/scripts/scan-site.mjs "$RUNNER_TEMP/site" --git
+
+      - name: Typecheck, lint and schema check in the site
+        working-directory: ${{ runner.temp }}/site
+        run: |
+          pnpm typecheck
+          pnpm lint
+          pnpm check:schemas
+
+      # As in the main job: no database yet, and the build must not create the SQLite file.
+      - name: Build the site with no database
+        working-directory: ${{ runner.temp }}/site
+        env:
+          DATABASE_URL: file:./ci-no-database.db
+          SKIP_BUILD_MIGRATE: "1"
+        run: |
+          pnpm build
+          if [ -e ci-no-database.db ]; then echo "::error::The build created the SQLite file."; exit 1; fi
+
+      - name: Still clean, and nothing to update
+        working-directory: ${{ runner.temp }}/site
+        run: |
+          test -z "$(git status --porcelain)"
+          node "$RUNNER_TEMP/try/package/index.js" update --dry-run | tee "$RUNNER_TEMP/update.txt"
+          grep -q "Already on" "$RUNNER_TEMP/update.txt"
+
+      # git must not make up a name and email for the first commit.
+      - name: Without a git identity there is no commit
+        working-directory: ${{ runner.temp }}
+        run: |
+          mkdir empty-home
+          HOME="$RUNNER_TEMP/empty-home" XDG_CONFIG_HOME="$RUNNER_TEMP/empty-home" GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL=/dev/null \
+            node "$RUNNER_TEMP/try/package/index.js" site-no-identity --yes --no-install | tee "$RUNNER_TEMP/no-identity.txt"
+          cd site-no-identity
+          if git rev-parse --verify HEAD >/dev/null 2>&1; then echo "::error::A commit was made without a name and email."; exit 1; fi
+          test -n "$(git diff --cached --name-only)"
+          grep -q "git config --global user.name" "$RUNNER_TEMP/no-identity.txt"
+          grep -q "git config --global user.email" "$RUNNER_TEMP/no-identity.txt"

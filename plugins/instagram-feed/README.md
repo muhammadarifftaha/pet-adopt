@@ -14,40 +14,38 @@
 
 ## Installing
 
-> **In the Pet Adopt repository** it is already installed as a workspace package (see [In this repository](#in-this-repository)), so a site cloned from it has steps 1 to 3 done, step 4 happens with the usual `pnpm migrate` (or `pnpm build`), and step 5 is yours to do.
+> **In the Pet Adopt repository** it is already installed as a workspace package (see [In this repository](#in-this-repository)): steps 1 to 3 are done there, step 4 happens with the usual `pnpm migrate` (or `pnpm build`), and step 5 is yours to do. A site made with `pnpm create pet-adopt` starts without plugins: add it as below.
 
 ### From npm, in a site
 
-From the site's root folder:
+In the site's folder (a site made with `pnpm create pet-adopt`):
 
-**1. Add the package** to the web app:
+**1. Add the package,** together with the SDK:
 
 ```bash
-pnpm --filter @pet-adopt/web add @pet-adopt/plugin-instagram-feed
+pnpm add @pet-adopt/plugin-instagram-feed@latest @pet-adopt/plugin-sdk@latest
 ```
 
-`@pet-adopt/plugin-sdk` and `@pet-adopt/ui` are peer dependencies: the plugin uses the site's own copies, which every Pet Adopt site has. So are the packages the web app already installs (`next`, `react`, `react-icons` and `drizzle-orm`).
+The SDK is added in the same command so that the plugin and the SDK are always on the same release. `@pet-adopt/plugin-sdk` and `@pet-adopt/ui` are peer dependencies: the plugin uses the site's own copies (`@pet-adopt/ui` is the site's own `ui/` folder). So are the packages the site already installs (`next`, `react`, `react-icons` and `drizzle-orm`).
 
-**2. List the plugin** in `apps/web/pet-adopt.config.ts`: add the import, and add `instagramFeed()` to the list beside the plugins already there.
+**2. List the plugin** in `pet-adopt.config.ts`: add the import, and add `instagramFeed()` to the list beside any plugins already there.
 
 ```ts
 import { defineConfig } from '@pet-adopt/plugin-sdk'
-import { formBuilder } from '@pet-adopt/plugin-form-builder'
 import { instagramFeed } from '@pet-adopt/plugin-instagram-feed'
 
 export default defineConfig({
-  plugins: [formBuilder(), instagramFeed()],
+  plugins: [instagramFeed()], // keep the plugins already in the list
 })
 ```
 
-**3. List the block** in `apps/web/pet-adopt.blocks.ts`: add the import, and put `instagramFeedBlock` in the list beside the blocks already there (such as the form builder's `formBlock`). The page builder runs in the browser, so the block is imported from its own entry point, never from the plugin itself:
+**3. List the block** in `pet-adopt.blocks.ts`: add the import, and put `instagramFeedBlock` in the list beside any blocks already there (such as the form builder's `formBlock`). The page builder runs in the browser, so the block is imported from its own entry point, never from the plugin itself:
 
 ```ts
 import { defineBlocks } from '@pet-adopt/plugin-sdk'
-import { formBlock } from '@pet-adopt/plugin-form-builder/block'
 import { instagramFeedBlock } from '@pet-adopt/plugin-instagram-feed/block'
 
-export default defineBlocks([formBlock, instagramFeedBlock])
+export default defineBlocks([instagramFeedBlock]) // keep the blocks already in the list
 ```
 
 Both steps are needed: step 2 gives the screen, the dashboard card and what the block loads; step 3 puts the block in the page builder.
@@ -62,7 +60,7 @@ pnpm migrate
 - **PostgreSQL and hosted libSQL** need `pnpm migrate`. `pnpm build` runs it too.
 - **Before migrating:** until it has run, the plugin's screen explains what to run instead of failing, and the block shows nothing.
 
-**5. Allow Instagram's pictures.** Visitors' browsers load the pictures from Instagram's servers. A Pet Adopt site allows pictures from nowhere but itself until you say otherwise, so add Instagram's two picture hosts to the site's settings (`apps/web/.env`, or your host's environment variables):
+**5. Allow Instagram's pictures.** Visitors' browsers load the pictures from Instagram's servers. A Pet Adopt site allows pictures from nowhere but itself until you say otherwise, so add Instagram's two picture hosts to the site's settings (`.env`, or your host's environment variables):
 
 ```bash
 CSP_IMG_SRC="https://*.cdninstagram.com https://*.fbcdn.net"
@@ -72,15 +70,15 @@ CSP_IMG_SRC="https://*.cdninstagram.com https://*.fbcdn.net"
 - **Without it,** the grid shows empty squares and the browser's console names the blocked address.
 - **What it means for visitors:** their browsers contact Instagram's servers to load the pictures, so Instagram sees their address. Say so in your privacy policy.
 
-**The admin screen's styles** need nothing more in a Pet Adopt site: `packages/ui/src/styles/globals.css` already has the line that lets Tailwind read installed `@pet-adopt/plugin-*` packages:
+**The admin screen's styles** need nothing more in a Pet Adopt site: `ui/src/styles/globals.css` already has the line that lets Tailwind read installed `@pet-adopt/plugin-*` packages:
 
 ```css
-@source "../../../../apps/web/node_modules/@pet-adopt/plugin-*/dist";
+@source "../../../node_modules/@pet-adopt/plugin-*/dist";
 ```
 
 Without it the screen works but looks unstyled in places.
 
-**Removing the plugin:** take it out of `pet-adopt.config.ts` and its block out of `pet-adopt.blocks.ts` (then, if you like, `pnpm --filter @pet-adopt/web remove @pet-adopt/plugin-instagram-feed`). Its tables and data stay; pages that used the block simply stop showing it. `CSP_IMG_SRC` can go too.
+**Removing the plugin:** take it out of `pet-adopt.config.ts` and its block out of `pet-adopt.blocks.ts` (then, if you like, `pnpm remove @pet-adopt/plugin-instagram-feed`). Its tables and data stay; pages that used the block simply stop showing it. `CSP_IMG_SRC` can go too.
 
 ### In this repository
 
@@ -196,7 +194,7 @@ Changes are recorded in the activity log, naming fields but never keys or tokens
 
 Messages in quotes are the ones the plugin shows.
 
-- **The block is not in the page builder:** it is missing from `apps/web/pet-adopt.blocks.ts` (step 3), or the site was not restarted or rebuilt since.
+- **The block is not in the page builder:** it is missing from `pet-adopt.blocks.ts` (step 3), or the site was not restarted or rebuilt since.
 - **The block shows a note that no account is connected:** connect one on the plugin's screen. On PostgreSQL or hosted libSQL, also check that `pnpm migrate` has run.
 - **Empty squares where pictures should be:** the content security policy does not allow Instagram's picture hosts (step 5); the browser's console names the blocked address. Rebuild the site after changing the policy. If only older pictures are missing, press **Refresh now**: their addresses have expired.
 - **"Only Business and Creator accounts can be connected.":** it is a personal account. Switch it to a professional account in the Instagram app's settings and connect again.
