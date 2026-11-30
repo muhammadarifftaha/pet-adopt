@@ -1,4 +1,4 @@
-// Writes apps/web/.env for a new copy of the project, so a first start needs no hand editing.
+// Writes .env (beside .env.example) for a new copy of the project, so a first start needs no hand editing.
 //
 //   pnpm setup:env                  for local development
 //   pnpm setup:env --production     for a server: the storage keys are left for you to fill in
@@ -24,7 +24,9 @@ const stop = (message: string): never => {
 // Paths of the project come from where this script lives, so the folder it is started from does not matter.
 const appDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const example = path.join(appDir, '.env.example')
-const compose = path.join(appDir, '..', '..', 'docker-compose.yml')
+// docker-compose.yml sits beside .env.example, or two folders up when this folder is one package
+// of a larger workspace.
+const compose = [path.join(appDir, 'docker-compose.yml'), path.join(appDir, '..', '..', 'docker-compose.yml')].find((candidate) => existsSync(candidate)) ?? ''
 
 let production = false
 let file: string | null = null
@@ -42,7 +44,7 @@ for (let i = 0; i < args.length; i++) {
   } else stop(`Unknown option ${arg}. Usage: pnpm setup:env [--production] [--file <path>]`)
 }
 
-// pnpm runs package scripts inside apps/web and keeps the folder the command was typed in as INIT_CWD.
+// pnpm runs package scripts in the package's own folder and keeps the folder the command was typed in as INIT_CWD.
 const typedIn = process.env.INIT_CWD || process.cwd()
 const target = file ? path.resolve(typedIn, file) : path.join(appDir, '.env')
 
@@ -60,7 +62,7 @@ let text = set(readFileSync(example, 'utf8'), 'BETTER_AUTH_SECRET', randomBytes(
 
 if (!production) {
   // The development keys live in one place, docker-compose.yml, as the defaults of the storage server.
-  const source = existsSync(compose) ? readFileSync(compose, 'utf8') : ''
+  const source = compose ? readFileSync(compose, 'utf8') : ''
   const accessKey = source.match(/GARAGE_DEFAULT_ACCESS_KEY:\s*\$\{GARAGE_ACCESS_KEY:-(GK[0-9a-f]{24})\}/)?.[1]
   const secretKey = source.match(/GARAGE_DEFAULT_SECRET_KEY:\s*\$\{GARAGE_SECRET_KEY:-([0-9a-f]{64})\}/)?.[1]
   if (accessKey && secretKey) {

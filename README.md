@@ -24,7 +24,18 @@ Built with Next.js, Drizzle ORM, Better Auth, shadcn/ui and Puck. MIT-licensed.
 
 Requires Node.js 22.23.4 or newer (or 24.22.1+), [pnpm](https://pnpm.io), and Docker for the local services. Install and run the project with pnpm only; there is no npm lockfile.
 
-A site starts as a clone of this repository (a fork, if you want your own copy on GitHub):
+**To start a site of your own:**
+
+```bash
+pnpm create pet-adopt my-shelter
+cd my-shelter
+docker compose up -d garage mailpit   # upload storage and a test inbox
+pnpm dev
+```
+
+That makes a folder with the site as source code you own, a `.env` with a new secret, the packages installed, and a git repository with one commit. A site is one package with no plugins. Its own README, and [Start a site](https://pet-adopt.dev/docs/developers/getting-started/start-a-site) in the docs, say how to add a plugin and how to update it later (`pnpm pet-adopt:update`).
+
+**To work on Pet Adopt itself,** or to try it from source, clone this repository (your fork, if you mean to send changes):
 
 ```bash
 git clone <your-fork-url> pet-adopt
@@ -37,9 +48,11 @@ pnpm dev
 
 Open <http://localhost:3000>, then follow the setup link in the server's log (see below).
 
+The notes below name files as they are in this repository. In a created site the app is at the root of its folder: `.env` and `.env.example` are there, and the database file is `data/pet-adopt.db` inside it.
+
 - **Settings:** `pnpm setup:env` copies `apps/web/.env.example` to `apps/web/.env`, fills in a random `BETTER_AUTH_SECRET` and the development storage keys from `docker-compose.yml`, and never overwrites an existing file. `pnpm setup:env --production` leaves the storage keys for you to fill in. To do it by hand, copy the example file and follow its comments.
 - **Database:** local development uses a SQLite file (`data/pet-adopt.db` at the repo root, git-ignored). It creates and migrates its own schema on first start.
-- **Uploads:** they always go to S3-compatible storage, never to the server's disk. In development that is the Garage server in `docker-compose.yml`, a small single-node S3 server on port 9000. `pnpm --filter @pet-adopt/web storage:check` confirms it works.
+- **Uploads:** they always go to S3-compatible storage, never to the server's disk. In development that is the Garage server in `docker-compose.yml`, a small single-node S3 server on port 9000. `pnpm storage:check` confirms it works.
 - **Email:** in development, mail goes to Mailpit. It accepts any mail on port 1025 and shows it at <http://localhost:8025>; point Admin → Email at it.
 - **Secret:** `BETTER_AUTH_SECRET` is required in production. Keep the one `pnpm setup:env` made, or set your own long random string (`openssl rand -hex 32`).
 
@@ -127,6 +140,7 @@ apps/web/                 The Next.js app, backend included
 └── pet-adopt.config.ts   Which plugins the site uses
 packages/ui/              shadcn/ui components (Base UI), shared by the app and plugins
 packages/plugin-sdk/      What plugins import (definePlugin, host(), types). Imports nothing from the app
+packages/create-pet-adopt/  pnpm create pet-adopt: starts a site from apps/web and packages/ui, and updates one
 plugins/form-builder/     The form builder plugin
 plugins/instagram-feed/   The Instagram feed plugin (optional)
 plugins/adoption-tips/    A small example plugin (not published)
@@ -135,15 +149,16 @@ apps/docs/                The documentation site (Fumadocs): guides for admins a
 
 ### Packages
 
-Three packages are published to npm from this repository:
+Four packages are published to npm from this repository:
 
 | Package | npm | Folder | What it is |
 | --- | --- | --- | --- |
 | `@pet-adopt/plugin-sdk` | [![@pet-adopt/plugin-sdk on npm](https://img.shields.io/npm/v/@pet-adopt/plugin-sdk?label=npm)](https://www.npmjs.com/package/@pet-adopt/plugin-sdk) | [`packages/plugin-sdk`](packages/plugin-sdk) | Everything a plugin and a site's `pet-adopt.config.ts` and `pet-adopt.blocks.ts` import |
 | `@pet-adopt/plugin-form-builder` | [![@pet-adopt/plugin-form-builder on npm](https://img.shields.io/npm/v/@pet-adopt/plugin-form-builder?label=npm)](https://www.npmjs.com/package/@pet-adopt/plugin-form-builder) | [`plugins/form-builder`](plugins/form-builder) | The form builder plugin and its **Form** block |
 | `@pet-adopt/plugin-instagram-feed` | [![@pet-adopt/plugin-instagram-feed on npm](https://img.shields.io/npm/v/@pet-adopt/plugin-instagram-feed?label=npm)](https://www.npmjs.com/package/@pet-adopt/plugin-instagram-feed) | [`plugins/instagram-feed`](plugins/instagram-feed) | The Instagram feed plugin and its block |
+| `create-pet-adopt` | [![create-pet-adopt on npm](https://img.shields.io/npm/v/create-pet-adopt?label=npm)](https://www.npmjs.com/package/create-pet-adopt) | [`packages/create-pet-adopt`](packages/create-pet-adopt) | `pnpm create pet-adopt`: starts a new site, and updates one. It carries the site's files |
 
-- **Not published:** the web app and `@pet-adopt/ui`. A site is a clone of this repository, so they are source you own. The example plugin ([`plugins/adoption-tips`](plugins/adoption-tips)) stays here for plugin authors to copy.
+- **Not published as packages of their own:** the web app and `@pet-adopt/ui`. `create-pet-adopt` copies both into a new site, so they are source you own. The example plugin ([`plugins/adoption-tips`](plugins/adoption-tips)) stays here for plugin authors to copy.
 - **Versions:** the packages share the project's version. [CHANGELOG.md](CHANGELOG.md) lists what changed, and [the release runbook](https://pet-adopt.dev/docs/developers/contributing/releasing) is the maintainer's guide to publishing them.
 - **Installing one in a site:** see [Adding a plugin](#adding-a-plugin).
 
@@ -368,11 +383,11 @@ A plugin is an npm package or a local folder that depends only on `@pet-adopt/pl
 
 **[The plugin guide](https://pet-adopt.dev/docs/developers/plugins)** covers writing one in full, including [page builder blocks](https://pet-adopt.dev/docs/developers/plugins/blocks) (the two halves of a block, `pet-adopt.blocks.ts`, the block's options and the rules for `render` and `css`) and [packaging for npm](https://pet-adopt.dev/docs/developers/plugins/packaging). [`plugins/adoption-tips`](plugins/adoption-tips) is a small example, [`plugins/form-builder`](plugins/form-builder) a full one, and [`plugins/instagram-feed`](plugins/instagram-feed) one built around a block.
 
-**A plugin from npm, in a site** (from the site's root folder):
+**A plugin from npm, in a site** (a site made with `pnpm create pet-adopt`, in its own folder):
 
-1. **Install it** into the web app: `pnpm --filter @pet-adopt/web add <package>`.
-2. **List the plugin** in `apps/web/pet-adopt.config.ts`.
-3. **List its blocks,** if it has any, in `apps/web/pet-adopt.blocks.ts`. That file is loaded by the browser, so blocks come from the plugin's block entry point (`<package>/block`), never from the plugin itself:
+1. **Install it, together with the SDK,** so the two are always on the same release: `pnpm add <package>@latest @pet-adopt/plugin-sdk@latest`.
+2. **List the plugin** in `pet-adopt.config.ts`.
+3. **List its blocks,** if it has any, in `pet-adopt.blocks.ts`. That file is loaded by the browser, so blocks come from the plugin's block entry point (`<package>/block`), never from the plugin itself:
 
    ```ts
    import { defineBlocks } from '@pet-adopt/plugin-sdk'
@@ -381,10 +396,10 @@ A plugin is an npm package or a local folder that depends only on `@pet-adopt/pl
    export default defineBlocks([formBlock])
    ```
 
-4. **Let Tailwind find its classes.** Tailwind does not look inside `node_modules` by itself; `packages/ui/src/styles/globals.css` lists where it looks. Packages named `@pet-adopt/plugin-*` are covered by this line, which is already there:
+4. **Let Tailwind find its classes.** Tailwind does not look inside `node_modules` by itself; `ui/src/styles/globals.css` lists where it looks. Packages named `@pet-adopt/plugin-*` are covered by this line, which is already there:
 
    ```css
-   @source "../../../../apps/web/node_modules/@pet-adopt/plugin-*/dist";
+   @source "../../../node_modules/@pet-adopt/plugin-*/dist";
    ```
 
    A plugin with any other name needs a line of its own beside it, with its package name in place of `@pet-adopt/plugin-*`. Without it, its screens work but look unstyled in places.
@@ -392,7 +407,7 @@ A plugin is an npm package or a local folder that depends only on `@pet-adopt/pl
 
 The plugin's README says which of these it needs, and anything else (the Instagram feed, for example, needs `CSP_IMG_SRC`).
 
-**A workspace plugin, in this repository or a site:**
+**A workspace plugin, in this repository:**
 
 1. Put it in a folder under `plugins/`, and run `pnpm install`.
 2. Run `pnpm --filter @pet-adopt/web add <name>@workspace:*`.

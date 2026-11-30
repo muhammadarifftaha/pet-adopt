@@ -19,6 +19,20 @@ Take the database backup first and the bucket copy straight after. A bucket that
 
 ## Updating
 
+An update has two parts: bringing the new release into your site's repository, then deploying it.
+
+**Bring the new release into your repository,** on your own machine. In a site made with `pnpm create pet-adopt`:
+
+```bash
+pnpm pet-adopt:update      # the site's files, the SDK and the installed @pet-adopt plugins, together
+pnpm typecheck
+pnpm build
+```
+
+It leaves the changes in the working tree and never commits: review them, resolve any conflict it marked, then commit and push. [Update the site](../getting-started/start-a-site.mdx#update-the-site) explains what it does to each file. In a clone of the Pet Adopt repository, `git pull` from the project does this part instead.
+
+**Deploy it,** on the server:
+
 ```bash
 git pull
 pnpm install --frozen-lockfile
@@ -30,24 +44,25 @@ pnpm build        # migrates PostgreSQL and hosted libSQL, then builds
 - **Read the release notes** for changed settings.
 - With more than one server, build once, then restart them one after another. The build's migration runs before any of them starts the new code.
 
-`git pull` brings the site and the plugins kept in the repository's `plugins/` folder. Plugins you installed from npm are updated separately, below.
-
 ### Plugins installed from npm
 
-A plugin added with `pnpm --filter @pet-adopt/web add <name>` comes from npm, and `git pull` does not move it. Update it on your own machine, test, and commit the result:
+A plugin added with `pnpm add <name>@latest @pet-adopt/plugin-sdk@latest` comes from npm. `pnpm pet-adopt:update` raises the SDK and every installed `@pet-adopt/plugin-*` to the new release together, so a site updated that way needs nothing more.
+
+To move the plugins by hand, between updates of the site, do it on your own machine, test, and commit the result. The pattern covers the SDK too, so the two stay on the same release:
 
 ```bash
-pnpm update -r "@pet-adopt/plugin-*"            # stays inside the ranges in apps/web/package.json
-pnpm update -r --latest "@pet-adopt/plugin-*"   # or: move to the newest release
+pnpm update "@pet-adopt/plugin-*"            # stays inside the ranges in package.json
+pnpm update --latest "@pet-adopt/plugin-*"   # or: move to the newest release
 pnpm typecheck
 pnpm build
 ```
 
-- **A plain `pnpm update` stays inside the version range** written in `apps/web/package.json`. An exact version (`0.1.0`) does not move at all, and `^0.1.0` takes only patch releases while the version starts with 0. A new minor release (0.2.0) can need action from you, so read the plugin's changelog before you use `--latest`.
-- **Plugins from other authors** have their own names: put each one in place of the pattern, as in `pnpm update -r --latest acme-pet-adopt-gallery`.
-- **Check `apps/web/package.json` afterwards.** Plugins kept in the repository's `plugins/` folder must still say `workspace:*`. If one now names a version from npm, put `workspace:*` back and run `pnpm install`.
-- **A plugin needs a recent enough site.** Plugins depend on the SDK (`@pet-adopt/plugin-sdk`), which comes with the site. If pnpm warns about an unmet peer dependency on `@pet-adopt/plugin-sdk`, the new plugin version needs a newer site: update the site first (`git pull`, as above), or stay on the plugin version you have.
-- **Commit** the changed `apps/web/package.json` and `pnpm-lock.yaml`, then deploy as above. A plugin update can bring migrations for its own tables: `pnpm build` applies them on PostgreSQL and hosted libSQL, and a local SQLite file applies them when the server starts.
+- **In a clone of the Pet Adopt repository,** add `-r` to both commands, and read `package.json` below as `apps/web/package.json`. There `git pull` already brings the plugins kept in the `plugins/` folder.
+- **A plain `pnpm update` stays inside the version range** written in `package.json`. An exact version (`0.1.0`) does not move at all, and `^0.1.0` takes only patch releases while the version starts with 0. A new minor release (0.2.0) can need action from you, so read the plugin's changelog before you use `--latest`.
+- **Plugins from other authors** have their own names: put each one in place of the pattern, as in `pnpm update --latest acme-pet-adopt-gallery`.
+- **In a clone of the repository, check `apps/web/package.json` afterwards.** Plugins kept in the repository's `plugins/` folder must still say `workspace:*`. If one now names a version from npm, put `workspace:*` back and run `pnpm install`.
+- **A plugin needs a recent enough site.** Plugins depend on the SDK (`@pet-adopt/plugin-sdk`), which comes with the site. If pnpm warns about an unmet peer dependency on `@pet-adopt/plugin-sdk`, or `pnpm typecheck` fails after raising the SDK, the new versions need a newer site: update the site (`pnpm pet-adopt:update`, as above), or stay on the versions you have.
+- **Commit** the changed `package.json` and `pnpm-lock.yaml`, then deploy as above. A plugin update can bring migrations for its own tables: `pnpm build` applies them on PostgreSQL and hosted libSQL, and a local SQLite file applies them when the server starts.
 
 ### Moving uploads off the disk
 

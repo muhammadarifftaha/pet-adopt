@@ -14,9 +14,9 @@
 // page or the Pet page template) through the data layer, as sitemap.xml lists them. A database
 // that check:backend filled has both; otherwise run `pnpm seed`, or add them in the admin.
 //
-//   pnpm --filter @pet-adopt/web build
-//   pnpm --filter @pet-adopt/web start              (in another terminal; PORT=3100 for another port)
-//   pnpm --filter @pet-adopt/web check:routes       (BASE_URL=http://localhost:3000 by default)
+//   pnpm build
+//   pnpm start              (in another terminal; PORT=3100 for another port)
+//   pnpm check:routes       (BASE_URL=http://localhost:3000 by default)
 //
 // In demo mode (PET_ADOPT_DEMO=1, src/lib/demo.ts) run it with PET_ADOPT_DEMO=1 and no DATABASE_URL
 // or S3_* settings instead: it reads its own throwaway copy of the same sample content.
@@ -149,7 +149,7 @@ console.log(`Checking ${BASE_URL}: pet "${pet ?? 'none'}"${prerendered(pet, buil
 try {
   await get('/health')
 } catch (error) {
-  console.log(`FAIL  no server answers at ${BASE_URL} (${error instanceof Error ? error.message : String(error)}). Start it first: pnpm --filter @pet-adopt/web start`)
+  console.log(`FAIL  no server answers at ${BASE_URL} (${error instanceof Error ? error.message : String(error)}). Start it first: pnpm start`)
   process.exit(1)
 }
 

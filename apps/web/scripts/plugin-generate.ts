@@ -1,6 +1,6 @@
 /**
  * Turns a plugin's schema into the migrations it ships.
- *   pnpm plugin:generate plugins/form-builder add_notes
+ *   pnpm plugin:generate <plugin folder> add_notes
  *
  * The folder holds `schema/sqlite.ts` and `schema/pg.ts` (twins, relative imports only: drizzle-kit
  * loads them without the app's path aliases). This runs drizzle-kit for both into `drizzle/sqlite`
@@ -25,7 +25,7 @@ if (!/^[a-z0-9_]+$/.test(nameArg)) {
   process.exit(1)
 }
 
-// pnpm runs this inside apps/web; resolve the folder from where the command was typed (INIT_CWD).
+// pnpm runs this in the package's own folder; resolve the folder from where the command was typed (INIT_CWD).
 const dir = path.resolve(process.env.INIT_CWD ?? process.cwd(), dirArg)
 const dialects = [
   { key: 'sqlite', kit: 'sqlite' },

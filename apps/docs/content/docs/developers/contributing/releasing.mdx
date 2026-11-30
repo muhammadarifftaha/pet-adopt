@@ -12,20 +12,22 @@ The maintainers' runbook for releasing Pet Adopt: a release is a pull request th
 | `@pet-adopt/plugin-sdk` | `packages/plugin-sdk` | What plugins and a site's config import |
 | `@pet-adopt/plugin-form-builder` | `plugins/form-builder` | The form builder plugin, with the **Form** block |
 | `@pet-adopt/plugin-instagram-feed` | `plugins/instagram-feed` | The Instagram feed plugin, with the **Instagram feed** block |
+| `create-pet-adopt` | `packages/create-pet-adopt` | `pnpm create pet-adopt`: starts a new site, and updates one. It carries the site's files (`apps/web` and `packages/ui`, laid out as one package) |
 
-**Not published:**
+**Not published as packages of their own:**
 
-- **The web app** (`apps/web`): a site is a clone of the repository.
-- **`@pet-adopt/ui`** (`packages/ui`): every site keeps its own copy. Plugins take it as a peer dependency.
+- **The web app** (`apps/web`): its source travels inside `create-pet-adopt`, and each site keeps its own copy.
+- **`@pet-adopt/ui`** (`packages/ui`): the same. In a created site it is the `ui/` folder. Plugins take it as a peer dependency.
 - **The example plugin** (`plugins/adoption-tips`): it stays in the repository for plugin authors to copy.
 
 ## Versions
 
-- **The three packages share the project's version.** A release sets the same `version` in the root `package.json`, `apps/web`, `packages/plugin-sdk`, `plugins/form-builder`, `plugins/instagram-feed` and `plugins/adoption-tips` (not published, but kept in step).
+- **The four packages share the project's version.** A release sets the same `version` in the root `package.json`, `apps/web`, `packages/plugin-sdk`, `plugins/form-builder`, `plugins/instagram-feed`, `packages/create-pet-adopt` and `plugins/adoption-tips` (not published, but kept in step).
+- **`create-pet-adopt` X.Y.Z gives the X.Y.Z files.** The site template inside it is built from the release's commit when the package is packed. It names `@pet-adopt/plugin-sdk` as `^X.Y.Z`, records `petAdopt.version` X.Y.Z, and carries a lockfile that names that SDK version.
 - **The git tag is `vX.Y.Z`**, the same number.
 - **Below 1.0,** a minor version (0.2.0) may need action from people who update. A patch version (0.1.1) never does. [`CHANGELOG.md`](https://github.com/muhammadarifftaha/pet-adopt/blob/main/CHANGELOG.md) says the same to readers.
 - **The plugins' range on the SDK follows by itself.** They name it as `workspace:^`, which pnpm writes as `^X.Y.Z` when it packs.
-- **`@pet-adopt/ui` keeps its own version.** Each site's copy stays at the release the site was cloned from, so plugins peer on it as `>=0.1.0`, not on the current release; otherwise every older site would get a peer warning after each release. Raise that floor only when a plugin needs a component an older copy does not have, and say so under **Upgrading** in the changelog.
+- **`@pet-adopt/ui` keeps its own version.** Each site's copy stays at the release the site was made from, so plugins peer on it as `>=0.1.0`, not on the current release; otherwise every older site would get a peer warning after each release. Raise that floor only when a plugin needs a component an older copy does not have, and say so under **Upgrading** in the changelog.
 
 ## The changelog
 
@@ -45,7 +47,7 @@ Read this before every publish.
 - **A published tarball is public at once.** Mirrors copy it within minutes. Treat a secret that was published as leaked, even after an unpublish.
 - **A pushed tag that people have fetched** should not be moved. Fix forward with a new version.
 
-Merging a release pull request starts the publish, so the checks happen before the merge: CI checks the release rules and packs the three packages on the pull request, with the same checks a publish runs. The approval the publish waits for is the last look before anything reaches npm.
+Merging a release pull request starts the publish, so the checks happen before the merge: CI checks the release rules and packs the four packages on the pull request, with the same checks a publish runs. The approval the publish waits for is the last look before anything reaches npm.
 
 ## One-time setup on npmjs.com
 
@@ -54,7 +56,7 @@ Do this once, before the first release.
 1. **Two-factor on the account.** Switch it on for the npm account that owns the packages, for sign-in and for publishing.
 2. **The organisation.** The packages are scoped to `@pet-adopt`. Check that the organisation exists and that the publishing account is an owner of it.
 3. **Publish the first version of each package by hand.** npm can only attach a trusted publisher to a package that already exists, so the workflow cannot publish a package's first version. See [The first release](#the-first-release).
-4. **Attach the trusted publisher** to each of the three packages. A trusted publisher lets a named GitHub Actions workflow publish without a stored npm token. On the package's page on npmjs.com, open **Settings**, then **Trusted publisher**, choose GitHub Actions, and enter:
+4. **Attach the trusted publisher** to each of the four packages. A trusted publisher lets a named GitHub Actions workflow publish without a stored npm token. On the package's page on npmjs.com, open **Settings**, then **Trusted publisher**, choose GitHub Actions, and enter:
 
    | Field | Value |
    | --- | --- |
@@ -63,11 +65,11 @@ Do this once, before the first release.
    | Workflow filename | `publish-packages.yml` |
    | Environment | `release` |
 
-   Renaming the workflow file or the environment breaks publishing until all three packages are updated.
+   Renaming the workflow file or the environment breaks publishing until all four packages are updated.
 
 5. **The `release` environment on GitHub.** In the repository's **Settings**, open **Environments** and check that `release` exists with:
 
-   - **Required reviewers:** the maintainers who may approve a publish. Keep them: a release then stops after **Pack and check** and waits for one approval for all three packages. Read the packed file list and the digests in that job before you approve. A dry run never asks.
+   - **Required reviewers:** the maintainers who may approve a publish. Keep them: a release then stops after **Pack and check** and waits for one approval for all four packages. Read the packed file list and the digests in that job before you approve. A dry run never asks.
    - **Prevent self-review** off while there is a single maintainer; otherwise nobody can approve your own run. With one maintainer, **Allow administrators to bypass** can stay on; switch it off once there are two.
    - **Deployment branches and tags:** selected branches, `main` only.
 
@@ -103,6 +105,15 @@ Work on a branch from `main`, with a clean working tree.
    - its `package.json` has `exports` pointing into `dist/` and no `workspace:` range;
    - files that start with `'use client'` or `'use server'` in the source still start with it in `dist/`.
 
+   `create-pet-adopt` is different: it has no `dist/`. Its `prepack` builds the `template` folder from the repository (`scripts/build-template.mjs`), and refuses a working tree with uncommitted changes. Pack it after the SDK, into the same folder, so the template gets its lockfile:
+
+   ```bash
+   (cd packages/plugin-sdk && pnpm pack --pack-destination <a scratch folder>)
+   (cd packages/create-pet-adopt && PET_ADOPT_PACKAGES=<a scratch folder> pnpm pack --pack-destination <a scratch folder>)
+   ```
+
+   Its tarball holds `index.js`, a `README.md`, a `LICENSE` and `template/`, with `template/_gitignore`, `template/_pnpm-lock.yaml` and `template/.pet-adopt/template.json` (npm leaves a real `.gitignore` and `pnpm-lock.yaml` out of a package, so the two travel under those names). `node .github/scripts/check-package.cjs packages/create-pet-adopt <unpacked folder>/package create-pet-adopt` checks the rest.
+
 5. **Try the packed plugins in a site,** before anything is on npm. In a scratch clone of the repository, make it look like a site that installs them from npm:
 
    - Delete `packages/plugin-sdk`, `plugins/form-builder`, `plugins/instagram-feed` and `plugins/adoption-tips` (the example plugin would keep the workspace SDK and give the site two copies of it).
@@ -124,18 +135,28 @@ Work on a branch from `main`, with a clean working tree.
 
    - **To check the styles for real,** delete the line `@source "../../../../plugins";` from `packages/ui/src/styles/globals.css` in the scratch clone first. Otherwise Tailwind still finds the class names in the plugins' source, and a missing `@source` line for `node_modules` would go unnoticed.
 
-6. **Open the release pull request** and wait for CI. Its **Release rules** step says "This commit releases X.Y.Z" when the rules hold (every versioned `package.json` on that version, a plain X.Y.Z, the dated changelog section), and fails with the reason otherwise. Its **Pack the npm packages** job packs and checks the three packages. Change the version only in a release pull request: any commit on `main` that changes it is a release.
-7. **Merge it with "Create a merge commit" or "Squash and merge", never "Rebase and merge".** A rebase puts the version change in an earlier commit, which CI does not run on, so nothing would be published (`main`'s later runs then warn that its version is not on npm). Merge nothing else until its CI on `main` has finished: the publish packs the release commit only if it is still `main`'s newest commit by then (see below).
+6. **Try a created site,** before anything is on npm. Unpack the `create-pet-adopt` tarball from step 4 and run it outside the repository, taking the SDK from the packed file:
+
+   ```bash
+   tar -xzf <a scratch folder>/create-pet-adopt-X.Y.Z.tgz -C <a scratch folder>
+   node <a scratch folder>/package/index.js <a new folder> --packages <a scratch folder>
+   ```
+
+   Then, in the new folder: `git log` shows one commit, `git status` is clean, and `pnpm typecheck`, `pnpm lint` and `pnpm build` pass. `--packages` makes the site take every `@pet-adopt/*` package from the `.tgz` files in that folder, so such a site only installs on your machine. CI's **Create a site** job does the same on every pull request.
+
+7. **Open the release pull request** and wait for CI. Its **Release rules** step says "This commit releases X.Y.Z" when the rules hold (every versioned `package.json` on that version, a plain X.Y.Z, the dated changelog section), and fails with the reason otherwise. Its **Pack the npm packages** job packs and checks the packages, and its **Create a site** job makes a site from the packed `create-pet-adopt` and type-checks, lints and builds it. Change the version only in a release pull request: any commit on `main` that changes it is a release.
+8. **Merge it with "Create a merge commit" or "Squash and merge", never "Rebase and merge".** A rebase puts the version change in an earlier commit, which CI does not run on, so nothing would be published (`main`'s later runs then warn that its version is not on npm). Merge nothing else until its CI on `main` has finished: the publish packs the release commit only if it is still `main`'s newest commit by then (see below).
 
 ## What happens after the merge
 
 When CI passes on `main`, the **Publish packages** workflow (`.github/workflows/publish-packages.yml`) asks whether that commit is a release: a release is the commit that raises the project's version (`.github/scripts/release-plan.cjs`). Any other commit stops there, without asking you anything. A commit that lowers it, as reverting a release that was never published does, publishes nothing. For the release commit, the workflow:
 
 1. **Checks** the release rules again, that the version is newer than what npm has, that the commit was still `main`'s newest when its CI finished (so the commit packed, the tag and npm's provenance all name the same commit), and that the `release` environment still requires an approval. It stops with the reason if one fails.
-2. **Packs and checks** each package npm does not have yet, with the same checks as CI (`.github/scripts/check-package.cjs`), and prints each tarball's digest.
+2. **Packs and checks** each package npm does not have yet, with the same checks as CI (`.github/scripts/check-package.cjs`), and prints each tarball's digest. `create-pet-adopt` is packed last, with the lockfile of its site template made from the SDK's tarball. A site is then created from the packed file, and type-checked, linted and built.
 3. **Waits for your approval,** once for the whole release, under **Review deployments** in the run. Read the packed file lists and digests in **Pack and check** first.
-4. **Publishes them in order:** `@pet-adopt/plugin-sdk` first (both plugins take it as a peer dependency), then `@pet-adopt/plugin-form-builder`, then `@pet-adopt/plugin-instagram-feed`. Each file must have the digest the pack job printed, and say inside it that it is the package and version expected.
+4. **Publishes them in order:** `@pet-adopt/plugin-sdk` first (both plugins take it as a peer dependency), then `@pet-adopt/plugin-form-builder`, then `@pet-adopt/plugin-instagram-feed`, then `create-pet-adopt` (a site made from it installs the SDK of that version, so the SDK must be there first). Each file must have the digest the pack job printed, and say inside it that it is the package and version expected.
 5. **Tags the commit** `vX.Y.Z` and **creates the GitHub release**, with that version's section of `CHANGELOG.md` as its notes, marked as the latest.
+6. **Creates a site from npm** (the job **Create a site from npm**, beside the tag): from the published `create-pet-adopt`, with every package from the registry and the bundled lockfile installed as it is, then `pnpm typecheck`. This is the one check that can only run once the SDK is on npm. If it fails, the packages are already out: fix forward with a patch release.
 
 Check each package's page on npmjs.com afterwards.
 
@@ -151,7 +172,7 @@ Check each package's page on npmjs.com afterwards.
 
 ## The first release
 
-The first version of each package is published by hand, from a clean checkout of `main` at the commit to be released, in the same order: the SDK, then the form builder, then the Instagram feed.
+The first version of each package is published by hand, from a clean checkout of `main` at the commit to be released, in the same order: the SDK, then the form builder, then the Instagram feed. `create-pet-adopt` joined later and has its own first step: see [The first version of create-pet-adopt](#the-first-version-of-create-pet-adopt).
 
 For each package:
 
@@ -179,9 +200,21 @@ Then:
 
    They are in `README.md`, in the READMEs of the published packages, and in these docs (the [Project structure](../getting-started/project-structure.mdx#packages) page). Leave the lines in `docs/releasing.md` and on this page alone.
 
+### The first version of create-pet-adopt
+
+The name must exist on npm before a release can include it: the plan stops at "create-pet-adopt is not on npm at all", and npm can only attach a trusted publisher to a package that exists. Its real first version cannot be published by hand ahead of the release, because the site template inside it names the SDK of that same release. So reserve the name once, with an empty placeholder:
+
+```bash
+mkdir <a scratch folder>/create-pet-adopt && cd <a scratch folder>/create-pet-adopt
+echo '{ "name": "create-pet-adopt", "version": "0.0.0", "description": "Placeholder: the first release is on its way.", "license": "MIT" }' > package.json
+npm publish --access public
+```
+
+Then attach the trusted publisher to it (step 4 of the [one-time setup](#one-time-setup-on-npmjscom)). The next release publishes the real package, which becomes the latest version.
+
 ## After a release
 
-- **Install from npm in a scratch site.** In a fresh clone, swap the workspace plugins for the published ones (see "Installing" in each plugin's README), then build, start and open the admin. This is the path site owners take.
-- **pnpm can hold back a brand-new version** for a while after it is published (its `minimumReleaseAge` setting). If a site does not pick up the new version, name it: `pnpm --filter @pet-adopt/web add @pet-adopt/plugin-form-builder@X.Y.Z`, and look at what `pnpm-lock.yaml` recorded.
+- **Create a site from npm.** Run `pnpm create pet-adopt@X.Y.Z <a scratch folder>`, add the plugins as their READMEs say, then build, start and open the admin. This is the path site owners take. The workflow's **Create a site from npm** job has already installed and type-checked one.
+- **pnpm can hold back a brand-new version** for a day after it is published (its `minimumReleaseAge` setting). So on the first day `pnpm create pet-adopt` may still give the release before: name the version (`pnpm create pet-adopt@X.Y.Z`). A created site takes the project's own packages at once, because its `pnpm-workspace.yaml` lists `@pet-adopt/*` under `minimumReleaseAgeExclude`. In any other project, if the new version is not picked up, name it: `pnpm add @pet-adopt/plugin-form-builder@X.Y.Z @pet-adopt/plugin-sdk@X.Y.Z`, and look at what `pnpm-lock.yaml` recorded.
 - **Check each package's page** on npmjs.com: the README, the version, and the provenance badge (the workflow publishes with `--provenance`).
 - **Open the next changelog section** (`## Unreleased`) when the next change lands. Do not raise the versions yet: that is the next release pull request.

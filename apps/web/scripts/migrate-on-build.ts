@@ -1,8 +1,7 @@
 /**
- * The first half of `pnpm build` (apps/web's build script runs it, then `next build`), so a deploy's
- * database is migrated before the new code goes live. It is part of the app's own build script, not
- * a separate turbo task, so it runs however the build is started: `pnpm build` at the root, turbo,
- * or a host that builds apps/web directly.
+ * The first half of `pnpm build` (the site's build script runs it, then `next build`), so a deploy's
+ * database is migrated before the new code goes live. It is part of the build script itself, not a
+ * separate task, so it runs however the build is started.
  *
  *   PostgreSQL, hosted libSQL (Turso)  migrates, exactly like `pnpm migrate`. A failure fails the
  *                                      build, so code never ships against an older schema.
@@ -20,7 +19,7 @@
  *                                      present the build stops instead, as the server would refuse
  *                                      to start (src/lib/demo.ts).
  *
- * turbo.json does not cache `build`: a cache hit would skip this step.
+ * Nothing may cache the build step away: a cache hit would skip this.
  */
 import { isRemoteSqlite, resolveDatabaseUrl } from '../src/db/client'
 import { demoProblem, isDemo } from '../src/lib/demo'

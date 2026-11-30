@@ -1,0 +1,167 @@
+---
+title: Start a site
+description: Make a new Pet Adopt site with pnpm create pet-adopt, add plugins to it, and update it later.
+---
+
+`pnpm create pet-adopt` makes a new site in a new folder: the whole app as source code you own, in a git repository of its own. This is the way to start a site. To work on Pet Adopt itself, clone the repository instead ([Quick start](./index.mdx)).
+
+## Requirements
+
+- **Node.js** 22.23.4 or newer, or 24.22.1 or newer.
+- **[pnpm](https://pnpm.io)** and **git**.
+- **Docker,** for the local services (upload storage and a test mail server).
+
+## Create it
+
+```bash
+pnpm create pet-adopt my-shelter
+cd my-shelter
+docker compose up -d garage mailpit   # upload storage and a test inbox
+pnpm dev
+```
+
+Open http://localhost:3000, then follow the setup link in the server's log to create the first account. [The first account](./first-account.mdx) explains it.
+
+The command:
+
+1. **Copies the site's files** into the folder. They travel inside the `create-pet-adopt` package, so version X.Y.Z of it always gives the files of Pet Adopt X.Y.Z.
+2. **Writes `.env`** with a new random `BETTER_AUTH_SECRET` and the keys of the local storage server. The file is git-ignored.
+3. **Installs the packages** from the lockfile that release was tested with.
+4. **Starts a git repository with one commit,** "Initialise Pet Adopt X.Y.Z". Nothing of the project's own history comes along. `.env` is not in it.
+
+The folder must not exist yet, or be empty. The site's package name is made from the folder's name.
+
+| Option | What it does |
+| --- | --- |
+| `--db <sqlite\|postgres>` | The database for local development. Default: `sqlite`, a file in the site's `data/` folder |
+| `--no-install` | Does not run `pnpm install` |
+| `--no-git` | Does not start a git repository |
+| `-y`, `--yes` | Takes the default for anything not given, without asking |
+
+<Callout title="When the first commit is not made">
+- **git has no name and email set:** the files are staged, and the command prints the two `git config` lines to run before `git commit`. It never makes up an identity.
+- **The folder is inside another git repository:** no repository is started. The files are untracked files of that one.
+</Callout>
+
+<Callout type="warn" title="The first day of a release">
+pnpm waits a day before it installs a newly published version of any package. On the day of a release, `pnpm create pet-adopt` may still give the release before. To get the new one at once, name it: `pnpm create pet-adopt@X.Y.Z my-shelter`.
+</Callout>
+
+## What a site holds
+
+A created site is **one package**, not a workspace. The contents of the repository's `apps/web` are at the root of the folder, and the admin's components are in `ui/`:
+
+```text
+my-shelter/
+├── src/                  The app: routes, the data layer, the page builder's blocks
+├── drizzle/              SQL migrations for SQLite and PostgreSQL
+├── scripts/              migrate, seed, setup-env, ...
+├── ui/                   The admin's components (shadcn/ui), used as @pet-adopt/ui
+├── pet-adopt.config.ts   Which plugins the site uses (none, to start)
+├── pet-adopt.blocks.ts   Which plugin blocks the page builder offers
+├── .env                  Your settings. Git-ignored; .env.example explains each one
+├── docker-compose.yml    The local services
+└── .pet-adopt/template.json   The list of files the site was made from, for updates
+```
+
+When another page of these docs names a file in the repository, drop the first folders to find it in a site:
+
+| In the docs | In a created site |
+| --- | --- |
+| `apps/web/src/...`, `apps/web/.env`, `apps/web/pet-adopt.config.ts` | `src/...`, `.env`, `pet-adopt.config.ts` |
+| `packages/ui/src/...` | `ui/src/...` |
+| `pnpm --filter @pet-adopt/web <script>` | `pnpm <script>` |
+| `data/pet-adopt.db` at the repository root | `data/pet-adopt.db` in the site's folder |
+
+A site has no `plugins/` folder, no docs site and no Turborepo. It does not have the repository's own checks (`check:backend`, `check:demo`). On a host that asks for the project's folder, it is the site's folder itself.
+
+## Add a plugin
+
+A new site has no plugins. Install a plugin **together with the SDK**, so the two are always on the same release:
+
+```bash
+pnpm add @pet-adopt/plugin-form-builder@latest @pet-adopt/plugin-sdk@latest
+```
+
+Then:
+
+1. **List the plugin** in `pet-adopt.config.ts`:
+
+   ```ts
+   import { defineConfig } from '@pet-adopt/plugin-sdk'
+   import { formBuilder } from '@pet-adopt/plugin-form-builder'
+
+   export default defineConfig({
+     plugins: [formBuilder()],
+   })
+   ```
+
+2. **List its blocks,** if it has any, in `pet-adopt.blocks.ts`. The browser loads that file, so a block comes from the plugin's block entry point, never from the plugin itself:
+
+   ```ts
+   import { defineBlocks } from '@pet-adopt/plugin-sdk'
+   import { formBlock } from '@pet-adopt/plugin-form-builder/block'
+
+   export default defineBlocks([formBlock])
+   ```
+
+3. **Create its tables,** if it has any: `pnpm migrate` on PostgreSQL or hosted libSQL (`pnpm build` runs it too). A local SQLite file makes them when the site starts.
+
+Each plugin's README says which of these it needs, and anything else. The Instagram feed, for example, needs `CSP_IMG_SRC`. A plugin whose name does not start with `@pet-adopt/plugin-` also needs a Tailwind `@source` line: see [What the site adds](../plugins/packaging.mdx#what-the-site-adds).
+
+**The plugins published with Pet Adopt:**
+
+| Plugin | Package | README |
+| --- | --- | --- |
+| Form builder | `@pet-adopt/plugin-form-builder` | [plugins/form-builder](https://github.com/muhammadarifftaha/pet-adopt/tree/main/plugins/form-builder#readme) |
+| Instagram feed | `@pet-adopt/plugin-instagram-feed` | [plugins/instagram-feed](https://github.com/muhammadarifftaha/pet-adopt/tree/main/plugins/instagram-feed#readme) |
+
+## Update the site
+
+Commit your work, then, in the site's folder:
+
+```bash
+pnpm pet-adopt:update
+```
+
+It runs `pnpm dlx create-pet-adopt@latest update`, which moves the site from the release it was made from to the newest one. It compares three things for every file: the release the site was made from, your site now, and the new release.
+
+| The file | What happens |
+| --- | --- |
+| You never changed it | Replaced with the new one |
+| Only you changed it | Kept |
+| Both changed it | Merged. Where the same lines changed, the file gets conflict markers (`<<<<<<< your site`) for you to resolve |
+| New in the release | Added. If you already have a file of that name, yours stays and the new one is written beside it as `<name>.pet-adopt-new` |
+| Removed from the release | Deleted, unless you changed it |
+| `.env`, `pet-adopt.config.ts`, `pet-adopt.blocks.ts`, anything git-ignored | Never touched |
+| `package.json` | Merged key by key: what you added stays, what the release raised is raised. The SDK and every installed `@pet-adopt/plugin-*` move to the new release together |
+
+Then it runs `pnpm install`.
+
+**It never commits.** The changes are left in the working tree, so the history after the first commit is entirely your own. Afterwards:
+
+1. Look at the result with `git status` and `git diff`, and resolve any conflict.
+2. Run `pnpm typecheck` and `pnpm lint`, and try the site.
+3. Commit.
+4. Deploy as usual. Back up first when the update brings database migrations: see [Backups and updates](../deployment/backups-and-updates.mdx#updating).
+
+| Option | What it does |
+| --- | --- |
+| `--dry-run` | Says what would change and writes nothing |
+| `--no-install` | Does not run `pnpm install` afterwards |
+| `--base <folder or .tgz>` | Where the files of the site's current release are: a `create-pet-adopt` package from `npm pack`, or its unpacked folder. Without it they are downloaded from npm, and only when a file needs merging |
+
+- **To one release, not the newest:** `pnpm dlx create-pet-adopt@X.Y.Z update`.
+- **It refuses,** and changes nothing, when the folder is not a git repository, when there are uncommitted changes, and when the site does not record its release.
+- **What the site records:** `petAdopt.version` in `package.json`, and `.pet-adopt/template.json` (the release's list of files, with a hash of each). Keep both committed and do not edit them by hand.
+- **Exit code:** 0 when done, 2 when a conflict was left for you to resolve, 1 when it refused.
+- **What each release changes** is in the [changelog](https://github.com/muhammadarifftaha/pet-adopt/blob/main/CHANGELOG.md). Anything that needs action from you is listed under **Upgrading**.
+
+## Next steps
+
+<Cards>
+  <Card title="The first account" href="/docs/developers/getting-started/first-account" description="The setup link, the guided setup and unattended installs." />
+  <Card title="Deploy" href="/docs/developers/deployment" description="Database, upload storage, the reverse proxy, backups and every setting." />
+  <Card title="Plugins" href="/docs/developers/plugins" description="Write your own: screens, dashboard cards, blocks, storage and email." />
+  <Card title="A tour of the admin" href="/docs/admin/admin-tour" description="What each screen holds, and the site's routes." />
+</Cards>

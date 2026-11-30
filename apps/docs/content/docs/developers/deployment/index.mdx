@@ -34,8 +34,10 @@ The site itself keeps no files, so the server can be replaced at any time. Every
 
 ### 1. Get the code and install
 
+Clone your site's repository: the one `pnpm create pet-adopt` started, pushed to wherever you keep it ([Start a site](../getting-started/start-a-site.mdx)).
+
 ```bash
-git clone <your-fork-url> pet-adopt
+git clone <your-repository-url> pet-adopt
 cd pet-adopt
 pnpm install --frozen-lockfile
 pnpm setup:env --production
@@ -44,6 +46,8 @@ pnpm setup:env --production
 **`pnpm setup:env --production`** copies `apps/web/.env.example` to `apps/web/.env` and fills in a new random `BETTER_AUTH_SECRET`. It leaves the storage keys for you to fill in, and the file is readable by its owner only. It never overwrites or reads a file that is already there: if `apps/web/.env` exists, it stops and changes nothing. `--file <path>` writes somewhere else, for example to prepare the settings for your host's environment screen. To do it by hand instead, copy the example file and set the secret yourself.
 
 On your own machine, for development, run `pnpm setup:env` without `--production`: it also fills in the keys of the local storage server from `docker-compose.yml`. Those keys only work for that local server, and production refuses them.
+
+These pages name the settings file as it is in the Pet Adopt repository, `apps/web/.env`. In a site made with `pnpm create pet-adopt` it is `.env` in the site's folder, with `.env.example` beside it.
 
 Every setting below goes in `apps/web/.env`, or in your host's environment settings. `apps/web/.env.example` documents each one, and the [settings reference](./settings.mdx) lists them all with their defaults.
 

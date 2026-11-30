@@ -1,5 +1,5 @@
 import type { NextConfig } from 'next'
-import { readFileSync } from 'fs'
+import { existsSync, readFileSync } from 'fs'
 import path from 'path'
 import { fileURLToPath } from 'url'
 
@@ -19,6 +19,18 @@ export function localSourcePackages(packageDir = dirname, found = new Set<string
     localSourcePackages(path.join(packageDir, 'node_modules', name), found)
   }
   return [...found].sort()
+}
+
+/**
+ * The folder pnpm installs into: the nearest one, from this folder upward, that holds a
+ * pnpm-workspace.yaml. Turbopack must be able to read everything under it (node_modules, and any
+ * package kept as a folder beside the app).
+ */
+function installRoot(): string {
+  for (let dir = dirname; ; dir = path.dirname(dir)) {
+    if (existsSync(path.join(dir, 'pnpm-workspace.yaml'))) return dir
+    if (path.dirname(dir) === dir) return dirname
+  }
 }
 
 const isDev = process.env.NODE_ENV !== 'production'
@@ -131,10 +143,10 @@ const nextConfig: NextConfig = {
       },
     ]
   },
-  // The monorepo root (two levels up): pnpm installs packages there, and the plugin packages in
-  // plugins/ and packages/ live outside this app, so Turbopack must be able to read them.
+  // The folder pnpm installs into: packages are installed there, and local packages (plugins, the
+  // UI components) can live beside this folder, so Turbopack must be able to read all of it.
   turbopack: {
-    root: path.resolve(dirname, '../..'),
+    root: installRoot(),
   },
 }
 

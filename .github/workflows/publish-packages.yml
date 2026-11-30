@@ -6,6 +6,7 @@ name: Publish packages
 #   packages/plugin-sdk        @pet-adopt/plugin-sdk
 #   plugins/form-builder       @pet-adopt/plugin-form-builder
 #   plugins/instagram-feed     @pet-adopt/plugin-instagram-feed
+#   packages/create-pet-adopt  create-pet-adopt (`pnpm create pet-adopt`: the files of a new site)
 #
 # The example plugin (plugins/adoption-tips) and @pet-adopt/ui are never published: the first is
 # for plugin authors to copy, the second is kept by each site as its own copy.
@@ -14,21 +15,23 @@ name: Publish packages
 # project's version (a merged release pull request; the rules are in .github/scripts/release-plan.cjs,
 # and CI already checked them on the pull request). Any other commit stops at the plan. A release
 # is packed and checked, then waits for ONE approval on the `release` environment, then all its
-# packages are published in order (the SDK first: the plugins take it as a peer dependency), the
-# commit is tagged vX.Y.Z and the GitHub release is created from that version's changelog section.
+# packages are published in order (the SDK first: the plugins take it as a peer dependency;
+# create-pet-adopt last: the site template inside it names the SDK's version), the commit is tagged
+# vX.Y.Z and the GitHub release is created from that version's changelog section. Last, a site is
+# created from the published create-pet-adopt and type-checked, with every package from npm.
 # The release commit must still be main's newest commit when its CI finishes, so the commit packed,
 # the tag and npm's provenance (which records main's tip for this kind of run) are the same commit.
 # Release pull requests are merged with a merge commit or squashed, never rebased (a rebase leaves
 # the version change in an earlier commit, which CI does not run on).
 #
-# BY HAND (Actions > Publish packages > Run workflow, from `main`): one package or all three.
+# BY HAND (Actions > Publish packages > Run workflow, from `main`): one package or all four.
 # "Dry run" is on unless you switch it off: packed and checked, nothing published. A real run of
 # "all" applies the release rules to main's tip and finishes with the tag and the release.
 #
 # Publishing uses npm's trusted publishing (OpenID Connect): no npm token is stored in this
 # repository. npm checks that the token comes from this file, publish-packages.yml, running in the
 # environment `release` (each package's Settings > Trusted publishing on npmjs.com names both).
-# Renaming the file or the environment breaks publishing until all three packages are updated.
+# Renaming the file or the environment breaks publishing until all four packages are updated.
 # The very first version of a package is published by hand (see the releasing guide).
 #
 # The `release` environment (Settings > Environments) accepts only `main` and has required
@@ -55,6 +58,7 @@ on:
           - plugin-sdk
           - plugin-form-builder
           - plugin-instagram-feed
+          - create-pet-adopt
       dry_run:
         description: Pack and check only; publish nothing
         type: boolean
@@ -165,13 +169,13 @@ jobs:
             exit 0
           fi
           if [ "$PACKAGE" = "all" ]; then
-            # A dry run packs all three whatever npm has, and never tags. The release rules are
+            # A dry run packs all four whatever npm has, and never tags. The release rules are
             # checked offline, so a dry run does not depend on npm answering.
             node .github/scripts/release-plan.cjs rules
             {
               echo "release=false"
               echo "publish=true"
-              echo "packages=packages/plugin-sdk plugins/form-builder plugins/instagram-feed"
+              echo "packages=packages/plugin-sdk plugins/form-builder plugins/instagram-feed packages/create-pet-adopt"
               echo "version=$(node -p "require('./package.json').version")"
             } >> "$GITHUB_OUTPUT"
             exit 0
@@ -180,6 +184,7 @@ jobs:
             plugin-sdk)             packages="packages/plugin-sdk" ;;
             plugin-form-builder)    packages="plugins/form-builder" ;;
             plugin-instagram-feed)  packages="plugins/instagram-feed" ;;
+            create-pet-adopt)       packages="packages/create-pet-adopt" ;;
             *) echo "::error::Unknown package choice."; exit 1 ;;
           esac
           {
@@ -228,7 +233,7 @@ jobs:
     needs: plan
     if: needs.plan.outputs.publish == 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 30
     permissions:
       contents: read
     outputs:
@@ -255,6 +260,12 @@ jobs:
       # check the tarball (.github/scripts/check-package.cjs, shared with ci.yml); for the SDK, check
       # its compiled entry loads on its own (it has no runtime dependencies). The digests go to the
       # publish job, which refuses a file that does not match.
+      #
+      # create-pet-adopt carries the files of a new site with a lockfile that names this release's
+      # SDK. That version is not on npm yet, so the lockfile is made from the SDK's tarball
+      # (PET_ADOPT_PACKAGES, see scripts/build-template.mjs): the one packed above in this run, or,
+      # when npm already has the version (a re-run, or create-pet-adopt published alone), the file
+      # npm serves. Either way the lockfile holds the hash of the file that is on npm in the end.
       - name: Pack and check each package
         id: pack
         env:
@@ -273,6 +284,23 @@ jobs:
             pnpm --filter "$name" typecheck
             out="$RUNNER_TEMP/pack/$(basename "$dir")"
             mkdir -p "$out/try"
+            if [ "$name" = "create-pet-adopt" ]; then
+              sdk="$RUNNER_TEMP/pack/sdk-for-site"
+              mkdir -p "$sdk"
+              sdk_status=$(curl -sS -o /dev/null -w '%{http_code}' --max-time 20 "https://registry.npmjs.org/@pet-adopt/plugin-sdk/$version" || true)
+              if [ "$sdk_status" = "200" ]; then
+                (cd "$sdk" && npm pack "@pet-adopt/plugin-sdk@$version")
+              elif [ -n "$(find "$RUNNER_TEMP/pack/plugin-sdk" -maxdepth 1 -name '*.tgz' 2>/dev/null)" ]; then
+                cp "$RUNNER_TEMP/pack/plugin-sdk"/*.tgz "$sdk/"
+              elif [ "$DRY_RUN" = "true" ]; then
+                echo "::warning::@pet-adopt/plugin-sdk@$version is not on npm and was not packed in this run: packing it here, for this dry run only."
+                (cd packages/plugin-sdk && pnpm pack --pack-destination "$sdk")
+              else
+                echo "::error::create-pet-adopt@$version needs @pet-adopt/plugin-sdk@$version, which is not on npm and is not part of this run. Publish the SDK first, or run \"all\"."
+                exit 1
+              fi
+              export PET_ADOPT_PACKAGES="$sdk"
+            fi
             (cd "$dir" && pnpm pack --pack-destination "$out")
             tarball=$(find "$out" -maxdepth 1 -name '*.tgz')
             if [ "$(echo "$tarball" | grep -c .)" -ne 1 ]; then
@@ -307,7 +335,7 @@ jobs:
             cp "$tarball" "$RUNNER_TEMP/publish/"
             count=$((count + 1))
           done
-          { echo "count=$count"; echo "digests=${digests# }"; } >> "$GITHUB_OUTPUT"
+          { echo "count=$count"; echo "digests=${digests# }"; echo "sdk=${PET_ADOPT_PACKAGES:-}"; } >> "$GITHUB_OUTPUT"
           if [ "$count" -eq 0 ]; then
             echo "Nothing to publish: every package is on npm already." >> "$GITHUB_STEP_SUMMARY"
           elif [ "$DRY_RUN" = "true" ]; then
@@ -315,6 +343,35 @@ jobs:
           else
             echo "$count package(s) packed and checked. The publish job waits for an approval, then sends them to npm." >> "$GITHUB_STEP_SUMMARY"
           fi
+
+      # The same checks as CI's "Create a site" job, on the very tarball that gets published: a site
+      # made from it has one commit and nothing left over, holds nothing of this repository's own
+      # layout, type-checks, lints and builds with no database. The SDK comes from its tarball
+      # (--packages), as its version may not be on npm yet; the job after the publish creates a site
+      # with everything from npm.
+      - name: Create a site from the packed create-pet-adopt and check it
+        if: steps.pack.outputs.sdk != ''
+        env:
+          SDK: ${{ steps.pack.outputs.sdk }}
+        run: |
+          create="$RUNNER_TEMP/pack/create-pet-adopt/try/package"
+          git config --global user.name "Release check"
+          git config --global user.email "release-check@example.test"
+          (cd "$RUNNER_TEMP" && node "$create/index.js" site --yes --packages "$SDK")
+          node packages/create-pet-adopt/scripts/scan-site.mjs "$RUNNER_TEMP/site" --git
+          cd "$RUNNER_TEMP/site"
+          test "$(git rev-list --count HEAD)" -eq 1
+          test -z "$(git status --porcelain)"
+          test -f .env
+          if git ls-files --error-unmatch .env >/dev/null 2>&1; then echo "::error::.env is in the first commit."; exit 1; fi
+          pnpm typecheck
+          pnpm lint
+          pnpm check:schemas
+          DATABASE_URL=file:./ci-no-database.db SKIP_BUILD_MIGRATE=1 pnpm build
+          if [ -e ci-no-database.db ]; then echo "::error::The build created the SQLite file."; exit 1; fi
+          test -z "$(git status --porcelain)"
+          node "$create/index.js" update --dry-run | tee "$RUNNER_TEMP/update.txt"
+          grep -q "Already on" "$RUNNER_TEMP/update.txt"
 
       - name: Keep the checked tarballs for the publish job
         if: steps.pack.outputs.count != '0'
@@ -361,7 +418,8 @@ jobs:
           name: packages
           path: packages
 
-      # In order: the SDK first, the plugins after it. Each file must be the one the pack job
+      # In order: the SDK first, the plugins after it, create-pet-adopt last (a site made from it
+      # installs the SDK of this version). Each file must be the one the pack job
       # checked (same digest) and must say inside it that it is the package and version expected.
       # A package npm already has is skipped (this job started again after a partial failure).
       - name: Publish
@@ -376,7 +434,7 @@ jobs:
               exit 1
             fi
           done
-          for file in pet-adopt-plugin-sdk pet-adopt-plugin-form-builder pet-adopt-plugin-instagram-feed; do
+          for file in pet-adopt-plugin-sdk pet-adopt-plugin-form-builder pet-adopt-plugin-instagram-feed create-pet-adopt; do
             # The ./ matters: npm reads a bare "packages/<name>.tgz" as a GitHub repository
             # ("owner/repo") and tries to clone it instead of publishing the file.
             tarball=$(find ./packages -maxdepth 1 -name "$file-*.tgz")
@@ -389,7 +447,11 @@ jobs:
               echo "::error::$base is not the file the pack job checked (expected ${expected:-no digest}, got $actual)."
               exit 1
             fi
-            name="@pet-adopt/${file#pet-adopt-}"
+            # pet-adopt-plugin-sdk is @pet-adopt/plugin-sdk; create-pet-adopt has no scope.
+            case "$file" in
+              pet-adopt-*) name="@pet-adopt/${file#pet-adopt-}" ;;
+              *) name="$file" ;;
+            esac
             version=${base%.tgz}; version=${version#"$file-"}
             if [ "$version" != "$PLAN_VERSION" ]; then
               echo "::error::$base is version $version, but this run publishes $PLAN_VERSION."
@@ -439,7 +501,7 @@ jobs:
         env:
           VERSION: ${{ needs.plan.outputs.version }}
         run: |
-          for name in @pet-adopt/plugin-sdk @pet-adopt/plugin-form-builder @pet-adopt/plugin-instagram-feed; do
+          for name in @pet-adopt/plugin-sdk @pet-adopt/plugin-form-builder @pet-adopt/plugin-instagram-feed create-pet-adopt; do
             for attempt in 1 2 3 4 5 6 7 8; do
               status=$(curl -sS -o /dev/null -w '%{http_code}' --max-time 20 "https://registry.npmjs.org/$name/$VERSION" || true)
               [ "$status" = "200" ] && break
@@ -490,3 +552,66 @@ jobs:
           fi
           gh release create "$tag" --repo "$GITHUB_REPOSITORY" --target "$SHA" --title "$VERSION" --notes-file notes/notes.md --latest
           echo "Tagged $tag on $SHA and created the GitHub release." >> "$GITHUB_STEP_SUMMARY"
+
+  # The one check that can only run once the SDK is on npm: a site made from the published
+  # create-pet-adopt, with nothing taken from this run's files but that tarball, installs from its
+  # bundled lockfile and type-checks. It runs beside the tag and the release, not before them: the
+  # packages are on npm by now whatever it finds. If it fails, fix forward with a patch release.
+  site:
+    name: Create a site from npm
+    needs: [plan, pack, publish]
+    if: needs.publish.result == 'success' && contains(needs.pack.outputs.digests, 'create-pet-adopt-')
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      # Only for the pnpm version ("packageManager" in the root package.json).
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.plan.outputs.sha }}
+          persist-credentials: false
+
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: packages
+          path: ${{ runner.temp }}/packages
+
+      # npm can answer 404 for a few seconds after accepting a version, so this waits a little.
+      - name: Wait for the SDK on npm
+        env:
+          VERSION: ${{ needs.plan.outputs.version }}
+        run: |
+          for attempt in 1 2 3 4 5 6 7 8; do
+            status=$(curl -sS -o /dev/null -w '%{http_code}' --max-time 20 "https://registry.npmjs.org/@pet-adopt/plugin-sdk/$VERSION" || true)
+            [ "$status" = "200" ] && exit 0
+            sleep 15
+          done
+          echo "::error::@pet-adopt/plugin-sdk@$VERSION is not on npm (answer: ${status:-none})."
+          exit 1
+
+      # No --packages: the site's lockfile is installed as it is (pnpm install --frozen-lockfile),
+      # so this also proves the lockfile names the SDK exactly as npm serves it.
+      - name: Create a site and type-check it
+        working-directory: ${{ runner.temp }}
+        env:
+          VERSION: ${{ needs.plan.outputs.version }}
+        run: |
+          mkdir try
+          tar -xzf "packages/create-pet-adopt-$VERSION.tgz" -C try
+          git config --global user.name "Release check"
+          git config --global user.email "release-check@example.test"
+          node try/package/index.js site --yes
+          cd site
+          test "$(git rev-list --count HEAD)" -eq 1
+          test -z "$(git status --porcelain)"
+          test -d node_modules/@pet-adopt/plugin-sdk
+          pnpm typecheck
+          test -z "$(git status --porcelain)"
+          echo "A site made from create-pet-adopt@$VERSION installs from npm and type-checks." >> "$GITHUB_STEP_SUMMARY"

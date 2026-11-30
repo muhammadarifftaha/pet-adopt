@@ -41,5 +41,8 @@ apps/web/AGENTS.md
 /packages/*/dist
 /plugins/*/dist
 
+# the files of a new site, built when create-pet-adopt is packed
+/packages/create-pet-adopt/template
+
 # the docs site's generated content
 apps/docs/.source

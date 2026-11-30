@@ -39,7 +39,7 @@ type PaginationLinkProps = {
   React.ComponentProps<"a">
 
 // A plain <a> styled with buttonVariants(), not <Button render={<a />} nativeButton={false}>: that
-// gives the link button semantics (announced as a button, Space activates it). See CLAUDE.md.
+// gives the link button semantics (announced as a button, Space activates it).
 function PaginationLink({
   className,
   isActive,

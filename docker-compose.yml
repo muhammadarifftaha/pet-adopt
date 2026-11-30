@@ -6,13 +6,13 @@
 #
 # garage: an S3-compatible server for uploads, a single node that creates its key and the bucket
 # pet-adopt-media on start. These are DEVELOPMENT keys for this local server (it listens on
-# loopback only): `pnpm setup:env` writes them into apps/web/.env (or copy the two key lines
+# loopback only): `pnpm setup:env` writes them into .env (or copy the two key lines
 # yourself), and never use them anywhere else.
 #   S3_BUCKET=pet-adopt-media
 #   S3_ENDPOINT=http://localhost:9000
 #   S3_ACCESS_KEY_ID=GK0123456789abcdef01234567
 #   S3_SECRET_ACCESS_KEY=0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef
-#   Then `pnpm --filter @pet-adopt/web storage:check`. Look inside with
+#   Then `pnpm storage:check`. Look inside with
 #   `docker compose exec garage /garage bucket info pet-adopt-media`. Set GARAGE_ACCESS_KEY (GK and
 #   24 hex characters) and GARAGE_SECRET_KEY (64 hex characters) to change the keys.
 #

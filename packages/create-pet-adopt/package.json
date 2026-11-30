@@ -1,0 +1,44 @@
+{
+  "name": "create-pet-adopt",
+  "version": "0.2.0",
+  "description": "Start a new Pet Adopt site: pnpm create pet-adopt my-shelter",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/muhammadarifftaha/pet-adopt.git",
+    "directory": "packages/create-pet-adopt"
+  },
+  "homepage": "https://pet-adopt.dev/docs",
+  "bugs": "https://github.com/muhammadarifftaha/pet-adopt/issues",
+  "keywords": [
+    "pet-adopt",
+    "create",
+    "starter"
+  ],
+  "type": "module",
+  "bin": {
+    "create-pet-adopt": "./index.js"
+  },
+  "files": [
+    "index.js",
+    "template"
+  ],
+  "publishConfig": {
+    "access": "public"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "lint": "eslint .",
+    "build:template": "node scripts/build-template.mjs",
+    "scan:site": "node scripts/scan-site.mjs",
+    "prepack": "pnpm run build:template"
+  },
+  "engines": {
+    "node": "^22.23.4 || >=24.22.1"
+  },
+  "devDependencies": {
+    "@types/node": "22.19.9",
+    "eslint": "^9.39.5",
+    "typescript": "5.7.3"
+  }
+}

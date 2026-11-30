@@ -8,8 +8,8 @@ import React from 'react'
 // edit, an open dialog, a "Saved." line, a new-pet form still holding the pet just created, a form
 // seeded with values someone else has since changed. Keying the page area by the path remounts it
 // on every navigation to another path, by link and by Back alike, and drops the hidden routes with
-// it, so screens behave as before the switch (measured: .claude/cache-components/notes/exp-admin.md
-// 2.5 to 2.8). The remount draws from the router's cache: no extra request.
+// it, so screens behave as before the switch (measured when Cache Components was turned on). The
+// remount draws from the router's cache: no extra request.
 //
 // The key is the path only, never the query string: the pets and media lists rewrite the query on
 // every keystroke of a filter (nuqs, shallow), and a key with it would remount the list and lose the

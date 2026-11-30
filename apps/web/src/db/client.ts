@@ -2,8 +2,8 @@
 //
 // DATABASE_URL picks the dialect:
 //   postgres://...      -> PostgreSQL
-//   file:./pet-adopt.db -> SQLite in a local file (zero setup). The default is data/pet-adopt.db at
-//                          the repo root (DEFAULT_SQLITE_URL).
+//   file:./pet-adopt.db -> SQLite in a local file (zero setup). The default is
+//                          DEFAULT_SQLITE_URL, in the git-ignored data/ folder.
 //   libsql://...        -> SQLite hosted by a libSQL server such as Turso (optional; token in
 //                          DATABASE_AUTH_TOKEN). https:// and http:// (a local `turso dev`) work too.
 // Both SQLite kinds go through @libsql/client, so they share one schema, one set of migrations and
@@ -75,8 +75,8 @@ const MIGRATIONS_ROOT = path.resolve(/* turbopackIgnore: true */ process.cwd(), 
 export const migrationsFolder = (dialect: Dialect) => path.join(MIGRATIONS_ROOT, dialect)
 
 /**
- * Local data lives in data/ at the monorepo root (git-ignored), not inside the app: relative to the
- * app's folder (apps/web), which is the working directory for `next` and the scripts.
+ * Local data lives in a git-ignored data/ folder. The path is relative to the site's folder, which
+ * is the working directory for `next` and the scripts.
  */
 export const DEFAULT_SQLITE_URL = 'file:../../data/pet-adopt.db'
 

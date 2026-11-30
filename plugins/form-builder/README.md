@@ -10,21 +10,21 @@
 
 ## Installing
 
-> **In the Pet Adopt repository** it is already installed as a workspace package (see [In this repository](#in-this-repository)), so a site cloned from it has the plugin and its block already.
+> **In the Pet Adopt repository** it is already installed as a workspace package (see [In this repository](#in-this-repository)). A site made with `pnpm create pet-adopt` starts without plugins: add it as below.
 
 ### From npm, in a site
 
-From the site's root folder:
+In the site's folder (a site made with `pnpm create pet-adopt`):
 
-**1. Add the package** to the web app:
+**1. Add the package,** together with the SDK:
 
 ```bash
-pnpm --filter @pet-adopt/web add @pet-adopt/plugin-form-builder
+pnpm add @pet-adopt/plugin-form-builder@latest @pet-adopt/plugin-sdk@latest
 ```
 
-`@pet-adopt/plugin-sdk` and `@pet-adopt/ui` are peer dependencies: the plugin uses the site's own copies, which every Pet Adopt site has. So are the packages the web app already installs (`next`, `react`, `react-icons` and `drizzle-orm`).
+The SDK is added in the same command so that the plugin and the SDK are always on the same release. `@pet-adopt/plugin-sdk` and `@pet-adopt/ui` are peer dependencies: the plugin uses the site's own copies (`@pet-adopt/ui` is the site's own `ui/` folder). So are the packages the site already installs (`next`, `react`, `react-icons` and `drizzle-orm`).
 
-**2. List the plugin** in `apps/web/pet-adopt.config.ts`, beside the plugins already there:
+**2. List the plugin** in `pet-adopt.config.ts`, beside any plugins already there:
 
 ```ts
 import { defineConfig } from '@pet-adopt/plugin-sdk'
@@ -35,7 +35,7 @@ export default defineConfig({
 })
 ```
 
-**3. List the Form block** in `apps/web/pet-adopt.blocks.ts`, keeping any other blocks already in the list. That file is loaded by the browser, so the block comes from its own entry point, never from the plugin itself:
+**3. List the Form block** in `pet-adopt.blocks.ts`, keeping any other blocks already in the list. That file is loaded by the browser, so the block comes from its own entry point, never from the plugin itself:
 
 ```ts
 import { defineBlocks } from '@pet-adopt/plugin-sdk'
@@ -46,10 +46,10 @@ export default defineBlocks([formBlock])
 
 Both steps are needed: step 2 gives the screens, the tables and what the block loads; step 3 puts the block in the page builder.
 
-**4. Check that the admin's CSS finds the plugin.** Tailwind only writes the class names it can find, and it does not look inside `node_modules` by itself. The site's `packages/ui/src/styles/globals.css` needs this line, which Pet Adopt sites have already:
+**4. Check that the admin's CSS finds the plugin.** Tailwind only writes the class names it can find, and it does not look inside `node_modules` by itself. The site's `ui/src/styles/globals.css` needs this line, which Pet Adopt sites have already:
 
 ```css
-@source "../../../../apps/web/node_modules/@pet-adopt/plugin-*/dist";
+@source "../../../node_modules/@pet-adopt/plugin-*/dist";
 ```
 
 Without it the screens work but look unstyled in places.
@@ -64,7 +64,7 @@ pnpm migrate
 - **PostgreSQL and hosted libSQL** need `pnpm migrate`. `pnpm build` runs it too.
 - **Before migrating:** until it has run, the plugin's screens explain what to run instead of failing, and Form blocks show nothing on the site.
 
-**Removing the plugin:** take it out of `pet-adopt.config.ts` and its block out of `pet-adopt.blocks.ts` (then, if you like, `pnpm --filter @pet-adopt/web remove @pet-adopt/plugin-form-builder`). Its tables and data stay; pages that used the block stop showing it.
+**Removing the plugin:** take it out of `pet-adopt.config.ts` and its block out of `pet-adopt.blocks.ts` (then, if you like, `pnpm remove @pet-adopt/plugin-form-builder`). Its tables and data stay; pages that used the block stop showing it.
 
 ### In this repository
 

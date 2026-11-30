@@ -5,6 +5,10 @@ description: Every pnpm command in the repository, and what it does.
 
 Run these from the repository root. Most root commands pass through to the web app (`apps/web`), or run a task across every package with Turborepo. The few the root does not have are run with `pnpm --filter @pet-adopt/web <script>`, which runs a script of that one package.
 
+<Callout title="In a site made with pnpm create pet-adopt">
+A created site is one package, so every script is `pnpm <script>`, with no `--filter`, and its settings file is `.env` in the site's folder. It has the scripts of the web app except `check:backend`, `check:demo` and `storage:copy-local`, no `dev:docs`, and one of its own: **`pnpm pet-adopt:update`**, which moves the site to the newest Pet Adopt ([Update the site](./start-a-site.mdx#update-the-site)).
+</Callout>
+
 ## Quick reference
 
 | Command | Does |
@@ -122,5 +126,7 @@ These belong to single packages and are rarely run by hand.
 | --- | --- | --- |
 | `@pet-adopt/plugin-sdk`, `@pet-adopt/plugin-form-builder`, `@pet-adopt/plugin-instagram-feed` | `build:package` | Compile the package into `dist/` for npm |
 | The same three | `prepack` | Runs `build:package`, so `pnpm pack` always packs a fresh build |
+| `create-pet-adopt` | `build:template` | Build the files of a new site (its `template` folder) from `apps/web` and `packages/ui`. `--allow-dirty` builds from uncommitted changes, to try it; `PET_ADOPT_PACKAGES=<folder>` (holding the packed SDK) adds the site's lockfile |
+| `create-pet-adopt` | `prepack` | Runs `build:template`, so `pnpm pack` always packs a fresh template |
 | `@pet-adopt/docs` | `dev`, `build`, `start` | This documentation site, on port 3001 |
 | Every package | `typecheck`, and `lint` where the package has it | What `pnpm typecheck` and `pnpm lint` run |

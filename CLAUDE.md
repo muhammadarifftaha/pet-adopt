@@ -19,6 +19,7 @@ Next.js (app router), React, TypeScript, Drizzle ORM (SQLite through libSQL, or 
 - `apps/docs`: the documentation site (Fumadocs). Pages are MDX in `content/docs/`, in two sections: `admin/` (running a site) and `developers/`. Update the page when you change what it describes.
 - `packages/ui` (`@pet-adopt/ui`): shadcn components and the shared CSS.
 - `packages/plugin-sdk` (`@pet-adopt/plugin-sdk`): everything a plugin imports. It imports nothing from the app.
+- `packages/create-pet-adopt` (`create-pet-adopt`): `pnpm create pet-adopt`. `index.js` is the whole command (`create` and `update`; plain Node, no dependencies). `scripts/build-template.mjs` builds its git-ignored `template/` folder, the files of a new site, from `apps/web` and `packages/ui` when the package is packed. `site/README.md` is the created site's README.
 - `plugins/*`: workspace plugins. Each depends only on the SDK.
 
 ## Commands
@@ -31,7 +32,9 @@ Use **pnpm** only. From the repository root:
 - `pnpm --filter @pet-adopt/web check:demo`: checks demo mode; needs no database.
 - `pnpm check:backend`: end-to-end checks of the data layer. Its script header lists what it needs; run it on SQLite and PostgreSQL after a data-layer change.
 - `pnpm db:generate`, `pnpm migrate`, `pnpm seed`
-- Add a dependency with `pnpm --filter <package> add <name>`, never at the root.
+- `pnpm --filter create-pet-adopt build:template --allow-dirty`: builds the site template from the working tree. It stops when a file it rewrites no longer has the text it expects, and its scan fails on anything that only makes sense in this repository. Run it after changing how a file in `apps/web` or `packages/ui` names its own place.
+- `node .github/scripts/check-plugin-installs.cjs`: fails on an instruction that adds a plugin from npm without the SDK.
+- Add a dependency with `pnpm --filter <package> add <dependency>`, never at the root.
 
 ## Rules to keep
 
@@ -45,6 +48,7 @@ Use **pnpm** only. From the repository root:
 - **Uploads** are raster images only, stored in S3-compatible object storage. Keep code and docs provider-neutral.
 - **Demo mode** (`PET_ADOPT_DEMO=1`, `src/lib/demo.ts`): a public demo where every visitor shares one admin account on throwaway data. A new action that sends email, connects to a typed address, publishes a chosen file or could lock that account must refuse there (`assertNotDemo`, or `host().isDemo()` in a plugin), with a case in `check:demo`.
 - **Plugins** never import the app, and their tables carry the plugin's prefix.
+- **Created sites:** every file in `apps/web` and `packages/ui` is also a file of each site made with `pnpm create pet-adopt`, where the app is one package at the root of the folder with no workspace, no Turborepo and no plugins. In those files, do not name `apps/web`, `packages/ui`, `--filter` or the repository root: write `pnpm <script>`, which works in both. An instruction to add a plugin from npm always installs the SDK with it (`pnpm add <package>@latest @pet-adopt/plugin-sdk@latest`).
 - **UI:** the admin uses `@pet-adopt/ui` and Tailwind; the public site uses plain CSS driven by theme variables. Every colour, radius, font and spacing value is a variable.
 - **Accessibility:** WCAG 2.2 AA. Every control has a visible label, errors are tied to their fields, and nothing depends on drag alone.
 

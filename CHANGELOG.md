@@ -6,6 +6,14 @@ What changed in each release, newest first. The format follows [Keep a Changelog
 
 ## Unreleased
 
+### Starting and updating a site
+
+- **`pnpm create pet-adopt <folder>`** starts a new site (the new npm package `create-pet-adopt`). It copies the site's files into the folder, writes `.env` with a new secret, installs the packages from the lockfile the release was tested with, and starts a git repository whose history is one commit, "Initialise Pet Adopt X.Y.Z". The files travel inside the package, so `create-pet-adopt@X.Y.Z` always gives the X.Y.Z files. See [Start a site](https://pet-adopt.dev/docs/developers/getting-started/start-a-site).
+- **A created site is one package,** not a workspace: the app at the root of the folder, the admin's components in `ui/`, the plugin SDK from npm, no Turborepo and **no plugins**. Add the ones you want.
+- **`pnpm pet-adopt:update`,** in a created site, moves it to the newest release (`pnpm dlx create-pet-adopt@latest update`). Files you never changed are replaced, files only you changed are kept, files both changed are merged (conflicts are marked in the file), and `package.json` is merged key by key, with the SDK and every installed `@pet-adopt/plugin-*` raised together. `.env`, `pet-adopt.config.ts` and `pet-adopt.blocks.ts` are never touched. It never commits: the changes are left for you to review. `--dry-run` only lists them.
+- **Adding a plugin from npm now installs the SDK in the same command,** so the two are always on the same release: `pnpm add @pet-adopt/plugin-form-builder@latest @pet-adopt/plugin-sdk@latest`. The READMEs and the docs say so everywhere, and a check in CI keeps them that way.
+- **Cloning the repository** is still how to work on Pet Adopt itself. A site that started as a clone keeps working, and keeps updating with `git pull`.
+
 ### Running it
 
 - **Demo mode:** `PET_ADOPT_DEMO=1` runs the site as a public demo, as at [demo.pet-adopt.dev](https://demo.pet-adopt.dev): no database or storage of its own (each server keeps a throwaway copy with the sample content, filled again every `DEMO_RESET_MINUTES`, default 60), the admin open to every visitor with one button, a banner on every page, and no search engine indexing. Email, uploads, the forms' spam protection and anything that could lock visitors out of the shared account are turned off, public forms show their thank-you without storing the answers, and the server refuses to start while a database or storage setting is present. `check:demo` and a CI job cover it. See [The public demo](https://pet-adopt.dev/docs/developers/contributing/demo).

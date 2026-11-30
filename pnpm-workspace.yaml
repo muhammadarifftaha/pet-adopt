@@ -16,3 +16,9 @@ overrides:
   # minimatch 7 to 11.0.0 (GHSA-g3hv-75wg-m249), via typescript-eslint and shadcn's ts-morph.
   # 11 keeps 10's API, exports and Node range. typescript-eslint 8.74+ and shadcn 4.23.1+ use it.
   "minimatch@>=7.0.0 <11.0.1": 11.0.8
+
+# pnpm waits a day before it installs a newly published version. The project's own packages are
+# released together, so they are taken the day they come out.
+minimumReleaseAgeExclude:
+  - "@pet-adopt/*"
+  - create-pet-adopt

@@ -12,7 +12,7 @@ import { isAllowedHref } from "@/lib/rich-text";
 
 // The health notes editor's extensions: exactly what src/lib/rich-text.ts accepts, and nothing else.
 // The individual extensions are imported on purpose, not the StarterKit, so headings, code, quotes,
-// images and the rest cannot be produced at all. scripts/check-backend.ts checks that this list and
+// images and the rest cannot be produced at all. The project's check:backend checks that this list and
 // the server's validator agree. No React or browser code in here, so Node can import it too.
 
 const SiteLink = Link.extend({
