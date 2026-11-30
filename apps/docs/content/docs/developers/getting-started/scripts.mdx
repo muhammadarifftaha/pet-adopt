@@ -16,7 +16,7 @@ Run these from the repository root. Most root commands pass through to the web a
 | `pnpm db:generate` | Generate SQL migrations for both databases after changing the schema |
 | `pnpm migrate` | Apply pending migrations (the site's and the plugins') |
 | `pnpm plugin:generate <folder> <name>` | Generate a plugin's migrations after changing its tables |
-| `pnpm check:schemas` | Fail if the SQLite and PostgreSQL schemas have drifted apart |
+| `pnpm check:schemas` | Fail if the SQLite and PostgreSQL schemas have drifted apart, or the migrations are out of date order |
 | `pnpm check:backend` | End-to-end backend check against a throwaway database |
 | `pnpm --filter @pet-adopt/web check:routes` | Check a running production build: status codes, cache headers and real 404s |
 | `pnpm --filter @pet-adopt/web check:demo` | Check demo mode: its refusal of real settings, and filling and resetting a throwaway copy |
@@ -63,7 +63,7 @@ Scripts that talk to the site's database or storage load `apps/web/.env` themsel
 ## Checks
 
 - **`pnpm typecheck`** and **`pnpm lint`** run TypeScript and ESLint across the workspace.
-- **`pnpm check:schemas`** fails when the SQLite and PostgreSQL schemas disagree about tables or columns. The data layer is written once and runs on both databases, so the two schema files must stay twins: same tables, same column names, same nullability (column types differ on purpose). Plugins' own tables get the same check when the plugin registry loads.
+- **`pnpm check:schemas`** fails when the SQLite and PostgreSQL schemas disagree about tables or columns. The data layer is written once and runs on both databases, so the two schema files must stay twins: same tables, same column names, same nullability (column types differ on purpose). Plugins' own tables get the same check when the plugin registry loads. It also fails when the migrations in `drizzle/<dialect>/meta/_journal.json` are not in the order of their dates: Drizzle runs only migrations dated after the newest one a database has run, so one dated earlier would be skipped. This happens when two branches each add a migration; make the later-merged one again with `pnpm db:generate` (the message says which files to delete first), and only while it is unreleased.
 - **`pnpm check:backend`** is an end-to-end check of the backend (accounts, sign-in, uploads, pets, pages, settings, email, plugins) against a database you can throw away. It creates accounts, pets and pages, so **never point it at a real site**. Run it on SQLite and on PostgreSQL. It needs:
   - the local storage and mail servers: `docker compose up -d garage mailpit`;
   - its settings on the command line (it does not read `apps/web/.env`).

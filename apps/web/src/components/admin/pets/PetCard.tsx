@@ -98,7 +98,9 @@ export function PetCard({
           </CardDescription>
         ) : null}
       </CardHeader>
-      <CardFooter className="flex justify-end gap-2">
+      {/* Wraps: in a narrow card (a tablet with the side menu open) the two buttons do not fit on one
+          line, and a row that cannot wrap pushed the first one out of the card. */}
+      <CardFooter className="flex flex-wrap justify-end gap-2">
         <Link
           href={`/admin/pets/${pet.id}`}
           className={buttonVariants({ variant: "outline" })}
