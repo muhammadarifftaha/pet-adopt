@@ -67,17 +67,22 @@ export function FilterBar({
   const [filters, setFilters] = useQueryStates(petSearchParsers);
 
   return (
-    <div className="flex flex-row flex-wrap justify-between items-center gap-4 pb-6">
+    // Reflow (WCAG 1.4.10): the bar measures its own width (`@container`), not the window's, because
+    // the side menu takes 16rem of the window on wider screens. With less than 48rem to itself the
+    // three controls stack, each as wide as the bar; with more they sit in one row as before. The
+    // row takes about 44rem at its own sizes; in a narrower bar it squeezed the search box first,
+    // and on a phone it could not shrink enough and pushed the page sideways.
+    <div className="@container flex flex-row flex-wrap justify-between items-center gap-4 pb-6">
       <form
         role="search"
-        className="flex flex-row justify-start items-center gap-2"
+        className="flex w-full flex-col justify-start items-stretch gap-2 @3xl:w-auto @3xl:flex-row @3xl:items-center"
         onSubmit={(e) => {
           // Enter or the search button: skip the wait and update the URL now.
           e.preventDefault();
           setFilters({ search: filters.search, page: 1 });
         }}
       >
-        <InputGroup className="max-w-md">
+        <InputGroup className="@3xl:max-w-md">
           <InputGroupInput
             type="search"
             name="search"
@@ -101,7 +106,7 @@ export function FilterBar({
             setFilters({ status: isPetStatus(value) ? value : null, page: 1 })
           }
         >
-          <SelectTrigger className="w-3xs" aria-label="Status">
+          <SelectTrigger className="w-full @3xl:w-3xs" aria-label="Status">
             <SelectValue placeholder="Status" className="capitalize" />
           </SelectTrigger>
           <SelectContent>
@@ -122,7 +127,7 @@ export function FilterBar({
             setFilters({ species: value || null, page: 1 })
           }
         >
-          <SelectTrigger className="w-3xs" aria-label="Species">
+          <SelectTrigger className="w-full @3xl:w-3xs" aria-label="Species">
             <SelectValue placeholder="Species" className="capitalize" />
           </SelectTrigger>
           <SelectContent>

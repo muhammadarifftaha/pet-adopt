@@ -18,7 +18,15 @@ import { isEqual } from 'es-toolkit'
 
 import sharp from 'sharp'
 
-import { closeDatabase, getDatabase } from '../src/db/client'
+import { closeDatabase, getDatabase, migrationsFolder } from '../src/db/client'
+import { runMigrations } from '../src/db/migrate'
+import { createClient } from '@libsql/client'
+import { drizzle as drizzleSqlite } from 'drizzle-orm/libsql'
+import { spawn } from 'node:child_process'
+import { mkdtempSync, readdirSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import path from 'node:path'
+import { createInterface } from 'node:readline'
 import { safeHref, validateHttpsUrl } from '../src/lib/links'
 import { richTextExtensions } from '../src/components/admin/pets/form/rich-text-extensions'
 import { richTextToPlain } from '../src/lib/rich-text'
@@ -53,7 +61,7 @@ import { deletePet, getLocationOptions, getPetById, getPetBySlug, getSpeciesOpti
 import { cityChoices, matchPlaces, PLACE_LIMIT } from '../src/lib/places'
 import { displayLocation, listCountryTimeZones, listPlaceCountries, listPlaces } from '../src/server/places'
 import { dayInZone, formatWhen, isTimeZone, startOfDayInZone } from '@pet-adopt/plugin-sdk'
-import { Fields, ValidationError, UserError, assertId, describeError } from '../src/server/result'
+import { Fields, ValidationError, UserError, assertId, describeError, isUserError, isValidationError, toFailure } from '../src/server/result'
 import { getStorage, s3Settings } from '../src/server/storage'
 import { StripError, stripMetadata } from '../src/server/strip-metadata'
 import { getSettings, updateSettings } from '../src/server/settings'
@@ -106,7 +114,7 @@ import { petPageConfig as petPageBlocks } from '../src/puck/pet-page-config'
 import * as captcha from '../../../plugins/form-builder/src/captcha'
 // The services plugins reach through `host()` (sign-in, limits, phone, email), as the server registers them.
 import '../src/plugins/host'
-import { forgetPluginStorageStatus, getPluginStorageStatus } from '../src/plugins/storage'
+import { forgetPluginStorageStatus, getPluginStorageStatus, isPluginNotReadyError, PluginNotReadyError } from '../src/plugins/storage'
 import { getEmailTemplateUsage } from '../src/plugins/registry'
 import { storageProblems } from '../src/plugins/storage-rules'
 import { applyPluginMigrations, pluginMigrationStates } from '../src/db/plugin-migrations'
@@ -2013,13 +2021,131 @@ await check('plugin storage: names must carry the plugin prefix, schemas must be
   ok(notTwins.some((p) => /not twins/.test(p)), 'a table missing from one dialect is reported')
 })
 
-await check('plugin migrations: run once in order, recorded with a checksum, a changed or out-of-order migration is refused, a failure rolls back', async () => {
+await check('migrations: two processes opening a new SQLite file at once both finish, and each migration is recorded once', async () => {
+  // Drizzle's migrator reads what has run, then sends everything that has not as one batch, so two
+  // connections to a new file both send every migration and the second fails with "already exists".
+  // Its own file and two connections of its own, whatever database the rest of this script uses.
+  const folder = mkdtempSync(path.join(tmpdir(), 'pet-adopt-check-migrate-'))
+  const clients = [0, 1].map(() => createClient({ url: `file:${path.join(folder, 'site.db')}`, timeout: 5000 }))
+  try {
+    const opened = clients.map((client) => ({ dialect: 'sqlite', db: drizzleSqlite(client) }) as unknown as Parameters<typeof runMigrations>[0])
+    const results = await Promise.allSettled(opened.map((database) => runMigrations(database)))
+    const failed = results.filter((result) => result.status === 'rejected').map((result) => describeError((result as PromiseRejectedResult).reason))
+    ok(!failed.length, `both finish: ${failed.join(' | ')}`)
+    const shipped = readdirSync(migrationsFolder('sqlite')).filter((name) => name.endsWith('.sql')).length
+    const recorded = Number((await clients[0].execute('select count(*) as n from __drizzle_migrations')).rows[0].n)
+    ok(shipped > 0 && recorded === shipped, `each of the ${shipped} migrations is recorded once, found ${recorded}`)
+    ok((await clients[1].execute('select count(*) as n from accounts')).rows.length === 1, 'and the tables are there')
+  } finally {
+    for (const client of clients) client.close()
+    rmSync(folder, { recursive: true, force: true })
+  }
+})
+
+await check('opening: two processes creating one new SQLite file at the same moment both open it', async () => {
+  // Switching a new file to WAL needs the file alone, and SQLite refuses the second process at once
+  // (SQLITE_BUSY) without waiting out the busy timeout. Two connections in this process cannot show
+  // it (the local driver runs one call at a time), so two real processes open a new file through
+  // getDatabase() at the same millisecond, six files one after another. The two stay running for
+  // all six: once warm they reach the switch together, and without the wait in openSqlite about
+  // five rounds in six fail (measured: 63 of 72). Their own files, whatever database this script uses.
+  const child = `
+    await Promise.all([import('@libsql/client'), import('drizzle-orm/libsql')])
+    const { getDatabase, closeDatabase } = await import(process.env.CHECK_CLIENT_URL)
+    const { createInterface } = await import('node:readline')
+    process.stdout.write('ready\\n')
+    for await (const line of createInterface({ input: process.stdin })) {
+      const [at, file] = line.split(' ')
+      process.env.DATABASE_URL = 'file:' + file
+      while (Date.now() < Number(at)) {}
+      try {
+        await getDatabase()
+        process.stdout.write('opened\\n')
+      } catch (error) {
+        process.stdout.write('failed ' + String(error?.code ?? '') + ' ' + String(error?.message ?? error).split('\\n')[0].slice(0, 200) + '\\n')
+      }
+      await closeDatabase().catch(() => undefined)
+    }
+    process.exit(0)
+  `
+  const GONE = 'ended without an answer'
+  const opener = (folder: string) => {
+    const env: NodeJS.ProcessEnv = { ...process.env, DATABASE_URL: `file:${path.join(folder, 'unused.db')}`, CHECK_CLIENT_URL: new URL('../src/db/client.ts', import.meta.url).href }
+    // Blank, not deleted, and no --env-file passed on: a .env file must not bring them back.
+    for (const name of ['DATABASE_AUTH_TOKEN', 'PET_ADOPT_DEMO', 'NEXT_PHASE', 'SEED_ADMIN_EMAIL', 'SEED_ADMIN_PASSWORD']) env[name] = ''
+    // The same loader this script runs under (tsx), so the child reads the TypeScript source.
+    const args = [...process.execArgv.filter((arg) => !arg.startsWith('--env-file')), '--input-type=module', '-e', child]
+    const opened = spawn(process.execPath, args, { env, stdio: ['pipe', 'pipe', 'ignore'] })
+    const lines: string[] = []
+    const waiting: Array<(line: string) => void> = []
+    let ended = false
+    createInterface({ input: opened.stdout }).on('line', (line) => {
+      const next = waiting.shift()
+      if (next) next(line)
+      else lines.push(line)
+    })
+    const end = () => {
+      ended = true
+      for (const next of waiting.splice(0)) next(GONE)
+    }
+    opened.on('close', end)
+    opened.on('error', end)
+    opened.stdin.on('error', () => undefined)
+    /** The child's next line. */
+    const answer = () =>
+      new Promise<string>((resolve) => {
+        const line = lines.shift()
+        if (line !== undefined) resolve(line)
+        else if (ended) resolve(GONE)
+        else waiting.push(resolve)
+      })
+    return { answer, open: (at: number, file: string) => opened.stdin.write(`${at} ${file}\n`), stop: () => opened.stdin.end() }
+  }
+  const folder = mkdtempSync(path.join(tmpdir(), 'pet-adopt-check-open-'))
+  const pair = [opener(folder), opener(folder)]
+  try {
+    const started = await Promise.all(pair.map((one) => one.answer()))
+    ok(started.every((line) => line === 'ready'), `both processes start: ${started.join(' | ')}`)
+    for (let round = 0; round < 6; round++) {
+      const file = path.join(folder, `site-${round}.db`)
+      const at = Date.now() + 50
+      for (const one of pair) one.open(at, file)
+      const answers = await Promise.all(pair.map((one) => one.answer()))
+      ok(answers.every((answer) => answer === 'opened'), `round ${round + 1}: both open it: ${answers.join(' | ')}`)
+      const client = createClient({ url: `file:${file}` })
+      try {
+        ok(String(Object.values((await client.execute('PRAGMA journal_mode')).rows[0] ?? {})[0]) === 'wal', 'and the file is in WAL mode')
+      } finally {
+        client.close()
+      }
+    }
+  } finally {
+    for (const one of pair) one.stop()
+    rmSync(folder, { recursive: true, force: true })
+  }
+})
+
+await check('plugin migrations: run once in order, recorded with a checksum, a changed or out-of-order migration is refused, a failure rolls back, and a table rebuild keeps the rows that point at the table', async () => {
   const database = await getDatabase()
   const table = 'plugin_check_notes'
   const exec = async (q: string) => (dialect === 'pg' ? (db as unknown as { execute(q: unknown): Promise<unknown> }).execute(sql.raw(q)) : db.run(sql.raw(q)))
   const create = { id: '0000_init', sqlite: `CREATE TABLE "${table}" ("id" integer PRIMARY KEY, "body" text NOT NULL)`, pg: `CREATE TABLE "${table}" ("id" serial PRIMARY KEY, "body" text NOT NULL)` }
   const addColumn = { id: '0001_pinned', sqlite: `ALTER TABLE "${table}" ADD "pinned" integer`, pg: `ALTER TABLE "${table}" ADD "pinned" integer` }
+  // What drizzle-kit writes on SQLite for a changed column: a new table, the rows copied, the old one dropped.
+  const replies = 'plugin_check_replies'
+  const rebuild = {
+    id: '0003_rebuild',
+    sqlite: [
+      `CREATE TABLE "__new_${table}" ("id" integer PRIMARY KEY, "body" text NOT NULL, "pinned" integer DEFAULT 0)`,
+      `INSERT INTO "__new_${table}" ("id", "body", "pinned") SELECT "id", "body", "pinned" FROM "${table}"`,
+      `DROP TABLE "${table}"`,
+      `ALTER TABLE "__new_${table}" RENAME TO "${table}"`,
+    ].join(';\n--> statement-breakpoint\n'),
+    pg: `ALTER TABLE "${table}" ALTER COLUMN "pinned" SET DEFAULT 0`,
+  }
   const drop = async () => {
+    await exec(`DROP TABLE IF EXISTS "${replies}"`)
+    await exec(`DROP TABLE IF EXISTS "__new_${table}"`)
     await exec(`DROP TABLE IF EXISTS "${table}"`)
     await db.delete(t.pluginMigrations).where(eq(t.pluginMigrations.plugin, 'check'))
   }
@@ -2052,6 +2178,16 @@ await check('plugin migrations: run once in order, recorded with a checksum, a c
     ;[state] = await pluginMigrationStates(database, [{ plugin: 'check', migrations: [create, addColumn, broken] }])
     ok(failed && state.pending.join() === '0002_broken', 'the failed migration is still pending')
     ok(/no such column|does not exist/.test(await exec(`SELECT "x" FROM "${table}"`).then(() => '', (e: Error) => `${e.message} ${String(e.cause ?? '')}`)), 'and its first statement did not stick')
+
+    // A migration that rebuilds a table other rows point at: on SQLite it runs with foreign keys off,
+    // so dropping the old table does not delete them (ON DELETE CASCADE), and they hold afterwards.
+    await exec(`CREATE TABLE "${replies}" ("id" integer PRIMARY KEY, "note_id" integer NOT NULL REFERENCES "${table}"("id") ON DELETE CASCADE)`)
+    await exec(`INSERT INTO "${replies}" ("id", "note_id") VALUES (1, 1)`)
+    const count = async (q: string) => Number((Object.values(((await exec(q)) as { rows: Record<string, unknown>[] }).rows[0] ?? {})[0]) ?? -1)
+    ok((await applyPluginMigrations(database, { plugin: 'check', migrations: [create, addColumn, rebuild] })).join() === '0003_rebuild', 'the rebuild runs')
+    ok((await count(`SELECT count(*) FROM "${replies}"`)) === 1 && (await count(`SELECT count(*) FROM "${table}"`)) === 1, 'a table rebuild keeps the rows that point at the table')
+    await exec(`DELETE FROM "${table}"`)
+    ok((await count(`SELECT count(*) FROM "${replies}"`)) === 0, 'and the foreign key still works afterwards (deleting the note deletes its reply)')
   } finally {
     await drop()
   }
@@ -2083,6 +2219,143 @@ await check('plugin storage: the form builder is set up by migrate, cascades res
     forgetPluginStorageStatus()
   }
   ok((await getPluginStorageStatus()).every((s) => s.ready), 'ready again once recorded')
+})
+
+await check('bundle copies: an error thrown by another copy of the SDK or of the plugin storage module is recognised, a look-alike is not, and every copy knows why a plugin\'s tables failed to set up', async () => {
+  // Next compiles pages, route handlers and server actions apart, so there are several copies of
+  // these modules, and `instanceof` fails between them. Loaded a second time here, as another
+  // bundle would have them: the same code, other classes.
+  const sdk2 = (await import(new URL('../../../packages/plugin-sdk/src/index.ts?copy=2', import.meta.url).href)) as typeof import('@pet-adopt/plugin-sdk')
+  const storage2 = (await import(new URL('../src/plugins/storage.ts?copy=2', import.meta.url).href)) as typeof import('../src/plugins/storage')
+  ok(sdk2.UserError !== UserError && sdk2.ValidationError !== ValidationError && storage2.PluginNotReadyError !== PluginNotReadyError, 'the second copies are other classes')
+  // A copy from an SDK released before the guards: the same name and fields, no mark.
+  class OldUserError extends Error {
+    constructor(message: string) {
+      super(message)
+      this.name = 'UserError'
+    }
+  }
+  class OldValidationError extends Error {
+    constructor(public fieldErrors: Record<string, string>, message = 'Please fix the highlighted fields.') {
+      super(message)
+      this.name = 'ValidationError'
+    }
+  }
+  // A plugin's own kind of UserError that names itself.
+  class NamedError extends sdk2.UserError {
+    constructor() {
+      super('That feed is gone.')
+      this.name = 'FeedError'
+    }
+  }
+
+  const logged: unknown[][] = []
+  const realConsole = console.error
+  const mode = process.env.NODE_ENV
+  console.error = (...args: unknown[]) => { logged.push(args) }
+  ;(process.env as Record<string, string>).NODE_ENV = 'production'
+  try {
+    const user = toFailure(new UserError('That pet no longer exists.'))
+    ok(isEqual(user, { ok: false, error: 'That pet no longer exists.' }), 'the usual answer for a UserError')
+    for (const [label, error] of [['another copy', new sdk2.UserError('That pet no longer exists.')], ['an older SDK', new OldUserError('That pet no longer exists.')]] as const) {
+      ok(!(error instanceof UserError) && isUserError(error) && !isValidationError(error) && isEqual(toFailure(error), user), `a UserError from ${label} gets the same answer`)
+    }
+    ok(isEqual(toFailure(new NamedError()), { ok: false, error: 'That feed is gone.' }), 'a subclass with a name of its own is still a UserError')
+
+    const fields = { name: 'Give it a name.', 'nav.0.href': 'Not a link.' }
+    const invalid = toFailure(new ValidationError(fields))
+    ok(isEqual(invalid, { ok: false, error: 'Please fix the highlighted fields.', fieldErrors: fields }), 'the usual answer for a ValidationError')
+    for (const [label, error] of [['another copy', new sdk2.ValidationError(fields)], ['an older SDK', new OldValidationError(fields)]] as const) {
+      ok(!(error instanceof ValidationError) && isValidationError(error) && !isUserError(error) && isEqual(toFailure(error), invalid), `a ValidationError from ${label} gets the same answer, field errors included`)
+    }
+    ok(!isUserError(new ValidationError(fields)) && !isValidationError(new UserError('x')), 'neither kind passes for the other')
+
+    const notReady = new storage2.PluginNotReadyError('Forms')
+    ok(!(notReady instanceof PluginNotReadyError) && isPluginNotReadyError(notReady) && storage2.isPluginNotReadyError(new PluginNotReadyError('Forms')), 'a PluginNotReadyError from another copy is recognised, both ways')
+    ok(isEqual(toFailure(notReady), toFailure(new PluginNotReadyError('Forms'))) && /Forms is not set up yet/.test(toFailure(notReady).error), 'and its message reaches the owner as before')
+    ok(!isPluginNotReadyError(new UserError('Forms is not set up yet.')) && !isPluginNotReadyError(new sdk2.UserError('x')), 'another UserError is not a PluginNotReadyError')
+    ok(logged.length === 0, `none of those is logged: ${JSON.stringify(logged).slice(0, 200)}`)
+
+    // Look-alikes stay hidden behind the generic message, and are logged.
+    const generic = 'Something went wrong. Please try again.'
+    const lookAlikes: unknown[] = [
+      new Error('That pet no longer exists.'),
+      Object.assign(new Error('Failed query: select 1\nparams: hunter2-secret'), { fieldErrors: { name: 'hunter2-secret' } }),
+      { name: 'UserError', message: 'hunter2-secret' },
+      { name: 'ValidationError', message: 'hunter2-secret', fieldErrors: { name: 'hunter2-secret' } },
+      Object.assign(new Error('hunter2-secret'), { name: 'ValidationError' }),
+      Object.assign(new Error('hunter2-secret'), { name: 'ValidationError', fieldErrors: ['hunter2-secret'] }),
+      Object.assign(new Error('hunter2-secret'), { name: 'ValidationError', fieldErrors: { name: { nested: 'hunter2-secret' } } }),
+      'UserError',
+      null,
+    ]
+    for (const [i, error] of lookAlikes.entries()) {
+      const answer = toFailure(error)
+      ok(answer.error === generic && !('fieldErrors' in answer) && !isUserError(error) && !isValidationError(error) && !isPluginNotReadyError(error), `look-alike ${i} is not shown: ${JSON.stringify(answer).slice(0, 200)}`)
+    }
+    ok(logged.length === lookAlikes.length && logged.every((args) => args.every((arg) => typeof arg === 'string')), 'each is logged, as text')
+
+    // The plugin block loader: "not set up yet" is quiet whichever copy threw it; anything else is logged.
+    logged.length = 0
+    const load = (error: unknown) => runPluginBlockLoader('CheckGreeting', async () => { throw error }, {})
+    ok((await load(new PluginNotReadyError('Forms'))) === null && (await load(notReady)) === null && logged.length === 0, `a block of a plugin that is not set up gives null and logs nothing, from either copy: ${JSON.stringify(logged).slice(0, 200)}`)
+    ok((await load(new Error(notReady.message))) === null && (await load(new sdk2.UserError(notReady.message))) === null && logged.length === 2, 'a plain Error or another UserError with the same words is still logged')
+
+    ;(process.env as Record<string, string | undefined>).NODE_ENV = mode
+
+    // Why a plugin's tables failed to set up: recorded by the copy that opened the database, shown by every copy.
+    logged.length = 0
+    const database = await getDatabase()
+    const broken = { ...database, db: new Proxy({}, { get: () => { throw new Error('the disk is full (check)') } }) } as unknown as typeof database
+    forgetPluginStorageStatus()
+    ok((await getPluginStorageStatus()).every((status) => status.ready), 'every plugin is ready to begin with')
+    // A reason counts while a migration is still waiting, so the form builder's records step aside.
+    const recorded = await db.select().from(t.pluginMigrations).where(eq(t.pluginMigrations.plugin, 'form-builder'))
+    await db.delete(t.pluginMigrations).where(eq(t.pluginMigrations.plugin, 'form-builder'))
+    try {
+      await storage2.migratePlugins(broken)
+      const seen = (await getPluginStorageStatus()).find((status) => status.plugin === 'form-builder')
+      ok(seen && !seen.ready && seen.pending.length > 0 && seen.problem === 'Setting up its tables failed: Error: the disk is full (check)', `the first copy says why, though the second one ran the migrations: ${seen?.problem}`)
+      ok(isEqual(await storage2.getPluginStorageStatus(), await getPluginStorageStatus()), 'and both copies give the same answer')
+      ok(logged.length > 0 && logged.every((args) => args.every((arg) => typeof arg === 'string')), 'the failure is logged as text')
+      const refusal = await openFormsDatabase().then(() => null, (error: unknown) => error)
+      ok(isPluginNotReadyError(refusal) && isUserError(refusal), 'its tables are refused meanwhile, with an error every copy recognises')
+    } finally {
+      await db.insert(t.pluginMigrations).values(recorded)
+    }
+    // Another process set the tables up meanwhile (`pnpm migrate` beside the server): nothing is
+    // waiting, so the old reason no longer holds, in any copy, without a restart.
+    forgetPluginStorageStatus()
+    ok((await storage2.getPluginStorageStatus()).every((status) => status.ready) && (await getPluginStorageStatus()).every((status) => status.ready), 'a recorded reason with nothing waiting reads as ready, in both copies')
+    await db.delete(t.pluginMigrations).where(eq(t.pluginMigrations.plugin, 'form-builder'))
+    try {
+      forgetPluginStorageStatus()
+      const waiting = (await getPluginStorageStatus()).find((status) => status.plugin === 'form-builder')
+      ok(waiting && !waiting.ready && /^Its tables are not set up yet: run `pnpm migrate`/.test(waiting.problem ?? ''), `and the reason is forgotten, not shown again when something waits later: ${waiting?.problem}`)
+      // A run of this process that works clears a reason too, and the cached answer for both copies, with no wait.
+      await storage2.migratePlugins(broken)
+      ok((await getPluginStorageStatus()).some((status) => /the disk is full/.test(status.problem ?? '')), 'a new failure is recorded again')
+    } finally {
+      await db.insert(t.pluginMigrations).values(recorded)
+    }
+    await storage2.migratePlugins(database)
+    ok((await getPluginStorageStatus()).every((status) => status.ready) && (await storage2.getPluginStorageStatus()).every((status) => status.ready), 'ready again in both copies once the migrations run')
+    // forgetPluginStorageStatus reaches the other copy's cached answer too (the demo's reset relies on it).
+    const saved = await db.select().from(t.pluginMigrations).where(eq(t.pluginMigrations.plugin, 'form-builder'))
+    await db.delete(t.pluginMigrations).where(eq(t.pluginMigrations.plugin, 'form-builder'))
+    try {
+      ok((await storage2.getPluginStorageStatus()).every((status) => status.ready), 'a ready answer is kept')
+      forgetPluginStorageStatus()
+      ok((await storage2.getPluginStorageStatus()).some((status) => status.plugin === 'form-builder' && !status.ready && /pnpm migrate/.test(status.problem ?? '')), 'until any copy forgets it')
+    } finally {
+      await db.insert(t.pluginMigrations).values(saved)
+      storage2.forgetPluginStorageStatus()
+    }
+    ok((await getPluginStorageStatus()).every((status) => status.ready), 'and ready at the end')
+  } finally {
+    console.error = realConsole
+    ;(process.env as Record<string, string | undefined>).NODE_ENV = mode
+  }
 })
 
 await check('form builder: forms are validated and unique; answers are checked per field and stored as a snapshot; honeypot, closed forms, limits, CSV and cascade', async () => {
@@ -3171,7 +3444,7 @@ async function providerRoundTrip(start: { url: string; headers: Headers }, cooki
   return { location: response.headers.get('location') ?? '', headers: withCookies(jar, response.headers) }
 }
 
-await check('sign-in providers: https only, secret encrypted, never an account or a link by email, connect then sign in (counts as two-factor), one link per provider account, archived and disabled refused, delete disconnects', async () => {
+await check('sign-in providers: https only, secret encrypted, never an account or a link by email, connect then sign in (counts as two-factor), one link per provider account, archived and disabled refused, delete disconnects, and the guard stays in front of a replaced fetch (refusing everything when it cannot)', async () => {
   const idp = await mockOidc()
   try {
     // Saving: endpoints are checked, the secret is only stored encrypted.
@@ -3233,6 +3506,50 @@ await check('sign-in providers: https only, secret encrypted, never an account o
       const viaRequest = await guarded(() => fetch(new Request(`${hopUrl}/doc`, { headers: { accept: 'application/json' } })))
       ok(viaRequest.ok, 'guarded: a Request object works too')
       ok((await fetch(`${hopUrl}/doc`)).ok, 'outside guarded(), fetch is untouched')
+      // globalThis.fetch replaced after the guard was installed, by a fetch that never calls it (a
+      // polyfill, undici's install(), Next.js's own fetch put back after a reload): the guard goes
+      // back in front on the next guarded() call, and the replacement still serves everything else.
+      // The only place in this script that replaces globalThis.fetch while calling guarded(): the
+      // guard reports each kind of replacement once per process.
+      {
+        const before = globalThis.fetch
+        const warnings: string[] = []
+        const errors: string[] = []
+        const { warn, error } = console
+        console.warn = (...args: unknown[]) => void warnings.push(args.map(String).join(' '))
+        console.error = (...args: unknown[]) => void errors.push(args.map(String).join(' '))
+        const seen: string[] = []
+        const replacement = (async (input: RequestInfo | URL) => {
+          seen.push(input instanceof Request ? input.url : String(input))
+          return new Response('from the replacement')
+        }) as typeof fetch
+        try {
+          globalThis.fetch = replacement
+          ok(/private network/.test(await reason(() => guarded(() => fetch('https://10.0.0.5/token')))), 'guarded: a private address is still refused after globalThis.fetch was replaced')
+          ok(/private network/.test(await reason(() => guarded(() => fetch(`${hopUrl}/redirect`)))), 'guarded: a redirect to a private address is still refused after the replacement')
+          ok(!seen.length && globalThis.fetch !== replacement, `guarded: back in front of the replacement, which saw no guarded request (${seen.join(', ')})`)
+          ok((await (await fetch('https://example.invalid/outside')).text()) === 'from the replacement' && seen.length === 1, 'outside guarded(), the replacement still answers')
+          ok(warnings.length === 1 && /replaced/.test(warnings[0]), `the replacement is reported once (${warnings.length})`)
+          globalThis.fetch = replacement
+          ok(/private network/.test(await reason(() => guarded(() => fetch('http://[fd00::1]/token')))) && warnings.length === 1, 'guarded: refused again after a second replacement, reported only once')
+          // Next.js's own patched fetch is a routine replacement: put back without a report.
+          const nextLike = Object.assign((async (input: RequestInfo | URL, init?: RequestInit) => replacement(input, init)) as typeof fetch, { __nextPatched: true })
+          globalThis.fetch = nextLike
+          ok(/private network/.test(await reason(() => guarded(() => fetch('https://10.0.0.5/token')))) && globalThis.fetch !== nextLike && warnings.length === 1, 'guarded: back in front of a Next.js-patched fetch, silently')
+          // A globalThis.fetch that cannot be written (here a getter that ignores assignment): nothing runs.
+          let ran = false
+          Object.defineProperty(globalThis, 'fetch', { configurable: true, enumerable: true, get: () => replacement, set: () => {} })
+          ok(/cannot be written/.test(await reason(async () => guarded(() => (ran = true)))) && !ran, 'guarded: refuses to run anything when globalThis.fetch cannot be written')
+          ok(/cannot be written/.test(await reason(async () => guarded(() => fetch('https://10.0.0.5/token')))) && seen.length === 1, 'guarded: a provider request is refused then, before it reaches any fetch')
+          ok(errors.length === 1 && /cannot be written/.test(errors[0]), `the refusal is reported once (${errors.length})`)
+          Object.defineProperty(globalThis, 'fetch', { configurable: true, enumerable: true, writable: true, value: before })
+          ok(/private network/.test(await reason(() => guarded(() => fetch('https://10.0.0.5/token')))) && globalThis.fetch === before, 'guarded: works again once globalThis.fetch can be written (the restored guard is reused)')
+        } finally {
+          console.warn = warn
+          console.error = error
+          Object.defineProperty(globalThis, 'fetch', { configurable: true, enumerable: true, writable: true, value: before })
+        }
+      }
       process.env.AUTH_PROVIDER_PRIVATE_ADDRESSES = '1'
       try {
         ok(!/private network/.test(await reason(() => guarded(() => fetch('http://10.255.255.1:8099/x', { signal: AbortSignal.timeout(300) })))), 'guarded: the switch lets private addresses through')

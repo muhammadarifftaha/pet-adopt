@@ -26,8 +26,19 @@ export type PluginStorageStatus = {
 
 const registry = () => import('./registry')
 
-/** The last error per plugin from applying its migrations on start (local SQLite file), so the status can say why. */
-const applyErrors = new Map<string, string>()
+// Next compiles pages, route handlers and server actions apart, each with its own copy of this
+// module, while one of them opened the database (and so ran the migrations). What that copy learnt
+// is kept on globalThis, so every copy gives the same answer: an admin screen drawn by another copy
+// says why setting up failed, not only "run pnpm migrate". Text only, never an error object.
+type StorageState = {
+  /** The last error per plugin from applying its migrations on start (local SQLite file), as `describeError` text, so the status can say why. */
+  applyErrors: Map<string, string>
+  cache: { at: number; statuses: PluginStorageStatus[] } | undefined
+}
+const STORAGE_STATE = Symbol.for('pet-adopt.plugin-storage-state')
+const sharedState = globalThis as unknown as Record<symbol, StorageState | undefined>
+const state = (sharedState[STORAGE_STATE] ??= { applyErrors: new Map<string, string>(), cache: undefined })
+const applyErrors = state.applyErrors
 
 /**
  * Applies pending plugin migrations. `pnpm migrate` passes `throwOnError` so a failure stops it with
@@ -51,43 +62,56 @@ export async function migratePlugins(
       console.error(`Plugin "${set.plugin}": could not set up its tables: ${describeError(error)}`)
     }
   }
-  cache = undefined
+  state.cache = undefined
   return results
 }
 
-let cache: { at: number; statuses: PluginStorageStatus[] } | undefined
 /** Not-ready answers are re-checked this often, so the notice clears soon after `pnpm migrate`. */
 const RECHECK_MS = 5_000
 
 /** Every plugin that has tables, and whether they are set up. Cached: ready stays ready. */
 export async function getPluginStorageStatus(): Promise<PluginStorageStatus[]> {
+  const { cache } = state
   if (cache && (cache.statuses.every((s) => s.ready) || Date.now() - cache.at < RECHECK_MS)) return cache.statuses
   const sets = (await registry()).getPluginMigrationSets()
-  if (!sets.length) return (cache = { at: Date.now(), statuses: [] }).statuses
+  if (!sets.length) return (state.cache = { at: Date.now(), statuses: [] }).statuses
 
   const database = await getDatabase()
   const states = await pluginMigrationStates(database, sets)
   const statuses = sets.map((set, i): PluginStorageStatus => {
-    const state = states[i]
-    const failed = applyErrors.get(set.plugin)
+    const migrations = states[i]
+    let failed = applyErrors.get(set.plugin)
+    // The reason holds only while something is still waiting. With nothing waiting (and nothing
+    // changed), another process set the tables up since: `pnpm migrate` beside this server, after
+    // its own try on opening the file failed. Forget the reason, or the plugin would stay off in
+    // every copy until a restart.
+    if (failed && !migrations.changed.length && !migrations.pending.length) {
+      applyErrors.delete(set.plugin)
+      failed = undefined
+    }
     let problem: string | null = null
-    if (state.changed.length) {
-      problem = `Its migration ${state.changed.join(', ')} was changed after it ran, so it will not run again. Reinstall the plugin version that matches this database, or ask its author.`
+    if (migrations.changed.length) {
+      problem = `Its migration ${migrations.changed.join(', ')} was changed after it ran, so it will not run again. Reinstall the plugin version that matches this database, or ask its author.`
     } else if (failed) {
       problem = `Setting up its tables failed: ${failed}`
-    } else if (state.pending.length) {
-      const n = state.pending.length
-      problem = `Its tables are not set up yet: run \`pnpm migrate\` (${n} migration${n === 1 ? '' : 's'} waiting: ${state.pending.join(', ')}).`
+    } else if (migrations.pending.length) {
+      const n = migrations.pending.length
+      problem = `Its tables are not set up yet: run \`pnpm migrate\` (${n} migration${n === 1 ? '' : 's'} waiting: ${migrations.pending.join(', ')}).`
     }
-    return { plugin: set.plugin, title: set.title, ready: problem === null, pending: state.pending, problem }
+    return { plugin: set.plugin, title: set.title, ready: problem === null, pending: migrations.pending, problem }
   })
-  cache = { at: Date.now(), statuses }
+  state.cache = { at: Date.now(), statuses }
   return statuses
 }
 
-/** Drops the cached answer (a ready plugin is otherwise never checked again). For tests and scripts. */
+/**
+ * Drops the cached answer, for every copy of this module (a ready plugin is otherwise never checked
+ * again). For tests, scripts and the demo's reset. Why a setup failed is kept: it belongs to the
+ * migration run, and the next run (a new database is migrated when it opens) replaces it; the
+ * status drops it by itself once nothing is waiting any more.
+ */
 export function forgetPluginStorageStatus() {
-  cache = undefined
+  state.cache = undefined
 }
 
 export async function getPluginStorageStatusFor(plugin: string): Promise<PluginStorageStatus | null> {
@@ -105,11 +129,20 @@ export async function warnAboutPluginStorage(): Promise<void> {
   }
 }
 
+const PLUGIN_NOT_READY = Symbol.for('pet-adopt.plugin-not-ready')
+
 /** A plugin's tables were used before they were set up. Its message is safe to show to an owner. */
 export class PluginNotReadyError extends UserError {
   constructor(title: string) {
     super(`${title} is not set up yet. An admin needs to run \`pnpm migrate\`.`)
+    Object.defineProperty(this, PLUGIN_NOT_READY, { value: true })
   }
+}
+
+/** Use this, not `instanceof`: the error may have been thrown by another copy of this module (see `StorageState`). */
+export function isPluginNotReadyError(error: unknown): error is PluginNotReadyError {
+  if (error instanceof PluginNotReadyError) return true
+  return error instanceof Error && (error as unknown as Record<symbol, unknown>)[PLUGIN_NOT_READY] === true
 }
 
 export type PluginDatabase<Tables> = {

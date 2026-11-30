@@ -74,7 +74,7 @@ Its loader (`blockLoaders` on the plugin) runs on the server and returns what th
 - **`definePluginStorage`:** a plugin's own tables and migrations, for SQLite and PostgreSQL. Table names start with the plugin's prefix (`pluginTablePrefix`).
 - **`host()`:** the site's services: permission checks, rate limits, templated email, the activity log, encrypted secrets, the privacy policy, the site's address and time zone.
 - **Roles and permissions:** `ROLES`, `can`, `accessPermission`.
-- **Errors and results:** `UserError`, `ValidationError`, `ActionResult`.
+- **Errors and results:** `UserError`, `ValidationError`, `isUserError`, `isValidationError`, `ActionResult`.
 - **Helpers:** `formatWhen` and the time zone functions, `foldText` for search, `csvCell` for safe CSV.
 
 ## Rules for plugins

@@ -14,6 +14,8 @@ Two settings in the admin make the server connect to an address someone typed:
 
 By default the site refuses any such address that is inside a private network, so an admin cannot use these screens to reach machines that only your server can see. "Private" covers the usual private ranges, loopback (the machine itself), link-local and other reserved ranges. The check is made when a setting is saved, and again each time the server connects, so a name that later points somewhere else is refused too.
 
+For sign-in providers, the check at the connection sits in front of the server's global `fetch`. Code of your own that replaces `globalThis.fetch` is fine: the check puts itself back in front of it. Making `globalThis.fetch` read-only is not: the check could no longer be put back, so the site refuses every sign-in and session request (and logs why) until that is removed.
+
 Two switches turn that protection off:
 
 | Variable | Effect |

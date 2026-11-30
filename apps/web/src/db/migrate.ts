@@ -13,6 +13,16 @@ export async function runMigrations(database: Database): Promise<void> {
     // One batch in one transaction, with foreign keys off while it runs (libSQL's own migrate), so a
     // table rebuild in a migration does not cascade into other tables.
     const { migrate } = await import('drizzle-orm/libsql/migrator')
-    await migrate(database.db, { migrationsFolder: folder })
+    try {
+      await migrate(database.db, { migrationsFolder: folder })
+    } catch {
+      // Drizzle reads what has run, then sends everything that has not as one batch. Two processes
+      // opening a new file together (a server and `pnpm seed`, say) both read "nothing" and both
+      // send every migration, and the second one fails with "table `accounts` already exists".
+      // Its batch rolled back, so look again: what the other process recorded is then left out. A
+      // migration that really fails does so again here, and that error is the one reported.
+      await new Promise((resolve) => setTimeout(resolve, 250))
+      await migrate(database.db, { migrationsFolder: folder })
+    }
   }
 }

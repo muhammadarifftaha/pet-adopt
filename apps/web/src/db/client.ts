@@ -182,6 +182,47 @@ class Gate {
 const busyError = (ms: number) =>
   Object.assign(new Error(`The database is busy: waited ${ms / 1000} s for another transaction to finish.`), { code: 'SQLITE_BUSY' })
 
+/** SQLITE_BUSY (or one of its extended codes) on the error or a cause: libSQL sets `code`, and `extendedCode` beside it. */
+function isBusy(error: unknown): boolean {
+  let current: unknown = error
+  for (let depth = 0; depth < 4 && current && typeof current === 'object'; depth++) {
+    const { code, extendedCode, cause } = current as { code?: unknown; extendedCode?: unknown; cause?: unknown }
+    if ([code, extendedCode].some((value) => typeof value === 'string' && value.startsWith('SQLITE_BUSY'))) return true
+    current = cause
+  }
+  return false
+}
+
+/** Between tries at switching a new file to WAL (ms): the other process needs a few milliseconds. */
+const WAL_RETRY_MS = 25
+
+/**
+ * Puts a local file in WAL mode, unless it is already. Two processes that create the file at the
+ * same moment (the server and `pnpm migrate` on a fresh checkout) both ask for the switch, which
+ * needs the file to itself, and SQLite refuses the loser at once with SQLITE_BUSY: it does not wait
+ * out the busy timeout here as it does for a statement (the connection has it: `timeout` above).
+ * So wait and look again, for as long as a statement would have waited; by then the other process
+ * has made the switch and there is nothing left to do. Any other error is thrown as it is; still
+ * busy at the end, the first busy error.
+ */
+async function switchToWal(client: Client): Promise<void> {
+  const deadline = Date.now() + BUSY_TIMEOUT_MS
+  let first: unknown
+  for (;;) {
+    try {
+      const { rows } = await client.execute('PRAGMA journal_mode')
+      if (String(Object.values(rows[0] ?? {})[0]).toLowerCase() === 'wal') return
+      await client.execute('PRAGMA journal_mode = WAL')
+      return
+    } catch (error) {
+      if (!isBusy(error)) throw error
+      first ??= error
+      if (Date.now() >= deadline) throw first
+      await new Promise((resolve) => setTimeout(resolve, WAL_RETRY_MS))
+    }
+  }
+}
+
 async function openSqlite(url: string): Promise<Database> {
   const [{ createClient }, { drizzle }] = await Promise.all([import('@libsql/client'), import('drizzle-orm/libsql')])
   const remote = isRemoteSqlite(url)
@@ -207,7 +248,7 @@ async function openSqlite(url: string): Promise<Database> {
   try {
     // WAL lets readers carry on while one connection writes. It is stored in the file, so once is
     // enough; a hosted database manages its own journal. Skipped by the build, which only reads.
-    if (!remote && !isBuildPhase()) await raw.execute('PRAGMA journal_mode = WAL')
+    if (!remote && !isBuildPhase()) await switchToWal(raw)
     // The schema relies on foreign keys (cascade, restrict). libSQL enables them on every connection
     // by default; refuse to run on a server where they are off rather than lose data quietly.
     const { rows } = await raw.execute('PRAGMA foreign_keys')

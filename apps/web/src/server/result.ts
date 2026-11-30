@@ -5,9 +5,10 @@ import { SLUG_PATTERN } from '@/lib/slugify'
 
 // The error classes and result type live in the plugin SDK, so errors a plugin throws are the same
 // classes `toFailure` checks for. Re-exported here for the app.
-import { UserError, ValidationError, type ActionResult, type FieldErrors } from '@pet-adopt/plugin-sdk'
+import { isUserError, isValidationError, UserError, ValidationError, type ActionResult, type FieldErrors } from '@pet-adopt/plugin-sdk'
 
-export { UserError, ValidationError }
+// Recognise them with the two guards, not `instanceof`: Next keeps several copies of the classes.
+export { isUserError, isValidationError, UserError, ValidationError }
 export type { ActionResult, FieldErrors }
 
 // libSQL puts the general code in `code` (SQLITE_CONSTRAINT) and the kind in `extendedCode`
@@ -59,8 +60,8 @@ export function logError(error: unknown, context?: string) {
 }
 
 export function toFailure(error: unknown): { ok: false; error: string; fieldErrors?: FieldErrors } {
-  if (error instanceof ValidationError) return { ok: false, error: error.message, fieldErrors: error.fieldErrors }
-  if (error instanceof UserError) return { ok: false, error: error.message }
+  if (isValidationError(error)) return { ok: false, error: error.message, fieldErrors: error.fieldErrors }
+  if (isUserError(error)) return { ok: false, error: error.message }
   logError(error)
   return {
     ok: false,

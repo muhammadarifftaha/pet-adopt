@@ -26,7 +26,7 @@
 //  - A token, a secret or an address with one in it never reaches a log, an error or a browser.
 import { createHash, randomBytes, timingSafeEqual } from 'node:crypto'
 
-import { accessPermission, can, host, UserError, ValidationError, type PluginUser } from '@pet-adopt/plugin-sdk'
+import { accessPermission, can, host, isUserError, UserError, ValidationError, type PluginUser } from '@pet-adopt/plugin-sdk'
 import { and, eq } from 'drizzle-orm'
 
 import {
@@ -586,7 +586,7 @@ async function runRefresh(): Promise<boolean> {
     return true
   } catch (error) {
     // The database, or the plugin's tables are not set up: nothing can be recorded.
-    if (!(error instanceof UserError)) host().logError(error, 'instagram-feed: updating the feed')
+    if (!isUserError(error)) host().logError(error, 'instagram-feed: updating the feed')
     return false
   }
 }
@@ -698,7 +698,7 @@ export async function loadInstagramFeed(props: Record<string, unknown>): Promise
     return await getFeed({ count: options.count, pinned: options.pinned })
   } catch (error) {
     // A UserError here is "the plugin's tables are not set up": the admin screens say so already.
-    if (!(error instanceof UserError)) host().logError(error, 'instagram-feed: loading the feed for a page')
+    if (!isUserError(error)) host().logError(error, 'instagram-feed: loading the feed for a page')
     return null
   }
 }

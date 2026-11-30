@@ -6,6 +6,7 @@
 // Knows nothing about the plugin registry: callers pass the plugins in (src/plugins/storage.ts).
 import { createHash } from 'node:crypto'
 
+import type { Client, InStatement } from '@libsql/client'
 import { and, eq, sql } from 'drizzle-orm'
 
 import type { PluginMigration } from '@pet-adopt/plugin-sdk'
@@ -83,9 +84,35 @@ export async function pluginMigrationStates(database: Database, sets: PluginMigr
 export class PluginMigrationError extends Error {}
 
 /**
+ * SQLite: one migration and its record as one batch through libSQL's own migrate(): one transaction
+ * with foreign keys off while it runs, as the site's own migrations run (migrate.ts). With them on,
+ * a migration that rebuilds a table (create the new one, copy, drop the old one, rename) would
+ * delete every row that points at the old table with ON DELETE CASCADE.
+ * The record goes first: a server that ran the migration meanwhile has the row, so the insert fails
+ * before any statement runs and the whole batch rolls back. False when that is what happened.
+ */
+async function runOnSqlite(database: Database, plugin: string, id: string, checksum: string, sqlText: string): Promise<boolean> {
+  const client = (database.db as unknown as { $client: Client }).$client
+  const batch: InStatement[] = [
+    { sql: 'insert into plugin_migrations (plugin, migration, checksum) values (?, ?, ?)', args: [plugin, id, checksum] },
+    ...splitStatements(sqlText).map((statement) => ({ sql: statement, args: [] })),
+  ]
+  try {
+    await client.migrate(batch)
+    return true
+  } catch (error) {
+    const rows = await appliedRows(database)
+    if (rows?.some((row) => row.plugin === plugin && row.migration === id && row.checksum === checksum)) return false
+    throw error
+  }
+}
+
+/**
  * Runs a plugin's pending migrations in order, each in its own transaction with its record, so a
  * failure leaves it exactly as it was before that migration. Two servers starting at once cannot
- * both run one: the lock serialises them and the record is checked again inside it.
+ * both run one: on PostgreSQL the lock serialises them and the record is checked again inside it;
+ * on SQLite the record is the first statement of the batch (runOnSqlite), outside any open
+ * transaction (libSQL's migrate cannot join one).
  * Returns the ids it ran.
  */
 export async function applyPluginMigrations(database: Database, set: PluginMigrationSet): Promise<string[]> {
@@ -114,6 +141,10 @@ export async function applyPluginMigrations(database: Database, set: PluginMigra
   for (const migration of set.migrations.filter((m) => state.pending.includes(m.id))) {
     const sqlText = migration[database.dialect]
     const sum = migrationChecksum(sqlText)
+    if (database.dialect === 'sqlite') {
+      if (await runOnSqlite(database, set.plugin, migration.id, sum, sqlText)) ran.push(migration.id)
+      continue
+    }
     await database.withTransaction(
       async (tx) => {
         const { t } = database
@@ -124,8 +155,7 @@ export async function applyPluginMigrations(database: Database, set: PluginMigra
           .limit(1)
         if (row) return // another server ran it while we waited for the lock
         for (const statement of splitStatements(sqlText)) {
-          if (database.dialect === 'pg') await (tx as unknown as { execute(q: unknown): Promise<unknown> }).execute(sql.raw(statement))
-          else await tx.run(sql.raw(statement))
+          await (tx as unknown as { execute(q: unknown): Promise<unknown> }).execute(sql.raw(statement))
         }
         await tx.insert(t.pluginMigrations).values({ plugin: set.plugin, migration: migration.id, checksum: sum })
         ran.push(migration.id)

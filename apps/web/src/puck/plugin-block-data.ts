@@ -16,7 +16,7 @@ import '@/plugins/host'
 import '@/plugins/storage'
 import { getPluginBlock } from '@/plugins/registry'
 import { pluginBlockOptions } from '@/puck/plugin-blocks'
-import { PluginNotReadyError } from '@/plugins/storage'
+import { isPluginNotReadyError } from '@/plugins/storage'
 
 /** A block's result is a feed or a short list. Anything near this size is a mistake. */
 const MAX_RESULT_BYTES = 1_000_000
@@ -58,7 +58,7 @@ export async function runPluginBlockLoader(name: string, load: PluginBlockLoader
     return JSON.parse(json) as unknown
   } catch (error) {
     // A plugin whose tables are not migrated yet is reported at server start and on its screens.
-    if (!(error instanceof PluginNotReadyError) && !quiet()) logError(error, `Plugin block "${name}"`)
+    if (!isPluginNotReadyError(error) && !quiet()) logError(error, `Plugin block "${name}"`)
     return null
   }
 }
