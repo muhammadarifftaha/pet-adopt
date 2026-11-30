@@ -1,10 +1,12 @@
-import config from '@pet-adopt/site-config/config'
-import siteBlocks from '@pet-adopt/site-config/blocks'
+import { FiMail } from 'react-icons/fi'
+
+import type { AdminNavItem, NavIcon } from '@/components/admin/nav-items'
+
+import config from '../../pet-adopt.config'
+import siteBlocks from '../../pet-adopt.blocks'
 import { accessOf, accessPermission, type EmailSender, type EmailTemplateUse, type AnyPluginBlock, type Plugin, type PluginBlockLoader, type PluginEmailTemplate, type PluginAccess, type PluginMigration, type PluginScreen, type PluginStorage, type PluginWidget } from '@pet-adopt/plugin-sdk'
-import { IconError, toNavIcon, type NavIcon } from './icon'
-import type { AdminNavItem } from './nav'
+import { IconError, toNavIcon } from './icon'
 import { storageProblems } from './storage-rules'
-import { adminPath } from '@/lib/paths'
 import { logError } from '@/server/result'
 // Register what plugins reach through the SDK: `storage.open()` and `host()`.
 import './host'
@@ -58,27 +60,15 @@ type Registry = {
 
 /** "resend-email" -> "Resend email". */
 const humanise = (name: string) => name.replace(/-/g, ' ').replace(/^./, (letter) => letter.toUpperCase())
-/**
- * The mail icon of an email plugin's overview entry: Feather's "mail" (FiMail in react-icons) as the
- * data `toNavIcon(FiMail)` gives, written out so the server never loads an icon package.
- */
-const MAIL_ICON: NavIcon = {
-  attr: { viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', strokeWidth: '2', strokeLinecap: 'round', strokeLinejoin: 'round' },
-  child: [
-    { tag: 'path', attr: { d: 'M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z' }, child: [] },
-    { tag: 'polyline', attr: { points: '22,6 12,13 2,6' }, child: [] },
-  ],
-}
+const MAIL_ICON = toNavIcon(FiMail)
 
 const NAME = /^[a-z0-9]+(?:-[a-z0-9]+)*$/
-/** Names no plugin may take: `core` is the owner of the site's own migrations in `schema_migrations`. */
-const RESERVED_NAMES = new Map([['core', "the site's own database migrations are recorded under it"]])
 const LITERAL_SEGMENT = /^[a-z0-9]+(?:-[a-z0-9]+)*$/
 const PARAM_SEGMENT = /^:[a-zA-Z][a-zA-Z0-9]*$/
-/** A page builder block's name, as saved in pages (the same pattern as src/puck/plugin-block-options.ts). */
+/** A page builder block's name, as saved in pages (the same pattern as src/puck/plugin-blocks.tsx). */
 const BLOCK_NAME = /^[A-Z][A-Za-z0-9]{0,59}$/
 
-export const PLUGIN_BASE = adminPath('plugins')
+export const PLUGIN_BASE = '/admin/plugins'
 
 function flatten(list: Plugin[], out: Plugin[] = []): Plugin[] {
   for (const plugin of list) {
@@ -145,8 +135,6 @@ function build(): Registry {
     if (!NAME.test(plugin.name)) {
       throw new Error(`Plugin name "${plugin.name}" must be lowercase letters, digits and dashes.`)
     }
-    const reserved = RESERVED_NAMES.get(plugin.name)
-    if (reserved) throw new Error(`Plugin name "${plugin.name}" is reserved (${reserved}). Choose another name.`)
     if (seenNames.has(plugin.name)) {
       throw new Error(`${who} is registered twice. Names must be unique.`)
     }
@@ -308,7 +296,7 @@ export async function getEmailTemplateUsage(): Promise<Map<number | string, Arra
       for (const use of await usage()) {
         const key = Number.isSafeInteger(use?.templateId) ? (use.templateId as number) : typeof use?.seedKey === 'string' ? use.seedKey : null
         if (key === null || typeof use.label !== 'string') continue
-        const href = typeof use.href === 'string' && use.href.startsWith(`${adminPath()}/`) ? use.href : undefined
+        const href = typeof use.href === 'string' && use.href.startsWith('/admin/') ? use.href : undefined
         byTemplate.set(key, [...(byTemplate.get(key) ?? []), { label: use.label.slice(0, 200), href }])
       }
     } catch (error) {

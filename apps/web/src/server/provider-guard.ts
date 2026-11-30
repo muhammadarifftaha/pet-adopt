@@ -20,36 +20,13 @@ import { PRIVATE_PROVIDERS_VARIABLE, privateProvidersAllowed } from './provider-
 //
 // AUTH_PROVIDER_PRIVATE_ADDRESSES=1 switches it off (a provider on the owner's own network), and a
 // provider on this machine is allowed outside production, as for http:// addresses.
-//
-// Better Auth 1.7 takes no `fetch` of its own: discovery, the token exchange, user info and the
-// signing keys all call the global `fetch` when they run. So the guard sits in front of
-// `globalThis.fetch`, which other code may replace too (Next.js patches it, and puts its own back
-// after a reload in development; a polyfill or another library can install theirs). Every
-// `guarded()` call therefore checks the guard is still in front, and puts it back in front of the
-// replacement if not (which keeps serving every request made outside `guarded()`). When it cannot
-// be put back (`globalThis.fetch` cannot be written), `guarded()` refuses to run anything.
 
-type Fetch = typeof fetch
-type Slot = {
-  scope: AsyncLocalStorage<true>
-  /** The function on `globalThis.fetch` that applies the guard, once installed. */
-  wrapper?: Fetch
-  /** Every wrapper made so far: one put back by whoever replaced it (a saved reference) is reused. */
-  wrappers?: WeakSet<Fetch>
-  /** Each said once per process: the guard was put back in front of a replacement; it could not be. */
-  warnedReplaced?: boolean
-  warnedLocked?: boolean
-}
-// One per process, whatever bundle loads this file: the scope must be the one `fetch` reads, and the
-// wrapper the one every copy of this file checks for.
+type Slot = { scope: AsyncLocalStorage<true>; installed?: boolean }
+// One per process, whatever bundle loads this file: the scope must be the one `fetch` reads.
 const slot = ((globalThis as { __petAdoptProviderGuard?: Slot }).__petAdoptProviderGuard ??= { scope: new AsyncLocalStorage<true>() })
-const wrappers = (slot.wrappers ??= new WeakSet<Fetch>())
 
 const refusal = (host: string) =>
   new Error(`a sign-in provider request to ${host} was refused: the address is inside a private network (set ${PRIVATE_PROVIDERS_VARIABLE}=1 to allow it)`)
-
-const LOCKED =
-  'Sign-in and session requests are refused: globalThis.fetch was replaced and cannot be written, so the check that keeps sign-in providers off private networks cannot be put back in front of it. Find what locks globalThis.fetch (a polyfill or an instrumentation library) and let it be assigned.'
 
 
 type LookupCallback = (error: NodeJS.ErrnoException | null, address?: string | LookupAddress[], family?: number) => void
@@ -80,67 +57,25 @@ const agent = new Agent({
   },
 })
 
-/** A fetch that sends requests made inside `guarded()` through the checking agent, and the rest to `outside`. */
-function wrap(outside: Fetch): Fetch {
+function install(): void {
+  if (slot.installed) return
+  slot.installed = true
+  const real = globalThis.fetch
   const viaAgent = undiciFetch as unknown as (input: unknown, init?: Record<string, unknown>) => Promise<Response>
-  const wrapper = (async (input: RequestInfo | URL, init?: RequestInit) => {
-    if (!slot.scope.getStore()) return outside(input, init)
+  globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+    if (!slot.scope.getStore()) return real(input, init)
     if (input instanceof Request) {
       // Rebuilt as an address and options: the connector's fetch does not know this Request class.
       const body = input.body ? await input.arrayBuffer() : undefined
       return viaAgent(input.url, { method: input.method, headers: Object.fromEntries(input.headers), body, redirect: input.redirect, signal: input.signal, ...init, dispatcher: agent })
     }
     return viaAgent(String(input), { ...init, dispatcher: agent })
-  }) as Fetch
-  wrappers.add(wrapper)
-  return wrapper
+  }) as typeof fetch
 }
 
-/** Next.js's own patched fetch (set when it patches, and again after a reload in development). */
-const isNextPatch = (value: unknown) => typeof value === 'function' && (value as { __nextPatched?: unknown }).__nextPatched === true
-
-/**
- * Puts the guard in front of `globalThis.fetch` unless it already is. A replacement installed since
- * (which may not call the guard) becomes what the new guard sends unguarded requests to. False when
- * `globalThis.fetch` cannot be written.
- */
-function install(): boolean {
-  const current = globalThis.fetch
-  if (slot.wrapper && current === slot.wrapper) return true
-  // An earlier wrapper put back (a saved reference restored) applies the guard itself: keep it.
-  if (wrappers.has(current)) {
-    slot.wrapper = current
-    return true
-  }
-  const wrapper = wrap(current)
-  try {
-    globalThis.fetch = wrapper
-  } catch {
-    // Read-only (or a getter with no setter): checked below.
-  }
-  if (globalThis.fetch !== wrapper) return false
-  const replaced = slot.wrapper !== undefined
-  slot.wrapper = wrapper
-  // Next.js replacing it is routine (its patch, and its own fetch put back after a reload in development).
-  if (replaced && !slot.warnedReplaced && !isNextPatch(current)) {
-    slot.warnedReplaced = true
-    console.warn('globalThis.fetch was replaced after the sign-in provider guard was installed. The guard was put back in front of the replacement, which still serves every other request.')
-  }
-  return true
-}
-
-/**
- * Runs `fn` with every `fetch` it makes (however deep) held to public addresses. Throws, without
- * running `fn`, when the guard cannot be put in front of `globalThis.fetch`.
- */
+/** Runs `fn` with every `fetch` it makes (however deep) held to public addresses. */
 export function guarded<T>(fn: () => T): T {
-  if (!install()) {
-    if (!slot.warnedLocked) {
-      slot.warnedLocked = true
-      console.error(LOCKED)
-    }
-    throw new Error(LOCKED)
-  }
+  install()
   return slot.scope.run(true, fn)
 }
 

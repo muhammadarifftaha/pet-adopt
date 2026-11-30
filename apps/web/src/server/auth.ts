@@ -27,7 +27,6 @@ import { genericOAuth, twoFactor, type GenericOAuthConfig } from 'better-auth/pl
 import { eq } from 'drizzle-orm'
 
 import { getDatabase, type Database } from '@/db/client'
-import { adminPath } from '@/lib/paths'
 
 import { logError } from './result'
 import { CLIENT_IP_HEADER } from './throttle'
@@ -124,7 +123,7 @@ function createAuth({ db, t, dialect }: Database, providers: GenericOAuthConfig[
       },
     },
     // Errors from a provider's callback land on the sign-in page (?error=<code>).
-    onAPIError: { errorURL: adminPath('login') },
+    onAPIError: { errorURL: '/admin/login' },
     // Our own columns on users, so Better Auth reads them into the session user. `input: false`: no
     // Better Auth endpoint may set them; users.ts does.
     user: {

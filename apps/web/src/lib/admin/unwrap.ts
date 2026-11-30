@@ -1,7 +1,6 @@
 import { can, type Permission } from '@pet-adopt/plugin-sdk'
 import { notFound, redirect } from 'next/navigation'
 
-import { adminPath } from '@/lib/paths'
 import type { ActionResult } from '@/server/result'
 import { getSessionUser } from '@/server/session'
 import { needsTwoFactorSetup } from '@/server/two-factor'
@@ -32,8 +31,8 @@ export function parseId(value: string): number {
 /** A screen that needs `permission` (`pets:view`, `users:view`...). Others go back to the dashboard. */
 export async function requirePermissionPage(permission: Permission): Promise<SessionUser> {
   const user = await getSessionUser()
-  if (!user) redirect(adminPath('login'))
+  if (!user) redirect('/admin/login')
   // Two-factor still to set up (their role requires it): the admin layout shows that screen.
-  if (!can(user.role, permission) || (await needsTwoFactorSetup(user))) redirect(adminPath())
+  if (!can(user.role, permission) || (await needsTwoFactorSetup(user))) redirect('/admin')
   return user
 }

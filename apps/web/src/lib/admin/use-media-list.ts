@@ -4,12 +4,12 @@ import { useSearchParams } from 'next/navigation'
 import type { inferParserType } from 'nuqs/server'
 import useSWR from 'swr'
 
-import { loadMediaSearchParams, mediaSearchParsers } from '@/lib/admin/media-search-params'
+import { loadMediaSearchParams, mediaSearchParsers } from '@/app/(admin)/admin/media/search-params'
 import { listMediaAction } from '@/server/actions/media'
 import type { listMedia } from '@/server/media'
 
 import { MEDIA_CACHE_KEY } from './media-cache'
-import { unwrapResult } from '@/lib/unwrap-result'
+import { unwrapResult } from './unwrap-client'
 
 export type MediaListFilters = inferParserType<typeof mediaSearchParsers>
 export type MediaListPage = Awaited<ReturnType<typeof listMedia>>

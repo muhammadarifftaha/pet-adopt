@@ -31,7 +31,6 @@ import {
 import { Field, FieldError, FieldLabel } from '@pet-adopt/ui/components/field'
 import { Input } from '@pet-adopt/ui/components/input'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@pet-adopt/ui/components/select'
-import { adminPath } from '@/lib/paths'
 import { PRESETS, PRESET_KEYS } from '@/lib/theme'
 import {
   activateThemeAction,
@@ -82,7 +81,7 @@ export function ThemeLibrary({
   const copyInto = (input: { name: string; preset?: string; fromThemeId?: number }) =>
     startTransition(async () => {
       const result = await createThemeAction(input)
-      if (result.ok) router.push(adminPath(`theme/${result.data.id}`))
+      if (result.ok) router.push(`/admin/theme/${result.data.id}`)
       else announce(result.fieldErrors?.name ?? result.error, true)
     })
 
@@ -137,7 +136,7 @@ export function ThemeLibrary({
                           <span className="sr-only">{theme.name}</span>
                         </Button>
                       ) : null}
-                      <Link href={adminPath(`theme/${theme.id}`)} className={buttonVariants({ variant: 'outline', size: 'sm' })}>
+                      <Link href={`/admin/theme/${theme.id}`} className={buttonVariants({ variant: 'outline', size: 'sm' })}>
                         {viewOnly ? <FiEye aria-hidden /> : <FiEdit2 aria-hidden />}
                         {viewOnly ? 'View' : 'Edit'}
                         <span className="sr-only">{theme.name}</span>

@@ -58,6 +58,13 @@ export function dropDemoCopy(): void {
   forgetPluginStorageStatus()
 }
 
+let failFillForChecks = false
+
+/** check:demo only: makes the next fills fail after the pets and pictures are written. */
+export function failDemoFillForChecks(on: boolean): void {
+  failFillForChecks = on
+}
+
 /** Fills a new, empty copy. Throws when a required part fails (the copy is then thrown away). */
 export async function fillDemoSite(): Promise<void> {
   const userId = await addDemoAccount()
@@ -67,6 +74,7 @@ export async function fillDemoSite(): Promise<void> {
   const pets = await addSamplePets()
   if (pets === 0) throw new Error('The demo copy got no sample pets.')
   await nameSamplePicturesByContent()
+  if (failFillForChecks) throw new Error('The demo fill was made to fail (check:demo).')
   if (!(await addSampleAboutPage())) throw new Error('The demo copy got no About page.')
   // Nice to have: the copy works without them.
   try {

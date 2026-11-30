@@ -3,7 +3,6 @@ import z from "zod";
 
 import { validateLink, validateWebUrl } from "@/lib/links";
 import { SOCIAL_PLATFORMS } from "@/lib/options";
-import { petsPath } from "@/lib/paths";
 import { validatePhone } from "@/lib/phone";
 import type { SiteSetting } from "@/server/types";
 
@@ -57,7 +56,7 @@ export const settingsFormSchema = z.object({
           .trim()
           .min(1, "Enter where the link goes.")
           .max(300, "Use at most 300 characters.")
-          .refine((value) => check(validateLink(value)), `Use a path like ${petsPath()}, or a full link starting with https://`),
+          .refine((value) => check(validateLink(value)), "Use a path like /pets, or a full link starting with https://"),
       }),
     )
     .max(MAX_LIST_ITEMS, `Use at most ${MAX_LIST_ITEMS} menu links.`),

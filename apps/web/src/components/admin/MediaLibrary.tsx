@@ -4,7 +4,7 @@ import { debounce, useQueryStates } from 'nuqs'
 import React from 'react'
 import { FiSearch } from 'react-icons/fi'
 
-import { mediaSearchParsers } from '@/lib/admin/media-search-params'
+import { mediaSearchParsers } from '@/app/(admin)/admin/media/search-params'
 import { DemoNotice } from '@/components/admin/DemoNotice'
 import { useDemo } from '@/components/admin/demo-mode'
 import { EmptyState } from '@/components/admin/EmptyState'

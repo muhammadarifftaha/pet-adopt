@@ -5,7 +5,6 @@ import { Controller, useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { newPasswordSchema, NewPasswordSchemaType } from "@/lib/zod-schema/auth";
 import { callAction } from "@/lib/admin/call-action";
-import { adminPath } from "@/lib/paths";
 import { acceptInviteAction } from "@/server/actions/password-reset";
 import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel } from "@pet-adopt/ui/components/field";
 import { Input } from "@pet-adopt/ui/components/input";
@@ -54,7 +53,7 @@ export function AcceptInviteForm({
         </CardHeader>
         <CardFooter>
           <Field orientation="horizontal" className="w-full justify-end">
-            <Link href={adminPath("login")} className={buttonVariants()}>
+            <Link href="/admin/login" className={buttonVariants()}>
               Sign In
             </Link>
           </Field>

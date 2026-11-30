@@ -19,7 +19,6 @@ import { RadioGroup, RadioGroupItem } from "@pet-adopt/ui/components/radio-group
 import { asRole, ROLE_INFO } from "@pet-adopt/plugin-sdk";
 import { createResetLinkAction } from "@/server/actions/password-reset";
 import { createUserAction, resetUserPasswordAction, updateUserAction, type UpdateUserOutcome } from "@/server/actions/users";
-import { adminPath } from "@/lib/paths";
 import type { InviteResult } from "@/server/invites";
 import type { UserListItem } from "@/server/users";
 
@@ -344,7 +343,7 @@ function AddUserForm({ minPasswordLength, onDone }: { minPasswordLength: number;
     <form onSubmit={submit} noValidate className="flex flex-col gap-4">
       <DialogHeader>
         <DialogTitle>Add user</DialogTitle>
-        <DialogDescription>They sign in at {adminPath("login")} with this email and their password.</DialogDescription>
+        <DialogDescription>They sign in at /admin/login with this email and their password.</DialogDescription>
       </DialogHeader>
       <FormErrorSummary
         errors={errors.fieldErrors}

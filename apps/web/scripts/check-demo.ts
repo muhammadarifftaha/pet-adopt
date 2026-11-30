@@ -84,9 +84,7 @@ if (startProblem) {
   process.exit(1)
 }
 
-// The page builder's blocks: the fill publishes the About page, which checks every block against them.
-await import('../src/puck/register-block-configs')
-const { provideBlockConfigs, getBlockConfigs } = await import('../src/server/block-configs')
+const { failDemoFillForChecks } = await import('../src/server/demo-site')
 const { closeDatabase, demoCopyFile, expireDemoCopyForChecks, getDatabase, resolveDatabaseUrl, DEFAULT_SQLITE_URL } = await import('../src/db/client')
 const { getStorage } = await import('../src/server/storage')
 const { getSettings } = await import('../src/server/settings')
@@ -402,13 +400,12 @@ await check('a failed fill keeps the copy in use (and its pictures), and tries a
   await savePet(mochi.id, { name: 'Mochi (kept)' })
   const before = demoCopyFile()
   const picture = await anyPictureName()
-  const configs = getBlockConfigs()
-  provideBlockConfigs(null) // the About page cannot be published, so the fill fails
+  failDemoFillForChecks(true)
   try {
     expireDemoCopyForChecks()
     await getDatabase()
   } finally {
-    provideBlockConfigs(() => configs!)
+    failDemoFillForChecks(false)
   }
   ok(demoCopyFile() === before, 'the copy in use was replaced by a failed one')
   ok((await petNamed('mochi'))?.name === 'Mochi (kept)', 'the copy in use lost its edit')
@@ -422,12 +419,11 @@ await check('a failed fill keeps the copy in use (and its pictures), and tries a
 
 await check('a failed first copy is tried again by the next call', async () => {
   await closeDatabase()
-  const configs = getBlockConfigs()
-  provideBlockConfigs(null)
+  failDemoFillForChecks(true)
   try {
     ok(await rejects(getDatabase()), 'the failed fill was not reported')
   } finally {
-    provideBlockConfigs(() => configs!)
+    failDemoFillForChecks(false)
   }
   ok(ownFiles().length === 0, `the failed copy was left on disk: ${ownFiles().join(', ')}`)
   await getDatabase()

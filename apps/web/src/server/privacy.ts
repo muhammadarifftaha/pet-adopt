@@ -5,7 +5,6 @@
 import { and, eq, isNull } from 'drizzle-orm'
 
 import { getDatabase } from '@/db/client'
-import { pagePath } from '@/lib/paths'
 
 export type PrivacyPolicy = { id: number; title: string; href: string }
 
@@ -18,5 +17,5 @@ export async function getPrivacyPolicy(): Promise<PrivacyPolicy | null> {
     .innerJoin(t.pages, eq(t.pages.id, t.siteSettings.privacyPageId))
     .where(and(eq(t.siteSettings.id, 1), eq(t.pages.status, 'published'), isNull(t.pages.archivedAt)))
     .limit(1)
-  return row ? { id: row.id, title: row.title, href: pagePath(row.slug) } : null
+  return row ? { id: row.id, title: row.title, href: `/${row.slug}` } : null
 }

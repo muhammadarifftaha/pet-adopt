@@ -35,17 +35,6 @@ export async function register() {
     }
   }
 
-  // The page builder's blocks, handed to the data layer (src/server/block-configs.ts), which checks
-  // every saved page against them and refuses to save without them. Next awaits register() before
-  // it answers a request, so server actions find them in place. A failure here is logged, not
-  // thrown: the site keeps serving its pages and only page saves are refused, with a message.
-  try {
-    await import('@/puck/register-block-configs')
-  } catch (error) {
-    const { logError } = await import('@/server/result')
-    logError(error, "Could not load the page builder's blocks, so page saves are refused")
-  }
-
   // Everything below opens the database, and some of it writes. `next build` runs this too, and must
   // not: the database may be unreachable, a local file must not be created, and a preview build may
   // share production's database (which migrate-on-build.ts keeps away from on purpose).

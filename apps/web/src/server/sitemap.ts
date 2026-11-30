@@ -8,7 +8,6 @@ import type { MetadataRoute } from 'next'
 
 import { getDatabase } from '@/db/client'
 import { PetStatus } from '@/lib/options'
-import { pagePath, petPath, petsPath, sitePath } from '@/lib/paths'
 import { absoluteUrl } from '@/lib/seo'
 import { PET_PAGE_SLUG } from '@/puck/data'
 
@@ -42,13 +41,13 @@ export async function sitemapEntries(): Promise<MetadataRoute.Sitemap> {
   const petsPage = byPath.get('pets')
   const entries: MetadataRoute.Sitemap = [
     // The homepage and the Pets page always exist (their built-in layouts while unpublished).
-    { url: absoluteUrl(sitePath()), ...(lastOf(home) ? { lastModified: lastOf(home) } : {}), changeFrequency: 'weekly', priority: 1 },
-    { url: absoluteUrl(petsPath()), ...(lastOf(petsPage) ? { lastModified: lastOf(petsPage) } : {}), changeFrequency: 'daily', priority: 0.9 },
+    { url: absoluteUrl('/'), ...(lastOf(home) ? { lastModified: lastOf(home) } : {}), changeFrequency: 'weekly', priority: 1 },
+    { url: absoluteUrl('/pets'), ...(lastOf(petsPage) ? { lastModified: lastOf(petsPage) } : {}), changeFrequency: 'daily', priority: 0.9 },
     ...pages
       .filter((page) => page.slug !== 'home' && page.slug !== 'pets')
-      .map((page) => ({ url: absoluteUrl(pagePath(page.slug)), lastModified: lastOf(page), changeFrequency: 'monthly' as const, priority: 0.5 })),
+      .map((page) => ({ url: absoluteUrl(`/${page.slug}`), lastModified: lastOf(page), changeFrequency: 'monthly' as const, priority: 0.5 })),
     ...pets.map((pet) => ({
-      url: absoluteUrl(petPath(pet.slug)),
+      url: absoluteUrl(`/pets/${pet.slug}`),
       lastModified: pet.updatedAt,
       changeFrequency: 'weekly' as const,
       priority: 0.8,

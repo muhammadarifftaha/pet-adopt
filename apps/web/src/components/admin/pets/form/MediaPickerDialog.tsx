@@ -20,7 +20,7 @@ import { DemoNotice } from "@/components/admin/DemoNotice";
 import { useDemo } from "@/components/admin/demo-mode";
 import { callAction } from "@/lib/admin/call-action";
 import { MEDIA_CACHE_KEY, useInvalidateMedia } from "@/lib/admin/media-cache";
-import { unwrapResult } from "@/lib/unwrap-result";
+import { unwrapResult } from "@/lib/admin/unwrap-client";
 import type { PetFormMedia } from "@/lib/zod-schema/pet";
 import { listMediaAction, uploadMediaAction } from "@/server/actions/media";
 import type { MediaItem } from "@/server/types";

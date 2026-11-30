@@ -4,7 +4,7 @@ import React from 'react'
 import type { Config, Fields } from '@puckeditor/core'
 import { withPadding } from './padding'
 import { withPluginBlocks } from './plugin-blocks'
-import pluginBlocks from '@pet-adopt/site-config/blocks'
+import pluginBlocks from '../../pet-adopt.blocks'
 import { classToken } from './sanitize'
 
 import { PetCard } from '@/components/site/PetCard'
@@ -17,7 +17,6 @@ import { RichText } from '@/components/site/RichText'
 import { WhatsAppButton } from '@/components/site/WhatsAppButton'
 import { safeMapEmbed, safeVideoEmbed } from '@/lib/links'
 import { isPetStatus, labelFor, normalizeSpecies, PetStatus, SPECIES, STATUSES } from '@/lib/options'
-import { petPath, petsPath } from '@/lib/paths'
 import type { CatalogData, PetCardData, PetSpotlightData } from '@/lib/queries'
 import { fillMessage } from '@/lib/whatsapp'
 
@@ -222,7 +221,7 @@ function PetProfile({
         {buttonAction === 'whatsapp' ? (
           <WhatsAppButton phone={site?.whatsappNumber} message={fillMessage(site?.whatsappMessage, pet.name)} label={label} className="btn-block" />
         ) : (
-          <Link href={petPath(pet.slug)} className="btn btn-primary btn-block">
+          <Link href={`/pets/${pet.slug}`} className="btn btn-primary btn-block">
             {label}
           </Link>
         )}
@@ -480,7 +479,7 @@ const blocks: Config<PuckComponents> = {
         subheading: 'Tell visitors what makes your adoption service special.',
         image: null,
         ctaLabel: 'Meet the pets',
-        ctaHref: petsPath(),
+        ctaHref: '/pets',
         showWhatsApp: true,
         align: 'center',
         height: 'md',
@@ -490,7 +489,7 @@ const blocks: Config<PuckComponents> = {
         subheading: { type: 'textarea', label: 'Subheading' },
         image: mediaField('Background image'),
         ctaLabel: { type: 'text', label: 'Button text' },
-        ctaHref: { type: 'text', label: `Button link (e.g. ${petsPath()})` },
+        ctaHref: { type: 'text', label: 'Button link (e.g. /pets)' },
         showWhatsApp: {
           type: 'radio',
           label: 'WhatsApp button',
@@ -707,7 +706,7 @@ const blocks: Config<PuckComponents> = {
           <div className="section-head">
             {heading && <Title level={headingLevel} style={headingStyle}>{heading}</Title>}
             {showViewAll && (
-              <Link href={petsPath()} className="link-more">
+              <Link href="/pets" className="link-more">
                 View all pets
               </Link>
             )}
@@ -914,7 +913,7 @@ const blocks: Config<PuckComponents> = {
         subheading: { type: 'text', label: 'Bold line under the heading (optional)' },
         body: { type: 'textarea', label: 'Text (blank line = new paragraph)' },
         ctaLabel: { type: 'text', label: 'Button text (optional)' },
-        ctaHref: { type: 'text', label: `Button link (e.g. ${petsPath()})` },
+        ctaHref: { type: 'text', label: 'Button link (e.g. /pets)' },
         buttonStyle: buttonStyleField,
         buttonWidth: buttonWidthField,
         imageWidth: {
@@ -1251,7 +1250,7 @@ const blocks: Config<PuckComponents> = {
                   {buttonAction === 'whatsapp' ? (
                     <WhatsAppButton phone={site?.whatsappNumber} message={fillMessage(site?.whatsappMessage, pet.name)} label={buttonLabel || `Ask about ${pet.name}`} />
                   ) : (
-                    <Link href={petPath(pet.slug)} className="btn btn-primary">
+                    <Link href={`/pets/${pet.slug}`} className="btn btn-primary">
                       {buttonLabel || `Meet ${pet.name}`}
                     </Link>
                   )}

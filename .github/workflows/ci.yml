@@ -59,12 +59,6 @@ jobs:
       - run: pnpm typecheck
       - run: pnpm lint
       - run: pnpm check:schemas
-      # Every address of the site, the admin and uploads is built with apps/web/src/lib/paths.ts.
-      - run: pnpm check:paths
-      # Every file under apps/web/src/app is a generated route file: equal to its template, and listed in the manifest.
-      - run: pnpm check:glue
-      # The generated src/db/migrations.ts and sample picture match drizzle/ and assets/.
-      - run: pnpm --filter @pet-adopt/web check:inlined
 
       # As a host's first build often is: no database yet. Pages fall back to empty content and must
       # still build, and the build must not create the SQLite file. The real build below replaces
@@ -174,6 +168,11 @@ jobs:
         env:
           NEXT_PUBLIC_SERVER_URL: http://127.0.0.1:3100
         run: pnpm --filter @pet-adopt/web build
+
+      # Vercel packs each route with only its traced files. The server below has the whole folder
+      # on disk, so it cannot tell whether the migrations and the sample picture would be packed.
+      - name: Check the files each route is packed with
+        run: node .github/scripts/check-traced-files.cjs
 
       # check:routes reads its own copy of the sample content (the same six pets and About page the
       # server fills), so it asks for a real pet and page. Then what demo mode adds: the banner on

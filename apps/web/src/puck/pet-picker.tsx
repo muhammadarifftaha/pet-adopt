@@ -4,7 +4,7 @@ import { FieldLabel } from '@puckeditor/core'
 import React from 'react'
 import useSWR from 'swr'
 
-import { unwrapResult } from '@/lib/unwrap-result'
+import { unwrapResult } from '@/lib/admin/unwrap-client'
 
 import { listPetChoicesAction } from './actions'
 

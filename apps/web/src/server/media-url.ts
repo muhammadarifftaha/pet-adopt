@@ -1,6 +1,7 @@
-// Uploads are served by the /media route, whichever storage holds the files. Their addresses are
-// built in src/lib/paths.ts (shared with the browser); re-exported here for the server's callers.
-export { EMAIL_IMAGE_PATH, MEDIA_PATH, mediaUrl } from '@/lib/paths'
+// Uploads are served by the /media route, whichever storage holds the files.
+export const MEDIA_PATH = '/media/'
+
+export const mediaUrl = (filename: string) => `${MEDIA_PATH}${filename}`
 
 /** Name of the small preview generated next to every upload. Always WebP. */
 export const thumbnailFilename = (filename: string) => `${filename.replace(/\.[^.]+$/, '')}.thumb.webp`
@@ -11,6 +12,7 @@ export const SAFE_FILENAME = /^[a-z0-9][a-z0-9-]*(\.thumb)?\.(jpg|png|webp|gif)$
 // Emails: some clients (classic Outlook, older Apple Mail and Android) cannot show WebP, so emails
 // link a WebP upload as /media/email/<name>.png, a lossless PNG made from it on first request and
 // kept in storage as <name>.email.png (removed with the upload).
+export const EMAIL_IMAGE_PATH = '/media/email/'
 export const emailImageFilename = (filename: string) => `${filename.replace(/\.[^.]+$/, '')}.email.png`
 /** An email image address: the upload's random name with .png. */
 export const SAFE_EMAIL_IMAGE = /^[a-z0-9][a-z0-9-]*\.png$/

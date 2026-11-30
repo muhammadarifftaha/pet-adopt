@@ -17,7 +17,6 @@ import { and, eq, gt, like, lt } from 'drizzle-orm'
 
 import { getDatabase } from '@/db/client'
 import { isDemo } from '@/lib/demo'
-import { adminPath } from '@/lib/paths'
 
 import { getAuth, SITE_URL } from './auth'
 import { getEmailSender } from './email'
@@ -33,7 +32,7 @@ const EXPIRED = 'This invite link has expired or was already used. Ask the admin
 
 const identifierFor = (token: string) => INVITE_PREFIX + createHash('sha256').update(token).digest('hex')
 
-export const inviteUrl = (token: string) => `${SITE_URL}${adminPath('invite')}?token=${token}`
+export const inviteUrl = (token: string) => `${SITE_URL}/admin/invite?token=${token}`
 
 /** What the admin sees after inviting: whether the email went out, and the link either way. */
 export type InviteResult = { sent: boolean; url: string; expiresAt: Date; problem?: string }

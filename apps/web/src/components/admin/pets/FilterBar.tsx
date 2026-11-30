@@ -18,9 +18,9 @@ import {
   SelectTrigger,
 } from "@pet-adopt/ui/components/select";
 import { FiSearch } from "react-icons/fi";
-import { petSearchParsers } from "@/lib/admin/pet-search-params";
+import { petSearchParsers } from "@/app/(admin)/admin/pets/search-params";
 import { SPECIES_CACHE_KEY } from "@/lib/admin/pets-cache";
-import { unwrapResult } from "@/lib/unwrap-result";
+import { unwrapResult } from "@/lib/admin/unwrap-client";
 import { usePetList, type PetListSeed } from "@/lib/admin/use-pet-list";
 import { isPetStatus, type Option, PET_STATUS_VALUES } from "@/lib/options";
 import { listSpeciesOptionsAction } from "@/server/actions/pets";

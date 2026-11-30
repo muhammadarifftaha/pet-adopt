@@ -8,8 +8,6 @@
 // The editor (components/admin/pets/form/RichTextField.tsx) offers exactly this set; a test keeps
 // the two in step (scripts/check-backend.ts).
 
-import { petPath } from "./paths";
-
 /** Visible characters allowed in the health notes (line breaks do not count). */
 export const HEALTH_NOTES_MAX_CHARS = 2000;
 /** Visible characters allowed in the pet's description. */
@@ -39,7 +37,7 @@ export type RichTextResult =
 // ---- Links -------------------------------------------------------------------------------------
 
 export const HREF_HELP =
-  `Use a page on this site such as ${petPath("mochi")}, or a full link starting with https://`;
+  "Use a page on this site such as /pets/mochi, or a full link starting with https://";
 
 const MAX_HREF_LENGTH = 2000;
 

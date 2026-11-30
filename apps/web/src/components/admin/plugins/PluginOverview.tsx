@@ -6,7 +6,6 @@ import { Badge } from '@pet-adopt/ui/components/badge'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@pet-adopt/ui/components/card'
 import { DemoNotice } from '@/components/admin/DemoNotice'
 import { isDemo } from '@/lib/demo'
-import { adminPath } from '@/lib/paths'
 import { getEmailPlugin, type PluginInfo } from '@/plugins/registry'
 import type { SessionUser } from '@/server/types'
 
@@ -113,7 +112,7 @@ export function PluginOverview({ info, user }: { info: PluginInfo; user: Session
 
       <p className="text-xs text-muted-foreground">
         Plugin name: <code>{info.name}</code>. Plugins are set up in <code>pet-adopt.config.ts</code>.{' '}
-        <Link href={adminPath('plugins')} className="underline underline-offset-4">
+        <Link href="/admin/plugins" className="underline underline-offset-4">
           All plugins
         </Link>
       </p>

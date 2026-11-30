@@ -27,7 +27,7 @@ import { config as siteConfig, headingClass, headingStyleField, Section, type He
 import { classToken } from './sanitize'
 import { withPadding } from './padding'
 import { withPluginBlocks } from './plugin-blocks'
-import pluginBlocks from '@pet-adopt/site-config/blocks'
+import pluginBlocks from '../../pet-adopt.blocks'
 import type { PuckSiteMetadata } from './types'
 
 type Meta = { metadata: Record<string, unknown>; isEditing?: boolean }

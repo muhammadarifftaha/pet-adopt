@@ -64,7 +64,7 @@ import { hello } from 'pet-adopt-plugin-hello'
 export default defineConfig({ plugins: [hello()] })
 ```
 
-- **`name`** is lowercase letters, digits and dashes. It is part of the plugin's addresses, and the start of its table names and activity log entries. Two plugins cannot share a name, and `core` is taken: the site records its own database migrations under it.
+- **`name`** is lowercase letters, digits and dashes. It is part of the plugin's addresses, and the start of its table names and activity log entries. Two plugins cannot share a name.
 - **`definePlugin`** returns a function. The site calls it in the config. You can pass `definePlugin` the plugin itself, as above, or a function that returns it.
 - **Options:** pass a function to `definePlugin` to take options, as the form builder does with `formBuilder({ title: 'Applications' })`:
 
