@@ -48,8 +48,10 @@ export function PetPagination({
   } as const;
 
   return (
-    <Pagination className="mx-0 w-auto justify-end">
-      <PaginationContent>
+    // The numbers wrap onto a second line when the row is too narrow for them (seven numbers and the
+    // two arrows need a little more than a 320 px screen has), so the page never scrolls sideways.
+    <Pagination className="mx-0 w-auto max-w-full justify-end">
+      <PaginationContent className="flex-wrap justify-end">
         <PaginationItem>
           {hasPrevious ? (
             <PaginationPrevious href={hrefFor(previous)} onClick={go(previous)} />

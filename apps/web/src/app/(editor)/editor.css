@@ -1,6 +1,13 @@
 /* Editor-only styles: header actions, the dark preview switch, the media picker field, and Puck's
    own colours in dark mode. Colours here come from Puck's variables, so they follow its palette. */
 
+/* The builders' own interface font. Puck names "Inter" / "InterVariable", which its full stylesheet
+   fetches from an outside host; the layout loads the stylesheet without that request, and this
+   points Puck at the Inter this site serves itself ('Inter Variable', src/app/(frontend)/fonts.ts),
+   then Puck's own system stack. Puck sets the variable in @layer puck-tokens, so this unlayered
+   rule wins. Blocks on the canvas keep the theme's fonts (--font-body, --font-heading). */
+:root { --puck-font-family: 'Inter Variable', var(--puck-fallback-font-stack); }
+
 /* The canvas: page blocks in the site's colours (light, or dark when the switch is on). */
 .editor-canvas { min-height: 100%; background: var(--bg); color: var(--ink); }
 

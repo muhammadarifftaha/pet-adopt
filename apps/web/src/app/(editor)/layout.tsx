@@ -1,4 +1,7 @@
-import '@puckeditor/core/puck.css'
+// Puck's stylesheet without its first line, an @import of the Inter font from rsms.me: the two files
+// are otherwise the same. The Content-Security-Policy refuses that host, so the import only logged
+// an error on every builder page. The builders' font is set in editor.css, from this site's own files.
+import '@puckeditor/core/no-external.css'
 import type { Metadata } from 'next'
 import { redirect } from 'next/navigation'
 import React from 'react'
