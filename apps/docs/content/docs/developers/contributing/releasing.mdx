@@ -51,11 +51,11 @@ Merging a release pull request starts the publish, so the checks happen before t
 
 ## One-time setup on npmjs.com
 
-Do this once, before the first release.
+All of this is done for the four packages. Steps 3 and 4 come back only when a new package joins the releases.
 
 1. **Two-factor on the account.** Switch it on for the npm account that owns the packages, for sign-in and for publishing.
 2. **The organisation.** The packages are scoped to `@pet-adopt`. Check that the organisation exists and that the publishing account is an owner of it.
-3. **Publish the first version of each package by hand.** npm can only attach a trusted publisher to a package that already exists, so the workflow cannot publish a package's first version. See [The first release](#the-first-release).
+3. **Publish the first version of each package by hand.** npm can only attach a trusted publisher to a package that already exists, so the workflow cannot publish a package's first version. See [A new package's first version](#a-new-packages-first-version).
 4. **Attach the trusted publisher** to each of the four packages. A trusted publisher lets a named GitHub Actions workflow publish without a stored npm token. On the package's page on npmjs.com, open **Settings**, then **Trusted publisher**, choose GitHub Actions, and enter:
 
    | Field | Value |
@@ -170,11 +170,15 @@ Check each package's page on npmjs.com afterwards.
 
 **If a run fails part-way,** use **Re-run failed jobs** on that run (after 14 days the packed tarballs are gone: use **Re-run all jobs**). Packages already on npm are skipped, and the tag and the release are made only when missing. A published package that is itself wrong cannot be replaced: raise every package to the next patch version and release again.
 
-## The first release
+## A new package's first version
 
-The first version of each package is published by hand, from a clean checkout of `main` at the commit to be released, in the same order: the SDK, then the form builder, then the Instagram feed. `create-pet-adopt` joined later and has its own first step: see [The first version of create-pet-adopt](#the-first-version-of-create-pet-adopt).
+All four packages are on npm, each with its trusted publisher, so a release needs nothing by hand. This section is for a package that joins later. The release plan stops at `<name> is not on npm at all` until its name exists there, and npm can only attach a trusted publisher to a package that exists.
 
-For each package:
+There are two ways to put the name on npm. Choose by whether the package can be published ahead of a release.
+
+### A package that stands alone
+
+The SDK and the two plugins started this way, at 0.1.0. Publish the first version by hand, from a clean checkout of `main` at the commit to be released:
 
 ```bash
 cd <package folder>
@@ -186,31 +190,24 @@ npm publish <a scratch folder>/<the tarball>.tgz --access public
 - **Pack with pnpm, publish the tarball with npm.** pnpm builds the package (`prepack`), writes the compiled `exports` from `publishConfig`, and turns `workspace:` ranges into real ones. Running `npm publish` in the folder itself would skip all three.
 - **Sign in first** with `npm login`. npm asks for a two-factor code when it publishes.
 - **`--access public` is required** the first time: a scoped package is private by default.
-- **Check the package's page** on npmjs.com after each one.
+- **Check the package's page** on npmjs.com afterwards.
 
-Then:
+### A package that must go out with a release
 
-1. Attach the trusted publisher to each package (step 4 of the [one-time setup](#one-time-setup-on-npmjscom)).
-2. Tag `v0.1.0`, push the tag, and create the GitHub release.
-3. Delete the "Not published yet" notes. Find them with:
-
-   ```bash
-   grep -rn "Not published yet" --include='*.md' --include='*.mdx' --exclude-dir=node_modules .
-   ```
-
-   They are in `README.md`, in the READMEs of the published packages, and in these docs (the [Project structure](../getting-started/project-structure.mdx#packages) page). Leave the lines in `docs/releasing.md` and on this page alone.
-
-### The first version of create-pet-adopt
-
-The name must exist on npm before a release can include it: the plan stops at "create-pet-adopt is not on npm at all", and npm can only attach a trusted publisher to a package that exists. Its real first version cannot be published by hand ahead of the release, because the site template inside it names the SDK of that same release. So reserve the name once, with an empty placeholder:
+`create-pet-adopt` started this way, before 0.3.0. Its first version could not be published by hand ahead of the release, because the site template inside it names the SDK of that same release. Reserve the name with an empty placeholder instead:
 
 ```bash
-mkdir <a scratch folder>/create-pet-adopt && cd <a scratch folder>/create-pet-adopt
-echo '{ "name": "create-pet-adopt", "version": "0.0.0", "description": "Placeholder: the first release is on its way.", "license": "MIT" }' > package.json
+mkdir <a scratch folder>/<name> && cd <a scratch folder>/<name>
+echo '{ "name": "<name>", "version": "0.0.0", "description": "Placeholder: the first release is on its way.", "license": "MIT" }' > package.json
 npm publish --access public
 ```
 
-Then attach the trusted publisher to it (step 4 of the [one-time setup](#one-time-setup-on-npmjscom)). The next release publishes the real package, which becomes the latest version.
+The next release publishes the real package, which becomes the latest version. Until then the name gives people the empty placeholder, so do not announce it before that release.
+
+### Then, for either
+
+1. **Attach the trusted publisher** to the package (step 4 of the [one-time setup](#one-time-setup-on-npmjscom)). Nothing shows from outside whether it is right: the first proof is the **Publish to npm** job of the next release. If it fails there, the packages before it in the order are already published; fix the setting and use **Re-run failed jobs**.
+2. **Add the package to the lists** that name the published packages: `PUBLISHED` in `.github/scripts/release-plan.cjs`, the checks in `.github/scripts/check-package.cjs`, the publish workflow, and [Versions](#versions) on this page.
 
 ## After a release
 
