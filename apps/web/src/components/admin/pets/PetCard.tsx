@@ -85,7 +85,7 @@ export function PetCard({
       <CardHeader className="relative z-40 flex-auto">
         <CardTitle className="text-lg font-semibold">{pet.name}</CardTitle>
         <CardAction className="flex flex-wrap justify-end gap-1">
-          {pet.draft ? <Badge variant="secondary">Draft</Badge> : null}
+          {pet.draft ? <Badge variant="outline">Draft</Badge> : null}
           <StatusBadge status={pet.status} label={capitalize(pet.status)} />
         </CardAction>
 

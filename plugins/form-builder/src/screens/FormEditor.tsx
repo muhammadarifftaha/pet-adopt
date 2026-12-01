@@ -260,6 +260,8 @@ export function FormEditor({
       setDraft(false)
       setStatus(isOpen ? 'Published. Pages that show this form now draw it.' : 'Published. The form is still closed: switch on “Accepting responses” and save to open it.')
       router.refresh()
+      // The Publish button is gone: focus the next thing a person may want, so it does not fall to the top of the page.
+      requestAnimationFrame(() => document.getElementById('fb-open')?.focus())
     })
   }
 

@@ -98,6 +98,13 @@ export function PetForm({
   const [general, setGeneral] = React.useState<string | null>(null);
   const [publishing, setPublishing] = React.useState(false);
   const [publishError, setPublishError] = React.useState<string | null>(null);
+  // Set once this pet was published from here: the notice replaces the Publish block, and takes focus
+  // (the button that had it is gone, so focus would otherwise fall back to the top of the page).
+  const [justPublished, setJustPublished] = React.useState(false);
+  const publishedRef = React.useRef<HTMLParagraphElement>(null);
+  React.useEffect(() => {
+    if (justPublished && !pet?.draft) publishedRef.current?.focus();
+  }, [justPublished, pet?.draft]);
   const [summaryOpen, setSummaryOpen] = React.useState(false);
   const [focusTick, setFocusTick] = React.useState(0);
   const summaryRef = React.useRef<HTMLDivElement>(null);
@@ -114,6 +121,7 @@ export function PetForm({
       setPublishError(result.error);
       return;
     }
+    setJustPublished(true);
     void invalidatePets();
     router.refresh();
   }
@@ -406,6 +414,16 @@ export function PetForm({
                     </p>
                   ) : null}
                 </div>
+              ) : null}
+              {justPublished && !pet?.draft ? (
+                <p
+                  ref={publishedRef}
+                  role="status"
+                  tabIndex={-1}
+                  className="mb-4 rounded-lg border bg-muted/40 p-3 text-sm outline-none focus-visible:ring-3 focus-visible:ring-ring"
+                >
+                  <span className="font-medium">Published.</span> Visitors can see this pet now.
+                </p>
               ) : null}
               {pet?.draft && viewOnly ? (
                 <p className="mb-4 text-sm">

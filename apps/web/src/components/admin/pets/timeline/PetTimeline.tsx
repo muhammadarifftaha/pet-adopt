@@ -277,7 +277,7 @@ function TimelineRow({
         </p>
         <h3 className="flex flex-wrap items-center gap-2 font-medium">
           {entry.title}
-          {entry.draft ? <Badge variant="secondary">Draft: not shown on the pet&apos;s page yet</Badge> : null}
+          {entry.draft ? <Badge variant="outline">Draft: not shown on the pet&apos;s page yet</Badge> : null}
         </h3>
         {preview ? <p className="line-clamp-2 text-sm">{preview}</p> : null}
         {entry.photos.length > 0 ? (
