@@ -307,9 +307,9 @@ function toSpotlight(pet: Pet): PetSpotlightData {
   }
 }
 
-const visible = (pet: Pet | null): pet is Pet => Boolean(pet && !pet.unlisted && pet.status !== 'adopted')
+const visible = (pet: Pet | null): pet is Pet => Boolean(pet && !pet.unlisted && !pet.draft && pet.status !== 'adopted')
 
-/** One pet for the Pet spotlight, or null when visitors should not see it (unlisted or adopted). */
+/** One pet for the Pet spotlight, or null when visitors should not see it (unlisted, draft or adopted). */
 export async function getPetSpotlight(id: number): Promise<PetSpotlightData | null> {
   'use cache'
   tag(TAGS.pet(id))
@@ -371,7 +371,7 @@ async function toPetPage(pet: Pet): Promise<PetPageData> {
 
 /**
  * A pet's page by its address: unlisted pets open by link (the page sets noindex), adopted ones
- * too (their page says so). Null when there is no such pet.
+ * too (their page says so). Null when there is no such pet, or it is still a draft.
  */
 export async function getPetPage(slug: string): Promise<PetPageData | null> {
   return isSlug(slug) ? petPageBySlug(slug) : null
@@ -382,7 +382,8 @@ async function petPageBySlug(slug: string): Promise<PetPageData | null> {
   return safely(async () => {
     const pet = await pets.getPetBySlug(slug)
     // Not found: a pet saved later under this address must be seen, so any pet change expires it.
-    if (!pet) {
+    // A draft is not found either, until a person publishes it (which expires this pet's tag).
+    if (!pet || pet.draft) {
       tag(TAGS.pets)
       return null
     }
@@ -493,7 +494,8 @@ export async function getLocationOptions(): Promise<{ states: string[]; cities: 
   return safely(() => pets.getLocationOptions(), { states: [] as string[], cities: [] as string[] })
 }
 
-/** A pet by its address. Unlisted pets open too: the page is for people who have the link. */
+/** A pet by its address. Unlisted pets open too: the page is for people who have the link. A draft
+ *  is not found: its name, text and photo must not reach a visitor even in the page's metadata. */
 export async function getPetBySlug(slug: string): Promise<Pet | null> {
   return isSlug(slug) ? petBySlug(slug) : null
 }
@@ -502,9 +504,10 @@ async function petBySlug(slug: string): Promise<Pet | null> {
   'use cache'
   return safely(async () => {
     const pet = await pets.getPetBySlug(slug)
-    // As getPetPage: a miss is expired by any pet change, a pet by changes to it.
+    // As getPetPage: a miss is expired by any pet change, a pet by changes to it. A draft is a miss
+    // until a person publishes it, which expires this pet's tag too.
     tag(pet ? TAGS.pet(pet.id) : TAGS.pets)
-    return pet
+    return pet && !pet.draft ? pet : null
   }, null)
 }
 

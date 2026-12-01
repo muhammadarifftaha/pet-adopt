@@ -57,7 +57,7 @@ import {
   unpublishPage,
 } from '../src/server/pages'
 import { ageGroupOf, ageGroupRange, estimateBirthDate, formatAge, subtractDays, subtractMonths, todayISO } from '../src/lib/age'
-import { deletePet, getLocationOptions, getPetById, getPetBySlug, getSpeciesOptions, queryPets, rankSimilarPets, savePet } from '../src/server/pets'
+import { deletePet, getLocationOptions, getPetById, getPetBySlug, getSpeciesOptions, listPetChoices, publishPet, queryPets, rankSimilarPets, savePet } from '../src/server/pets'
 import { cityChoices, matchPlaces, PLACE_LIMIT } from '../src/lib/places'
 import { displayLocation, listCountryTimeZones, listPlaceCountries, listPlaces } from '../src/server/places'
 import { dayInZone, formatWhen, isTimeZone, startOfDayInZone } from '@pet-adopt/plugin-sdk'
@@ -80,11 +80,11 @@ import {
   LINK_USE_RULE,
 } from '../src/server/throttle'
 import { removeUpload, saveUpload } from '../src/server/uploads'
-import { getPetPage, getPetPagePreview, oneBuilderPageSlug, onePetSlug, siteIcons } from '../src/lib/queries'
+import { getPetBySlug as getPublicPetBySlug, getPetPage, getPetPagePreview, oneBuilderPageSlug, onePetSlug, siteIcons } from '../src/lib/queries'
 import { fallbackLife, publicLife, sitemapLife, tag, TAGS } from '../src/lib/cache'
 import { safeRevalidate } from '../src/lib/revalidate'
 import { TIMELINE_MAX_ENTRIES, TIMELINE_MAX_PHOTOS, TIMELINE_TEXT_MAX_CHARS, TIMELINE_TITLE_MAX } from '../src/lib/pet-timeline'
-import { addTimelineEntry, deleteTimelineEntry, getTimelineEntry, listTimeline, updateTimelineEntry } from '../src/server/pet-timeline'
+import { addTimelineEntry, deleteTimelineEntry, getTimelineEntry, listTimeline, publishTimelineEntry, updateTimelineEntry } from '../src/server/pet-timeline'
 import { activateTheme, createTheme, deleteTheme, getTheme, listThemes, updateTheme } from '../src/server/themes'
 import { contrast, PRESET_KEYS, resolveTheme, THEME_VARIABLES, themeCss } from '../src/lib/theme'
 import { createResetLink, isResetTokenValid, prepareResetEmail, resetPasswordWithToken } from '../src/server/password-reset'
@@ -640,6 +640,50 @@ await check('unlisted pets are hidden from listings but open by link', async () 
   const options = await getLocationOptions()
   ok(!options.cities.includes('Ipoh') && options.cities.includes('Petaling Jaya'), `options ${JSON.stringify(options)}`)
   await deletePet(hidden.id)
+})
+
+await check('draft pets: hidden from every list, the sitemap, the species and place options, similar pets and the pet\'s page until a person publishes them; only the caller\'s option makes one, never the data; a draft-only save is refused once the pet is live', async () => {
+  const draft = await savePet(null, { name: 'Draft Dora', species: 'tapir', photoIds: [mediaA], city: 'Kuching', state: 'Sarawak' }, { draft: true })
+  const sneaky = await savePet(null, { name: 'Draft Sneaky', species: 'tapir', photoIds: [mediaA], draft: true } as Record<string, unknown>)
+  try {
+    ok((await getPetById(draft.id))?.draft === true, 'made as a draft')
+    ok((await getPetById(sneaky.id))?.draft === false, 'a "draft" key in the data is ignored: only the option makes a draft')
+    const slugs = async (filters: Parameters<typeof queryPets>[0]) => (await queryPets(filters)).docs.map((p) => p.slug)
+    ok(!(await slugs({})).includes(draft.slug), 'not in the public list')
+    ok(!(await slugs({ includeUnlisted: true })).includes(draft.slug), 'not in the unlisted-inclusive list either')
+    ok((await slugs({ includeUnlisted: true, includeDrafts: true })).includes(draft.slug), 'the admin list shows it')
+    const options = await getLocationOptions()
+    ok(!options.cities.includes('Kuching') && !options.states.includes('Sarawak'), `place options leave it out: ${JSON.stringify(options)}`)
+    ok((await getSpeciesOptions()).some((o) => o.value === 'tapir'), 'the live tapir keeps the species public')
+    await deletePet(sneaky.id)
+    ok(!(await getSpeciesOptions()).some((o) => o.value === 'tapir'), 'the public species options leave it out')
+    ok((await getSpeciesOptions({ includeUnlisted: true })).some((o) => o.value === 'tapir'), 'the admin species options include it')
+    ok(!(await sitemapEntries()).some((e) => e.url === absoluteUrl(`/pets/${draft.slug}`)), 'not in the sitemap')
+    ok(!(await listPetChoices()).some((c) => c.id === draft.id), 'not in the form builder\'s pet list')
+    const other = await savePet(null, { name: 'Draft Friend', species: 'tapir', photoIds: [mediaA] })
+    ok(!(await rankSimilarPets({ id: other.id, species: 'tapir', state: null }, 12)).some((p) => p.id === draft.id), 'not among similar pets')
+    await deletePet(other.id)
+    ok((await getPetPage(draft.slug)) === null, 'its page is not found')
+    ok((await getPublicPetBySlug(draft.slug)) === null, 'nor is it found by the lookup the page\'s metadata uses')
+    ok((await getPetPagePreview(draft.id))?.name === 'Draft Dora', 'the editor can still preview it')
+
+    // A draft-only save changes a draft and is refused once the pet is live (the database decides).
+    await savePet(draft.id, { name: 'Draft Dora Two' }, { onlyDraft: true })
+    ok((await getPetById(draft.id))?.name === 'Draft Dora Two', 'a draft can be changed')
+    await publishPet(draft.id)
+    ok((await getPetById(draft.id))?.draft === false && (await slugs({})).includes(draft.slug), 'published: in the public list')
+    ok((await getPetPage(draft.slug))?.name === 'Draft Dora Two', 'published: its page opens')
+    ok((await getPublicPetBySlug(draft.slug))?.id === draft.id, 'published: the metadata lookup finds it')
+    ok(/live now/i.test(await userError(savePet(draft.id, { name: 'Changed by an agent' }, { onlyDraft: true }))), 'a live pet is refused')
+    ok((await getPetById(draft.id))?.name === 'Draft Dora Two', 'and left as it was')
+    await savePet(draft.id, { name: 'Draft Dora Three' })
+    ok((await getPetById(draft.id))?.name === 'Draft Dora Three', 'a person can still edit a live pet')
+    ok(/already live/i.test(await userError(publishPet(draft.id))), 'publishing twice says so')
+    ok(/not found/i.test(await userError(publishPet(2_000_000_000))), 'publishing a missing pet says so')
+  } finally {
+    await deletePet(draft.id)
+    await deletePet(sneaky.id).catch(() => undefined)
+  }
 })
 
 await check('place suggestions: countries, one country\'s states and cities, accent-free search, the typed state first', async () => {
@@ -1383,6 +1427,32 @@ await check('pet timeline: entries checked (day, time, title, rich text, photos)
 })
 
 // --- settings -----------------------------------------------------------------------------
+await check('draft timeline entries: hidden from the pet\'s page and from any caller that does not ask for them; only the option makes one; a draft-only change is refused once live', async () => {
+  const photo = await saveUpload({ data: png, alt: 'Draft timeline photo' })
+  const pet = await savePet(null, { name: 'Draft Timeline Pet', species: 'dog', photoIds: [photo.id] })
+  try {
+    const draft = await addTimelineEntry(pet.id, { date: '2026-03-01', title: 'Agent draft' }, null, { draft: true })
+    const sneaky = await addTimelineEntry(pet.id, { date: '2026-03-02', title: 'Sneaky', draft: true }, null)
+    ok(draft.draft === true && sneaky.draft === false, 'only the option makes a draft')
+    ok(!(await listTimeline(pet.id)).some((e) => e.id === draft.id), 'a plain read leaves drafts out')
+    ok((await listTimeline(pet.id, { includeDrafts: true })).some((e) => e.id === draft.id), 'the admin read includes them')
+    ok(!(await getPetPagePreview(pet.id))?.timeline.some((e) => e.id === draft.id), 'the pet\'s page data holds none')
+    ok(((await getTimelineEntry(draft.id))?.draft) === true, 'a single read says it is a draft')
+
+    const edited = await updateTimelineEntry(draft.id, { title: 'Agent draft edited' }, { onlyDraft: true })
+    ok(edited.title === 'Agent draft edited' && edited.draft === true, 'a draft can be changed')
+    const live = await publishTimelineEntry(draft.id)
+    ok(live.petId === pet.id && (await listTimeline(pet.id)).some((e) => e.id === draft.id), 'published: a plain read has it now')
+    ok(/live now/i.test(await userError(updateTimelineEntry(draft.id, { title: 'Too late' }, { onlyDraft: true }))), 'a live entry is refused')
+    ok((await getTimelineEntry(draft.id))?.title === 'Agent draft edited', 'and left as it was')
+    ok((await updateTimelineEntry(draft.id, { title: 'A person edits' })).title === 'A person edits', 'a person can still edit a live entry')
+    ok(/already live/i.test(await userError(publishTimelineEntry(draft.id))), 'publishing twice says so')
+    ok(/not found/i.test(await userError(publishTimelineEntry(2_000_000_000))), 'publishing a missing entry says so')
+  } finally {
+    await deletePet(pet.id)
+  }
+})
+
 await check('privacy policy: one of your own pages, linked only while live; built-in, archived and missing pages refused; deleting the page clears it', async () => {
   const page = await savePageDetails(null, { title: 'Privacy policy', slug: 'privacy-check' })
   await saveDraft(page.id, { root: { props: {} }, zones: {}, content: [{ type: 'TextSection', props: { id: 'p', heading: 'Your data' } }] })
@@ -2212,7 +2282,7 @@ await check('plugin storage: the form builder is set up by migrate, cascades res
   try {
     forgetPluginStorageStatus()
     const [flagged] = (await getPluginStorageStatus()).filter((s) => s.plugin === 'form-builder')
-    ok(!flagged.ready && /pnpm migrate/.test(flagged.problem ?? '') && flagged.pending.join() === '0000_init,0001_captcha_settings', `flagged with what to do: ${flagged.problem}`)
+    ok(!flagged.ready && /pnpm migrate/.test(flagged.problem ?? '') && flagged.pending.join() === '0000_init,0001_captcha_settings,0002_form_drafts', `flagged with what to do: ${flagged.problem}`)
     ok(/not set up yet/.test(await userError(openFormsDatabase())), 'opening its tables is refused with a message an owner can act on')
   } finally {
     await db.insert(t.pluginMigrations).values(saved)
@@ -2450,6 +2520,30 @@ await check('form builder: forms are validated and unique; answers are checked p
   ok(/no longer exists/.test(await userError(forms.deleteForm(other.id))), 'deleting twice says it is gone')
   await forms.deleteForm(id)
   await db.delete(t.rateLimits).where(sql`${t.rateLimits.key} like 'plugin:form-builder:%'`)
+})
+
+await check('form builder drafts: a draft form is hidden from visitors (no block, no answers) until a person publishes it; only the option makes one, and publishing does not open a closed form', async () => {
+  const fields = [{ id: 'who', type: 'text', label: 'Your name', required: true }]
+  const { id } = await forms.createForm({ name: 'Draft application', fields, isOpen: false }, { draft: true })
+  const plain = await forms.createForm({ name: 'Not a draft application', fields, draft: true } as Record<string, unknown>)
+  try {
+    ok((await forms.getForm(id))?.draft === true, 'made as a draft')
+    ok((await forms.getForm(plain.id))?.draft === false, 'a "draft" key in the data is ignored')
+    ok((await forms.listForms()).find((f) => f.id === id)?.draft === true, 'the list says so')
+    ok((await forms.getPublicForm(id)) === null, 'visitors get no form')
+    ok((await forms.loadFormBlock({ formId: id })) === null, 'the Form block draws nothing')
+    ok(/no longer available/i.test(await userError(forms.submitResponse(id, { who: 'Visitor' }, { client: null }))), 'it takes no answers')
+
+    const published = await forms.publishForm(id)
+    ok(published.draft === false && published.isOpen === false, 'published, and still closed')
+    ok((await forms.getPublicForm(id))?.isOpen === false, 'visitors now get it, with its closed note')
+    ok(/not accepting/i.test(await userError(forms.submitResponse(id, { who: 'Visitor' }, { client: null }))), 'a closed form still refuses answers')
+    ok(/already published/i.test(await userError(forms.publishForm(id))), 'publishing twice says so')
+    ok(/not found/i.test(await userError(forms.publishForm(2_000_000_000))), 'publishing a missing form says so')
+  } finally {
+    await forms.deleteForm(id)
+    await forms.deleteForm(plain.id)
+  }
 })
 
 await check('form builder spam trap: on by default (older forms too), a filled trap is dropped quietly, switched off it is not drawn or checked', async () => {

@@ -15,6 +15,13 @@
       "when": 1795701300578,
       "tag": "0001_captcha_settings",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1796098055378,
+      "tag": "0002_form_drafts",
+      "breakpoints": true
     }
   ]
 }

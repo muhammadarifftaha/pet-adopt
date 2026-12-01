@@ -32,7 +32,7 @@ export async function EditForm({ id, user }: { id: string; user: PluginUser }) {
       templates={{ notification, confirmation }}
       // For the Spam trap card: whether the captcha is on, and its screen for those who may open it.
       captcha={{ active: captcha.active, href: can(user.role, accessPermission('admin', 'view')) ? spamProtectionHref : null }}
-      form={{ id: form.id, name: form.name, description: form.description, fields: form.fields, settings: form.settings, isOpen: form.isOpen, responses: total }}
+      form={{ id: form.id, name: form.name, description: form.description, fields: form.fields, settings: form.settings, isOpen: form.isOpen, draft: form.draft, responses: total }}
     />
   )
 }

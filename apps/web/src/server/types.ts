@@ -38,6 +38,8 @@ export type PetSummary = {
   location: string | null
   featured: boolean
   unlisted: boolean
+  /** Hidden from visitors until a person publishes it; its page is a 404 and no list shows it. */
+  draft: boolean
   urgent: boolean
   updatedAt: Date
   /** Only the cover photo is loaded for summaries. */

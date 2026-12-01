@@ -16,6 +16,7 @@ import {
   listForms,
   listResponses,
   markResponsesRead,
+  publishForm,
   confirmToVisitor,
   notifyNewResponse,
   submitResponse,
@@ -73,7 +74,7 @@ export async function listFormChoicesAction(): Promise<ActionResult<PluginBlockC
   return host().run(async () => {
     await host().requirePermission('pages:view')
     const forms = await listForms()
-    return forms.map((form) => ({ label: form.name, value: form.id, ...(form.isOpen ? {} : { note: 'closed' }) }))
+    return forms.map((form) => ({ label: form.name, value: form.id, ...(form.draft ? { note: 'draft, hidden' } : form.isOpen ? {} : { note: 'closed' }) }))
   })
 }
 
@@ -113,6 +114,25 @@ export async function updateFormAction(id: number, input: unknown): Promise<Acti
       fields,
     })
     return after
+  })
+}
+
+/**
+ * Makes a draft form visible to visitors: its Form block starts drawing it and it takes answers
+ * (once it is open: publishing does not open a closed form). A form made by an agent waits for this.
+ */
+export async function publishFormAction(id: number): Promise<ActionResult<FormRecord>> {
+  return host().run(async () => {
+    await host().requirePermission(accessPermission('all', 'edit'))
+    const form = await publishForm(toFormId(id))
+    host().revalidateSite()
+    await host().recordActivity({
+      action: 'form-builder.form.publish',
+      summary: `Published the form ${quoted(form.name)}`,
+      subject: { id: form.id, label: form.name },
+      fields: ['draft'],
+    })
+    return form
   })
 }
 

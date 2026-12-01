@@ -62,6 +62,11 @@ export async function FormsList({ user }: { user: PluginUser }) {
                     </TableCell>
                     <TableCell>
                       <Badge variant={form.isOpen ? 'default' : 'secondary'}>{form.isOpen ? 'Open' : 'Closed'}</Badge>
+                      {form.draft ? (
+                        <Badge variant="outline" className="ml-2">
+                          Draft: hidden from visitors
+                        </Badge>
+                      ) : null}
                     </TableCell>
                     <TableCell>{form.fieldCount}</TableCell>
                     <TableCell>

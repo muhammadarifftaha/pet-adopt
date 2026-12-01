@@ -19,6 +19,8 @@ export const forms = sqliteTable('plugin_form_builder_forms', {
   settings: text('settings', { mode: 'json' }).$type<FormSettings>().notNull().default(sql`'{}'`),
   /** Accepting responses. A closed form still shows on the site, with a "closed" note. */
   isOpen: integer('is_open', { mode: 'boolean' }).notNull().default(true),
+  /** A draft form is hidden from visitors (its Form block draws nothing and it takes no answers) until a person publishes it. */
+  draft: integer('draft', { mode: 'boolean' }).notNull().default(false),
   createdAt: integer('created_at', { mode: 'timestamp_ms' }).notNull().default(nowMs),
   updatedAt: integer('updated_at', { mode: 'timestamp_ms' }).notNull().default(nowMs),
 })

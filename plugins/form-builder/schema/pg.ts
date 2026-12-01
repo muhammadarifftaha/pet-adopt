@@ -16,6 +16,8 @@ export const forms = pgTable('plugin_form_builder_forms', {
   fields: jsonb('fields').$type<FormField[]>().notNull().default(sql`'[]'::jsonb`),
   settings: jsonb('settings').$type<FormSettings>().notNull().default(sql`'{}'::jsonb`),
   isOpen: boolean('is_open').notNull().default(true),
+  /** A draft form is hidden from visitors (its Form block draws nothing and it takes no answers) until a person publishes it. */
+  draft: boolean('draft').notNull().default(false),
   createdAt: at('created_at').notNull().defaultNow(),
   updatedAt: at('updated_at').notNull().defaultNow(),
 })

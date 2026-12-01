@@ -30,7 +30,7 @@ export async function sitemapEntries(): Promise<MetadataRoute.Sitemap> {
       .from(t.pets)
       .leftJoin(t.petPhotos, and(eq(t.petPhotos.petId, t.pets.id), eq(t.petPhotos.position, 0)))
       .leftJoin(t.media, eq(t.media.id, t.petPhotos.mediaId))
-      .where(and(eq(t.pets.unlisted, false), ne(t.pets.status, PetStatus.Adopted)))
+      .where(and(eq(t.pets.unlisted, false), eq(t.pets.draft, false), ne(t.pets.status, PetStatus.Adopted)))
       .orderBy(asc(t.pets.slug))
       .limit(MAX_URLS),
   ])
@@ -64,7 +64,7 @@ export async function sitemapEntries(): Promise<MetadataRoute.Sitemap> {
 /** One listed pet's slug (the oldest), or null when there is none. */
 export async function anyPublicPetSlug(): Promise<string | null> {
   const { db, t } = await getDatabase()
-  const [row] = await db.select({ slug: t.pets.slug }).from(t.pets).where(eq(t.pets.unlisted, false)).orderBy(asc(t.pets.id)).limit(1)
+  const [row] = await db.select({ slug: t.pets.slug }).from(t.pets).where(and(eq(t.pets.unlisted, false), eq(t.pets.draft, false))).orderBy(asc(t.pets.id)).limit(1)
   return row?.slug || null
 }
 

@@ -45,11 +45,13 @@ export type FormRecord = {
   fields: FormField[]
   settings: FormSettings
   isOpen: boolean
+  /** Hidden from visitors until a person publishes it (a person makes it ready, then opens it). */
+  draft: boolean
   createdAt: Date
   updatedAt: Date
 }
 
-export type FormSummary = Pick<FormRecord, 'id' | 'name' | 'isOpen' | 'updatedAt'> & {
+export type FormSummary = Pick<FormRecord, 'id' | 'name' | 'isOpen' | 'draft' | 'updatedAt'> & {
   fieldCount: number
   responses: number
   unread: number
@@ -97,7 +99,7 @@ function toDate(value: unknown): Date | null {
   return Number.isNaN(date.getTime()) ? null : date
 }
 
-type FormRow = { id: number; name: string; description: string | null; fields: unknown; settings: unknown; isOpen: boolean; createdAt: Date; updatedAt: Date }
+type FormRow = { id: number; name: string; description: string | null; fields: unknown; settings: unknown; isOpen: boolean; draft: boolean; createdAt: Date; updatedAt: Date }
 
 function toForm(row: FormRow): FormRecord {
   return {
@@ -107,6 +109,7 @@ function toForm(row: FormRow): FormRecord {
     fields: (Array.isArray(row.fields) ? row.fields : []) as FormField[],
     settings: (isRecord(row.settings) ? row.settings : {}) as FormSettings,
     isOpen: row.isOpen,
+    draft: row.draft,
     createdAt: row.createdAt,
     updatedAt: row.updatedAt,
   }
@@ -124,6 +127,7 @@ export async function listForms(): Promise<FormSummary[]> {
       id: t.forms.id,
       name: t.forms.name,
       isOpen: t.forms.isOpen,
+      draft: t.forms.draft,
       fields: t.forms.fields,
       updatedAt: t.forms.updatedAt,
       responses: sql<number>`count(${r.id})`,
@@ -139,6 +143,7 @@ export async function listForms(): Promise<FormSummary[]> {
     id: row.id,
     name: row.name,
     isOpen: row.isOpen,
+    draft: row.draft,
     updatedAt: row.updatedAt,
     fieldCount: Array.isArray(row.fields) ? row.fields.length : 0,
     responses: Number(row.responses),
@@ -153,10 +158,10 @@ export async function getForm(id: number): Promise<FormRecord | null> {
   return row ? toForm(row) : null
 }
 
-/** For the public site: null when the form does not exist. A closed form is returned (it shows a note). */
+/** For the public site: null when the form does not exist or is still a draft. A closed form is returned (it shows a note). */
 export async function getPublicForm(id: number): Promise<PublicForm | null> {
   const form = await getForm(id)
-  if (!form) return null
+  if (!form || form.draft) return null
   const [choices, captcha] = await Promise.all([choicesFor(form.fields), publicCaptcha()])
   return {
     id: form.id,
@@ -253,8 +258,11 @@ function parseFormInput(raw: unknown, creating: boolean): FormInput {
 /** The database handle assertNameFree takes (a transaction is passed in its place). */
 type NameCheckDb = Parameters<typeof assertNameFree>[0]
 
-/** `{ name, description?, fields?, settings?, isOpen? }`. Names are unique, whatever their case. */
-export async function createForm(raw: unknown): Promise<{ id: number }> {
+/**
+ * `{ name, description?, fields?, settings?, isOpen? }`. Names are unique, whatever their case.
+ * `opts.draft` starts the form hidden from visitors; it comes only from the caller, never from `raw`.
+ */
+export async function createForm(raw: unknown, opts: { draft?: boolean } = {}): Promise<{ id: number }> {
   const input = parseFormInput(raw, true)
   const { t, withTransaction } = await openFormsDatabase()
   return withTransaction(
@@ -271,6 +279,7 @@ export async function createForm(raw: unknown): Promise<{ id: number }> {
           fields: input.fields ?? [],
           settings: input.settings ?? {},
           isOpen: input.isOpen ?? true,
+          draft: opts.draft === true,
           createdAt: now,
           updatedAt: now,
         })
@@ -317,6 +326,20 @@ export async function updateForm(id: number, raw: unknown): Promise<FormRecord> 
 }
 
 /** Deletes the form and every response to it. */
+/** Makes a draft form visible to visitors (it stays closed or open as it was set). A person does this. */
+export async function publishForm(id: number): Promise<FormRecord> {
+  const { db, t } = await openFormsDatabase()
+  const published = await db
+    .update(t.forms)
+    .set({ draft: false, updatedAt: new Date() })
+    .where(and(eq(t.forms.id, id), eq(t.forms.draft, true)))
+    .returning({ id: t.forms.id })
+  const form = await getForm(id)
+  if (!form) throw new UserError('Form not found.')
+  if (!published.length) throw new UserError('This form is already published.')
+  return form
+}
+
 export async function deleteForm(id: number): Promise<void> {
   const { db, t } = await openFormsDatabase()
   const [row] = await db.delete(t.forms).where(eq(t.forms.id, id)).returning({ id: t.forms.id })
@@ -348,7 +371,8 @@ export async function submitResponse(
   opts: { client: string | null; honeypot?: unknown; captchaToken?: unknown },
 ): Promise<SubmitResult & { stored: { form: FormRecord; answers: FormAnswer[] } | null }> {
   const form = await getForm(formId)
-  if (!form) throw new UserError('This form is no longer available.')
+  // A draft takes no answers: to a visitor it does not exist yet.
+  if (!form || form.draft) throw new UserError('This form is no longer available.')
   if (!form.isOpen) throw new UserError('This form is not accepting responses right now.')
 
   if (oversizedAnswers(form.fields, raw)) throw new UserError('Some answers are far too long. Shorten them and send the form again.')
