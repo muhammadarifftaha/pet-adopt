@@ -1,5 +1,5 @@
 import type { NextConfig } from 'next'
-import { existsSync, readFileSync } from 'fs'
+import { existsSync, readFileSync, realpathSync } from 'fs'
 import path from 'path'
 import { fileURLToPath } from 'url'
 
@@ -31,6 +31,17 @@ function installRoot(): string {
     if (existsSync(path.join(dir, 'pnpm-workspace.yaml'))) return dir
     if (path.dirname(dir) === dir) return dirname
   }
+}
+
+/**
+ * The countries, states and cities that src/server/places.ts reads: JSON files inside the
+ * `@countrystatecity/countries` package, opened by paths the package builds at run time, so Next
+ * cannot see them. Given as the package's real folder (pnpm links it from its store), because the
+ * package looks beside its own real file. Relative to this folder, as the setting expects.
+ */
+function placesDataFiles(): string {
+  const data = realpathSync(path.join(dirname, 'node_modules', '@countrystatecity', 'countries', 'dist', 'data'))
+  return `${path.relative(dirname, data).split(path.sep).join('/')}/**/*.json`
 }
 
 const isDev = process.env.NODE_ENV !== 'production'
@@ -97,12 +108,13 @@ const nextConfig: NextConfig = {
   transpilePackages: localSourcePackages(),
   // Files the server reads from disk at run time, which Next cannot see (the paths are built from
   // the working directory): the SQLite migrations, applied when a local file or the demo's
-  // throwaway copy is opened, and the picture the sample pets are drawn from. A host that packs
-  // each route with only its traced files (serverless) would otherwise leave them out. The
-  // migrator reads the SQL files and the journal only; the snapshots beside the journal are for
-  // `pnpm db:generate`. CI checks a built route's trace for these files (the demo job).
+  // throwaway copy is opened, the picture the sample pets are drawn from, and the countries, states
+  // and cities (see placesDataFiles). A host that packs each route with only its traced files
+  // (serverless) would otherwise leave them out. The migrator reads the SQL files and the journal
+  // only; the snapshots beside the journal are for `pnpm db:generate`. CI checks a built route's
+  // trace for these files (the demo job).
   outputFileTracingIncludes: {
-    '/**': ['./drizzle/sqlite/*.sql', './drizzle/sqlite/meta/_journal.json', './assets/sample-pet.png'],
+    '/**': ['./drizzle/sqlite/*.sql', './drizzle/sqlite/meta/_journal.json', './assets/sample-pet.png', placesDataFiles()],
   },
   experimental: {
     // Uploads go through server actions; the app allows images up to 10 MB.

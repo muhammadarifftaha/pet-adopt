@@ -486,7 +486,8 @@ jobs:
       && (needs.pack.result == 'success' || needs.pack.result == 'skipped')
       && (needs.publish.result == 'success' || needs.publish.result == 'skipped')
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    # Room for the registry wait below (up to 12 minutes) and the release itself.
+    timeout-minutes: 20
     permissions:
       contents: write # the tag and the release
     steps:
@@ -496,16 +497,18 @@ jobs:
           name: release-notes
           path: notes
 
-      # npm can answer 404 for a few seconds after accepting a version, so this waits a little.
+      # npm can answer 404 for minutes after accepting a version (0.4.0 took about three for two of the
+      # four packages), so this waits up to 12 minutes: 48 tries, 15 seconds apart. It only waits while
+      # a package is missing; the first answer of 200 ends the wait for that package.
       - name: Check every package is on npm
         env:
           VERSION: ${{ needs.plan.outputs.version }}
         run: |
           for name in @pet-adopt/plugin-sdk @pet-adopt/plugin-form-builder @pet-adopt/plugin-instagram-feed create-pet-adopt; do
-            for attempt in 1 2 3 4 5 6 7 8; do
+            for attempt in $(seq 1 48); do
               status=$(curl -sS -o /dev/null -w '%{http_code}' --max-time 20 "https://registry.npmjs.org/$name/$VERSION" || true)
               [ "$status" = "200" ] && break
-              if [ "$attempt" -eq 8 ]; then
+              if [ "$attempt" -eq 48 ]; then
                 echo "::error::$name@$VERSION is not on npm (answer: ${status:-none}); no tag or release."
                 exit 1
               fi
@@ -562,7 +565,8 @@ jobs:
     needs: [plan, pack, publish]
     if: needs.publish.result == 'success' && contains(needs.pack.outputs.digests, 'create-pet-adopt-')
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    # The registry wait below can take up to 12 minutes, then the site is made and built.
+    timeout-minutes: 30
     permissions:
       contents: read
     steps:
@@ -583,12 +587,14 @@ jobs:
           name: packages
           path: ${{ runner.temp }}/packages
 
-      # npm can answer 404 for a few seconds after accepting a version, so this waits a little.
+      # npm can answer 404 for minutes after accepting a version (0.4.0 took about three for two of the
+      # four packages), so this waits up to 12 minutes: 48 tries, 15 seconds apart. It only waits while
+      # a package is missing; the first answer of 200 ends the wait for that package.
       - name: Wait for the SDK on npm
         env:
           VERSION: ${{ needs.plan.outputs.version }}
         run: |
-          for attempt in 1 2 3 4 5 6 7 8; do
+          for attempt in $(seq 1 48); do
             status=$(curl -sS -o /dev/null -w '%{http_code}' --max-time 20 "https://registry.npmjs.org/@pet-adopt/plugin-sdk/$VERSION" || true)
             [ "$status" = "200" ] && exit 0
             sleep 15
