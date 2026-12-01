@@ -80,7 +80,7 @@ import {
   LINK_USE_RULE,
 } from '../src/server/throttle'
 import { removeUpload, saveUpload } from '../src/server/uploads'
-import { getPetPage, getPetPagePreview, oneBuilderPageSlug, onePetSlug, siteIcons } from '../src/lib/queries'
+import { getPetBySlug as getPublicPetBySlug, getPetPage, getPetPagePreview, oneBuilderPageSlug, onePetSlug, siteIcons } from '../src/lib/queries'
 import { fallbackLife, publicLife, sitemapLife, tag, TAGS } from '../src/lib/cache'
 import { safeRevalidate } from '../src/lib/revalidate'
 import { TIMELINE_MAX_ENTRIES, TIMELINE_MAX_PHOTOS, TIMELINE_TEXT_MAX_CHARS, TIMELINE_TITLE_MAX } from '../src/lib/pet-timeline'
@@ -664,6 +664,7 @@ await check('draft pets: hidden from every list, the sitemap, the species and pl
     ok(!(await rankSimilarPets({ id: other.id, species: 'tapir', state: null }, 12)).some((p) => p.id === draft.id), 'not among similar pets')
     await deletePet(other.id)
     ok((await getPetPage(draft.slug)) === null, 'its page is not found')
+    ok((await getPublicPetBySlug(draft.slug)) === null, 'nor is it found by the lookup the page\'s metadata uses')
     ok((await getPetPagePreview(draft.id))?.name === 'Draft Dora', 'the editor can still preview it')
 
     // A draft-only save changes a draft and is refused once the pet is live (the database decides).
@@ -672,6 +673,7 @@ await check('draft pets: hidden from every list, the sitemap, the species and pl
     await publishPet(draft.id)
     ok((await getPetById(draft.id))?.draft === false && (await slugs({})).includes(draft.slug), 'published: in the public list')
     ok((await getPetPage(draft.slug))?.name === 'Draft Dora Two', 'published: its page opens')
+    ok((await getPublicPetBySlug(draft.slug))?.id === draft.id, 'published: the metadata lookup finds it')
     ok(/live now/i.test(await userError(savePet(draft.id, { name: 'Changed by an agent' }, { onlyDraft: true }))), 'a live pet is refused')
     ok((await getPetById(draft.id))?.name === 'Draft Dora Two', 'and left as it was')
     await savePet(draft.id, { name: 'Draft Dora Three' })

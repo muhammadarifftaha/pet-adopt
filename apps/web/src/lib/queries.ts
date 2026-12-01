@@ -494,7 +494,8 @@ export async function getLocationOptions(): Promise<{ states: string[]; cities: 
   return safely(() => pets.getLocationOptions(), { states: [] as string[], cities: [] as string[] })
 }
 
-/** A pet by its address. Unlisted pets open too: the page is for people who have the link. */
+/** A pet by its address. Unlisted pets open too: the page is for people who have the link. A draft
+ *  is not found: its name, text and photo must not reach a visitor even in the page's metadata. */
 export async function getPetBySlug(slug: string): Promise<Pet | null> {
   return isSlug(slug) ? petBySlug(slug) : null
 }
@@ -503,9 +504,10 @@ async function petBySlug(slug: string): Promise<Pet | null> {
   'use cache'
   return safely(async () => {
     const pet = await pets.getPetBySlug(slug)
-    // As getPetPage: a miss is expired by any pet change, a pet by changes to it.
+    // As getPetPage: a miss is expired by any pet change, a pet by changes to it. A draft is a miss
+    // until a person publishes it, which expires this pet's tag too.
     tag(pet ? TAGS.pet(pet.id) : TAGS.pets)
-    return pet
+    return pet && !pet.draft ? pet : null
   }, null)
 }
 
