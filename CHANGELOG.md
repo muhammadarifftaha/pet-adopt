@@ -4,24 +4,27 @@ What changed in each release, newest first. The format follows [Keep a Changelog
 
 **Versions:** the project is below 1.0, so a minor version (0.2.0) may need action from you when you update, and a patch version (0.1.1) never does. Anything that needs action is listed under **Upgrading** in that release. Each release is a git tag (`v0.1.0`), and the npm packages carry the same version number. To update a site, see [Updating](https://pet-adopt.dev/docs/developers/deployment/backups-and-updates#updating) in the deployment guide.
 
-## Unreleased
+## 0.4.0 (1 Dec 2026)
 
-### Added
-
-- **Draft pets, timeline updates and forms.** A draft is hidden from visitors until a person publishes it: a draft pet is left out of the catalogue, search, the sitemap, similar pets and the forms' pet choice, and its page is not found; a draft timeline update does not show on the pet's page; a draft form draws nothing and takes no answers. The admin marks each one **Draft** and has a **Publish** button. Nothing you add yourself is a draft; this is the groundwork for letting an AI assistant prepare content for you to review.
+An AI assistant can now prepare drafts of pets, timeline updates and pages for you to review, and pets, timeline updates and forms can be drafts. The assistants are off unless you switch them on.
 
 ### Added
 
 - **AI assistants.** People on the team (admins, editors and developers) can make keys on their Account page that let an AI assistant, such as Claude Code, prepare drafts of pets, timeline updates and pages for them to review and publish. An assistant can only make drafts, only with the tools the person ticks, and is capped to pets, pages and plugin content: it cannot publish, delete, upload, or touch personal data, settings, users or the theme. The activity log marks what it did "via an AI assistant", and a page draft it saves is kept apart from a person's in the page's versions. The endpoint is `/api/mcp` (the Model Context Protocol over HTTP), reached with a key as a bearer token. **Off unless the server sets `MCP_ENABLED=1`; while off the feature does not exist** (the address answers like any path that was never built, the Account page shows nothing). See [AI assistants](https://pet-adopt.dev/docs/admin/ai-assistants) and [Settings](https://pet-adopt.dev/docs/developers/deployment/settings#ai-assistants). Hosted assistants that cannot send a custom header (claude.ai in a browser, ChatGPT) are not supported yet.
+- **Draft pets, timeline updates and forms.** A draft is hidden from visitors until a person publishes it: a draft pet is left out of the catalogue, search, the sitemap, similar pets and the forms' pet choice, and its page is not found; a draft timeline update does not show on the pet's page; a draft form draws nothing and takes no answers. The admin marks each one **Draft** and has a **Publish** button. Nothing you add yourself is a draft. Drafts are how what an AI assistant prepares waits for your review (below).
 
 ### Changed
 
+- **Better Auth 1.7.21 to 1.7.29**, with its new `@better-auth/api-key` package, which stores the assistants' keys (only a hash of each). Nothing changes for a site that does not turn assistants on.
 - Any `/api/...` address that nothing serves now answers a bare 404 (it used to answer the HTML "page not found").
-- **Better Auth 1.7.21 to 1.7.29**, with its new `@better-auth/api-key` package. Groundwork for letting an AI assistant act for a person: keys are made on the Account page (the page itself comes later), only when the server sets `MCP_ENABLED=1`, and the activity log marks anything made through one "via an AI assistant". Nothing changes for a site that does not turn it on.
+- **The npm packages** are released together at 0.4.0, as always. The form builder gains drafts (above); the plugin SDK and the Instagram feed plugin have no changes.
 
 ### Upgrading
 
-- Run `pnpm migrate` (a build does it for databases that need it): it adds a `draft` column to pets and timeline updates, and to the form builder's forms, a table for AI assistant keys, two columns to the activity log and one to the page history (`@pet-adopt/plugin-form-builder` needs its next release too).
+- **A site made with `pnpm create pet-adopt`:** run `pnpm pet-adopt:update`, review what it changed, then `pnpm install` and `pnpm migrate`. Your `.env`, `pet-adopt.config.ts` and `pet-adopt.blocks.ts` are not touched: add `MCP_ENABLED=1` to `.env` only if you want AI assistants (see [Settings](https://pet-adopt.dev/docs/developers/deployment/settings#ai-assistants)).
+- **A site that started as a clone:** `git pull`, `pnpm install`, `pnpm build` (a build migrates databases that need it; a local SQLite file migrates when it opens).
+- **Migrations,** run by `pnpm migrate`: core `0028` adds a `draft` column to pets and timeline updates, `0029` adds the table for assistant keys and two columns to the activity log, `0030` adds one column to the page history; the form builder's `0002_form_drafts` adds a `draft` column to forms.
+- **The npm packages:** update them together, as they share the version: `pnpm add @pet-adopt/plugin-form-builder@latest @pet-adopt/plugin-sdk@latest`. Plugin authors have nothing to change.
 
 ## 0.3.0 (30 Nov 2026)
 

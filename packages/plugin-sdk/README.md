@@ -13,10 +13,10 @@ List it as a **peer dependency**, so your plugin uses the same copy as the site 
 ```json
 {
   "peerDependencies": {
-    "@pet-adopt/plugin-sdk": "^0.3.0"
+    "@pet-adopt/plugin-sdk": "^0.4.0"
   },
   "devDependencies": {
-    "@pet-adopt/plugin-sdk": "^0.3.0"
+    "@pet-adopt/plugin-sdk": "^0.4.0"
   }
 }
 ```
