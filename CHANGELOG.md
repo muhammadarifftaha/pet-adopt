@@ -4,6 +4,12 @@ What changed in each release, newest first. The format follows [Keep a Changelog
 
 **Versions:** the project is below 1.0, so a minor version (0.2.0) may need action from you when you update, and a patch version (0.1.1) never does. Anything that needs action is listed under **Upgrading** in that release. Each release is a git tag (`v0.1.0`), and the npm packages carry the same version number. To update a site, see [Updating](https://pet-adopt.dev/docs/developers/deployment/backups-and-updates#updating) in the deployment guide.
 
+## Unreleased
+
+### Fixed
+
+- **Countries, states and cities on hosts that pack each route with only its traced files** (serverless hosts). The Country picker in Site settings > Region and on the pet form said "Countries could not be loaded" and the pet form suggested no cities or states. The place data is read from files inside a package, and the build did not list them among the files a route needs. It does now.
+
 ## 0.4.0 (1 Dec 2026)
 
 An AI assistant can now prepare drafts of pets, timeline updates and pages for you to review, and pets, timeline updates and forms can be drafts. The assistants are off unless you switch them on.
