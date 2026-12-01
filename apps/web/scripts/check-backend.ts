@@ -11,7 +11,7 @@
 //
 // It creates accounts, pets and pages, so never point it at a real site.
 import { APIError } from 'better-auth/api'
-import { eq, like, sql, type SQL } from 'drizzle-orm'
+import { and, eq, like, sql, type SQL } from 'drizzle-orm'
 import zlib from 'node:zlib'
 
 import { isEqual } from 'es-toolkit'
@@ -60,7 +60,14 @@ import { ageGroupOf, ageGroupRange, estimateBirthDate, formatAge, subtractDays, 
 import { deletePet, getLocationOptions, getPetById, getPetBySlug, getSpeciesOptions, listPetChoices, publishPet, queryPets, rankSimilarPets, savePet } from '../src/server/pets'
 import { cityChoices, matchPlaces, PLACE_LIMIT } from '../src/lib/places'
 import { displayLocation, listCountryTimeZones, listPlaceCountries, listPlaces } from '../src/server/places'
-import { dayInZone, formatWhen, isTimeZone, startOfDayInZone } from '@pet-adopt/plugin-sdk'
+import { dayInZone, formatWhen, isTimeZone, startOfDayInZone, type Permission } from '@pet-adopt/plugin-sdk'
+import { setAgentSwitchForChecks } from '../src/server/agents/access'
+import { createAgentKey, listAgentKeys, toolsOf, verifyAgentKey } from '../src/server/agents/keys'
+import { AGENT_CEILING, currentAgentCall, narrowToCeiling, runAsAgent } from '../src/server/agents/principal'
+import { forgetAgentKeys } from '../src/server/agents/revoke'
+import { getSessionUser, requirePermission, requireUser } from '../src/server/session'
+import type { SessionUser } from '../src/server/types'
+import { viaText } from '../src/lib/activity'
 import { Fields, ValidationError, UserError, assertId, describeError, isUserError, isValidationError, toFailure } from '../src/server/result'
 import { getStorage, s3Settings } from '../src/server/storage'
 import { StripError, stripMetadata } from '../src/server/strip-metadata'
@@ -2760,6 +2767,8 @@ await check('roles: the permission table is as agreed, every action checks a per
     'getEmailChangeStatusAction', 'requestEmailChangeAction', 'cancelEmailChangeAction', 'confirmEmailChangeAction',
     'requestAccountDeletionAction', 'requestEmailVerificationAction',
     'createFirstAdminAction', 'finishSetupAction',
+    // Keys for AI assistants belong to the person's own account (requireUser, which refuses an assistant).
+    'getAgentKeysAction', 'createAgentKeyAction', 'revokeAgentKeyAction',
     'requestPasswordResetAction', 'resetPasswordWithTokenAction', 'acceptInviteAction', 'submitFormAction',
     // The public demo's one-click admin (src/server/actions/demo.ts): a sign-in, refused off the demo.
     'enterDemoAction',
@@ -5156,6 +5165,144 @@ await check('sample content: removing it never deletes a real pet with a sample 
 })
 
 // FK enforcement is on (SQLite needs a pragma)
+await check('AI assistant keys: off unless the server turns them on; made with the password by admins, editors and developers (not audit); only a hash is stored; a key never signs in, is checked on every call, and never outlives a password reset, an archive, a two-factor reset or the right to hold one; the assistant\'s ceiling is fixed; the log says "via an AI assistant"', async () => {
+  const mk = async (name: string, role: Role, password = `${name}-password-1`) => {
+    const email = `${name}@example.test`
+    const created = await createUser({ email, name: `Key ${name}`, password, role })
+    return { user: { id: created.id, email, name: `Key ${name}`, role, twoFactorEnabled: false, signInMethod: 'password', emailVerified: true } as SessionUser, password }
+  }
+  const { db, t } = await getDatabase()
+  const rowsOf = async (userId: string) => db.select().from(t.apikeys).where(eq(t.apikeys.referenceId, userId))
+  const keyFor = async (who: Awaited<ReturnType<typeof mk>>, name = 'Key') => (await createAgentKey(who.user, { name, password: who.password })).key
+
+  const adminA = await mk('agent-admin', 'admin')
+  const editorA = await mk('agent-editor', 'editor')
+  const auditA = await mk('agent-audit', 'audit')
+  try {
+    // Off by default: whoever runs the server turns it on.
+    setAgentSwitchForChecks(false)
+    ok(/not turned on/i.test(await userError(createAgentKey(adminA.user, { name: 'Laptop', password: adminA.password }))), 'with the switch off no key can be made')
+    setAgentSwitchForChecks(true)
+
+    // Making one: the password, the name, the expiry, who may.
+    const missing = await fieldErrors(createAgentKey(adminA.user, {}))
+    ok(missing.name && missing.password, `name and password are required: ${JSON.stringify(missing)}`)
+    ok((await fieldErrors(createAgentKey(adminA.user, { name: 'Laptop', password: 'wrong-password-123' }))).password, 'a wrong password is refused')
+    ok((await fieldErrors(createAgentKey(adminA.user, { name: 'Laptop', password: adminA.password, expiresInDays: 400 }))).expiresInDays, 'at most a year')
+    ok(/role cannot/i.test(await userError(createAgentKey(auditA.user, { name: 'Laptop', password: auditA.password }))), 'audit cannot make keys')
+    const made = await createAgentKey(adminA.user, { name: 'Laptop', password: adminA.password, expiresInDays: 30 })
+    ok(made.key.startsWith('pa_') && made.key.length >= 40, `a recognisable, long key: ${made.key.length} characters`)
+    ok(made.info.start !== null && made.key.startsWith(made.info.start), 'the first characters are kept to tell keys apart')
+    const [stored] = await rowsOf(adminA.user.id)
+    ok(stored!.key !== made.key && !JSON.stringify(stored).includes(made.key), 'only a hash of the key is stored')
+    ok(stored!.rateLimitEnabled === false && isEqual(toolsOf(stored!.permissions), []), 'the plugin\'s counters are off and no tool is allowed yet')
+    ok(Math.abs(stored!.expiresAt!.getTime() - Date.now() - 30 * 86_400_000) < 120_000, 'it expires in 30 days')
+    ok(!JSON.stringify(await listAgentKeys(adminA.user.id)).includes(made.key), 'the list never shows the key')
+    ok((await fieldErrors(createAgentKey(adminA.user, { name: 'laptop', password: adminA.password }))).name, 'a name is used once per person, whatever its case')
+    ok((await createAgentKey(editorA.user, { name: 'Editor laptop', password: editorA.password })).info.name === 'Editor laptop', 'editors can make keys')
+    for (let i = 2; i <= 10; i++) await keyFor(adminA, `Key ${i}`)
+    ok(/up to 10/i.test(await userError(createAgentKey(adminA.user, { name: 'One too many', password: adminA.password }))), 'ten keys at most')
+
+    // Checking one: the person behind it, nothing else, and everything alike when it is wrong.
+    const verified = await verifyAgentKey(made.key)
+    ok(verified?.user.id === adminA.user.id && verified.user.signInMethod === 'agent' && verified.key.name === 'Laptop', 'a good key gives its person, as an agent')
+    ok((await verifyAgentKey(made.key + 'x')) === null && (await verifyAgentKey('pa_' + 'a'.repeat(48))) === null && (await verifyAgentKey('not-a-key')) === null, 'a changed, made-up or foreign key gives nothing')
+    const [expired] = await rowsOf(editorA.user.id)
+    await db.update(t.apikeys).set({ expiresAt: new Date(Date.now() - 1000) }).where(eq(t.apikeys.id, expired!.id))
+    ok((await verifyAgentKey((await keyFor(editorA, 'Second')))) !== null, 'another key of the same person still works')
+    ok((await listAgentKeys(editorA.user.id)).find((k) => k.id === expired!.id)?.expired === true, 'an expired key is marked as such')
+
+    // The assistant's ceiling: a constant, narrowed per call, and never beyond it.
+    ok(isEqual([...AGENT_CEILING], ['pets:view', 'pets:edit', 'pages:view', 'pages:edit', 'media:view', 'pluginContent:view', 'pluginContent:edit']), 'the ceiling is the agreed one')
+    const as = (permissions: Permission[]) => ({ user: verified!.user, key: { id: verified!.key.id, name: verified!.key.name }, permissions: narrowToCeiling(permissions) })
+    ok(isEqual([...narrowToCeiling(['pets:view', 'settings:edit', 'personalData:view', 'users:edit'])], ['pets:view']), 'what a tool asks for is cut down to the ceiling')
+    await runAsAgent(as(['pets:view', 'settings:edit', 'personalData:view']), async () => {
+      ok((await getSessionUser())?.id === adminA.user.id, 'during a call the signed-in person is the key\'s')
+      ok((await requirePermission('pets:view')).id === adminA.user.id, 'a permission in the call passes')
+      for (const permission of ['pets:edit', 'settings:edit', 'personalData:view', 'personalData:export', 'users:edit', 'media:edit', 'activity:view', 'plugins:edit', 'theme:edit'] as Permission[]) {
+        ok(/not available to AI assistants/.test(await userError(requirePermission(permission))), `${permission} is refused`)
+      }
+      ok(/not available to AI assistants/.test(await userError(requireUser())), 'a person\'s own account is refused')
+    })
+    ok(currentAgentCall() === null, 'outside a call there is no agent')
+
+    // It says so in the log, in plain words.
+    const label = 'Updated the pet “Keyed”'
+    await runAsAgent(as(['pets:view']), () => recordActivity({ actor: verified!.user, action: 'pet.update', area: 'pets', summary: label }))
+    await recordActivity({ actor: verified!.user, action: 'pet.update', area: 'pets', summary: 'Updated the pet “By hand”' })
+    const log = await listActivity({ id: adminA.user.id, all: true }, {})
+    const viaEntry = log.entries.find((e) => e.summary === label)
+    ok(viaEntry?.via === `agent:${made.info.id}` && viaEntry.viaLabel === 'Laptop', 'an entry made through a key names the key')
+    ok(log.entries.find((e) => e.summary === 'Updated the pet “By hand”')?.via === null, 'an entry made by a person does not')
+    ok(viaText(viaEntry!.via, viaEntry!.viaLabel) === 'via an AI assistant (Laptop)' && viaText(null, null) === null && !/mcp/i.test(viaText('agent:1', 'x') ?? ''), 'the words are plain: "via an AI assistant"')
+    const csv = (await exportActivityCsv({ id: adminA.user.id, all: true })).csv
+    ok(csv.includes('Made through') && csv.includes('An AI assistant (Laptop)'), 'the CSV says so too')
+
+    // A key never signs anyone in, and the plugin's own endpoints are closed.
+    const route = await import('../src/app/api/auth/[...all]/route')
+    const headers = { 'x-api-key': made.key, authorization: `Bearer ${made.key}`, origin: 'http://localhost:3000', 'x-forwarded-for': '192.0.2.71', 'content-type': 'application/json' }
+    const session = await route.GET(new Request('http://localhost:3000/api/auth/get-session', { headers }))
+    ok(!(await session.json())?.user, 'a key is not a session')
+    ok((await route.GET(new Request('http://localhost:3000/api/auth/api-key/list', { headers }))).status === 404, 'the plugin\'s list endpoint is closed')
+    ok((await route.POST(new Request('http://localhost:3000/api/auth/api-key/create', { method: 'POST', headers, body: JSON.stringify({ name: 'x' }) }))).status === 404, 'the plugin\'s create endpoint is closed')
+
+    // A key never outlives what it was made under.
+    const gone = async (who: Awaited<ReturnType<typeof mk>>, key: string, what: string) => {
+      ok((await rowsOf(who.user.id)).length === 0 && (await verifyAgentKey(key)) === null, `${what}: its keys are gone`)
+    }
+    const v1 = await mk('agent-v1', 'editor'), k1 = await keyFor(v1)
+    await archiveUser(v1.user.id, { by: adminA.user.id })
+    await gone(v1, k1, 'archiving')
+    await restoreUser(v1.user.id)
+    ok((await rowsOf(v1.user.id)).length === 0 && (await verifyAgentKey(k1)) === null, 'restoring does not bring a key back')
+    const v2 = await mk('agent-v2', 'editor'), k2 = await keyFor(v2)
+    await updateUser(v2.user.id, { name: v2.user.name, role: 'developer' }, { canChangeRole: true })
+    ok((await verifyAgentKey(k2))?.user.role === 'developer', 'moving to another role that may hold keys keeps the key, with the new role')
+    await updateUser(v2.user.id, { name: v2.user.name, role: 'audit' }, { canChangeRole: true })
+    await gone(v2, k2, 'a role that may not hold keys')
+    const v3 = await mk('agent-v3', 'editor'), k3 = await keyFor(v3)
+    await resetPassword(v3.user.id, { password: 'brand-new-password-1' })
+    await gone(v3, k3, 'an admin\'s new password')
+    const v4 = await mk('agent-v4', 'editor'), k4 = await keyFor(v4)
+    const link = await createResetLink(v4.user.id)
+    await resetPasswordWithToken({ token: new URL(link.url).searchParams.get('token'), password: 'another-new-password-1' })
+    await gone(v4, k4, 'a reset by link')
+    const v5 = await mk('agent-v5', 'editor'), k5 = await keyFor(v5)
+    await resetTwoFactor(v5.user.id)
+    await gone(v5, k5, 'a two-factor reset')
+    const v6 = await mk('agent-v6', 'editor'), k6 = await keyFor(v6)
+    await forgetAgentKeys(v6.user.id)
+    await gone(v6, k6, 'changing your own password')
+    // If deleting it failed then, a key made before the latest password change is still refused.
+    const v7 = await mk('agent-v7', 'editor'), k7 = await keyFor(v7)
+    await db.update(t.accounts).set({ updatedAt: new Date(Date.now() + 5000) }).where(and(eq(t.accounts.userId, v7.user.id), eq(t.accounts.providerId, 'credential')))
+    ok((await rowsOf(v7.user.id)).length === 1 && (await verifyAgentKey(k7)) === null, 'a key older than the password is refused even while its row is still there')
+    // The backstop for the real thing: Better Auth changes the password, and only then is the key deleted.
+    const v10 = await mk('agent-v10', 'editor'), k10 = await keyFor(v10)
+    const betterAuth = await getAuth()
+    const v10session = await betterAuth.api.signInEmail({ body: { email: 'agent-v10@example.test', password: v10.password }, headers: ip(72), returnHeaders: true })
+    const v10cookie = v10session.headers.getSetCookie().map((c) => c.split(';')[0]).join('; ')
+    await betterAuth.api.changePassword({ body: { currentPassword: v10.password, newPassword: 'changed-password-123', revokeOtherSessions: true }, headers: new Headers({ cookie: v10cookie }) })
+    ok((await rowsOf(v10.user.id)).length === 1 && (await verifyAgentKey(k10)) === null, 'after Better Auth changes the password, the older key is refused even before the deletion runs')
+    // Archived and about-to-be-deleted people do not count, with or without their keys.
+    const v8 = await mk('agent-v8', 'editor'), k8 = await keyFor(v8)
+    await db.update(t.users).set({ deleteAfter: new Date(Date.now() + 86_400_000) }).where(eq(t.users.id, v8.user.id))
+    ok((await verifyAgentKey(k8)) === null, 'someone asking to be deleted is not served')
+    await db.update(t.users).set({ deleteAfter: null }).where(eq(t.users.id, v8.user.id))
+    // Deleting the account removes the keys and the names typed on its entries.
+    const v9 = await mk('agent-v9', 'editor'), k9 = await keyFor(v9, 'Gone soon')
+    const v9call = { user: (await verifyAgentKey(k9))!.user, key: { id: (await rowsOf(v9.user.id))[0]!.id, name: 'Gone soon' }, permissions: narrowToCeiling(['pets:view']) }
+    await runAsAgent(v9call, () => recordActivity({ actor: v9call.user, action: 'pet.update', area: 'pets', summary: 'Updated the pet “Soon forgotten”' }))
+    await archiveUser(v9.user.id, { by: adminA.user.id })
+    await deleteUser(v9.user.id)
+    ok((await rowsOf(v9.user.id)).length === 0, 'deleting the account deletes its keys')
+    const [after] = await db.select().from(t.activityLog).where(like(t.activityLog.summary, '%Soon forgotten%'))
+    ok(after?.viaLabel === null && after?.via !== null, 'the entry stays, without the name of the key')
+  } finally {
+    setAgentSwitchForChecks(null)
+  }
+})
+
 await check('foreign keys are enforced', async () => {
   let blocked = false
   try {

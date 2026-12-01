@@ -9,13 +9,21 @@ import { cache } from 'react'
 import { getDatabase } from '@/db/client'
 import { DEMO_ACCOUNT, DEMO_COOKIE, isDemo } from '@/lib/demo'
 
+import { currentAgentCall } from './agents/principal'
 import { getAuth } from './auth'
 import { UserError } from './result'
 import { needsTwoFactorSetup } from './two-factor'
 import type { SessionUser } from './types'
 
-/** The signed-in person, or null. Looked up once per request. */
-export const getSessionUser = cache(async (): Promise<SessionUser | null> => {
+/**
+ * The signed-in person, or null. Looked up once per request. During an AI assistant's call it is
+ * the key's person (src/server/agents/principal.ts), and the cookie session is never read.
+ */
+export async function getSessionUser(): Promise<SessionUser | null> {
+  return currentAgentCall()?.user ?? cookieSessionUser()
+}
+
+const cookieSessionUser = cache(async (): Promise<SessionUser | null> => {
   // Read the request FIRST, before the database or the clock. A prerender (`next build`, and the
   // prefetches Next makes while the site runs) stops at these two lines, so nothing below runs
   // without a visitor: no database at build time (a missing SQLite file would fail it with
@@ -120,6 +128,16 @@ export async function clearDemoCookie(): Promise<void> {
  * two-factor), so it works before someone who must set up two-factor has done so.
  */
 export async function requireUser(): Promise<SessionUser> {
+  const user = await signedInUser()
+  // A person's own account (password, two-factor, email, deletion) is never something an AI assistant does.
+  if (currentAgentCall()) throw new UserError(NOT_FOR_AGENTS)
+  return user
+}
+
+const NOT_FOR_AGENTS = 'This is not available to AI assistants.'
+
+/** Whoever the request is from (the person, or the key's person during an assistant's call), or a UserError. */
+async function signedInUser(): Promise<SessionUser> {
   const user = await getSessionUser()
   if (!user) throw new UserError('You need to be signed in.')
   return user
@@ -133,14 +151,17 @@ export async function requireUser(): Promise<SessionUser> {
  * would lock everyone out: the rule is on, and the confirmation email cannot arrive.
  */
 export async function requirePermission(permission: Permission, opts: { unconfirmed?: boolean } = {}): Promise<SessionUser> {
-  const user = await requireUser()
+  const user = await signedInUser()
+  const call = currentAgentCall()
+  // An assistant gets only what its call allows, whatever the person's role could do.
+  if (call && !call.permissions.has(permission)) throw new UserError(NOT_FOR_AGENTS)
   // Their role must use two-factor and they have not set it up: nothing else until they do.
   if (await needsTwoFactorSetup(user)) throw new UserError('Set up two-factor sign-in first (your role requires it).')
   if (can(user.role, permission)) {
     // Every account confirms its email before it changes anything (viewing is fine).
     // Loaded lazily: email-change reaches the plugin registry, whose host imports this file.
     const changes = permission.endsWith(':edit') || permission.endsWith(':export')
-    if (changes && !opts.unconfirmed && (await (await import('./email-change')).needsEmailConfirmation(user))) {
+    if (changes && !(opts.unconfirmed && !call) && (await (await import('./email-change')).needsEmailConfirmation(user))) {
       throw new UserError('Confirm your email first: use “Send confirmation link” at the top of the admin.')
     }
     return user

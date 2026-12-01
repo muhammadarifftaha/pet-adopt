@@ -19,6 +19,7 @@ import { asRole, type EmailSender, type Role } from '@pet-adopt/plugin-sdk'
 import { getDatabase } from '@/db/client'
 
 import { getAuth, SITE_URL } from './auth'
+import { revokeAgentKeys } from './agents/revoke'
 import { cancelPendingLinks } from './pending-links'
 import { asRecord, Fields, logError, UserError } from './result'
 import { renderPurposeEmail } from './email-templates'
@@ -104,6 +105,8 @@ export async function resetPasswordWithToken(raw: unknown): Promise<{ id: string
     // Links made before this reset stop working: an email change asked for by whoever had the old
     // password, and an invite that could otherwise set the password again.
     await cancelPendingLinks(tx, t, user.id, ['email-change', 'invite'])
+    // Whoever had the old password may have made a key with it.
+    await revokeAgentKeys(tx, t, user.id)
     return user
   })
   // They proved who they are, so earlier wrong guesses should not keep them out.

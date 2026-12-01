@@ -10,6 +10,7 @@ import { assertNotDemo, isDemo } from '@/lib/demo'
 
 import { recordActivity, recordArchivedSignIn, recordFailedSignIn } from '../activity'
 import { getSettings } from '../settings'
+import { forgetAgentKeys } from '../agents/revoke'
 import { forgetEmailChange } from '../pending-links'
 import { ACCOUNT_ARCHIVED, getAuth, MIN_PASSWORD_LENGTH } from '../auth'
 import { authErrorCode, isAuthError } from '../auth-errors'
@@ -141,6 +142,7 @@ export async function changePasswordAction(input: { currentPassword: string; new
       })
       await clearAttempts(keys)
       await forgetEmailChange(user.id)
+      await forgetAgentKeys(user.id)
       await recordActivity({ actor: user, action: 'account.password', area: 'account', summary: 'Changed their own password (signed out on other devices)' })
     } catch (error) {
       if (isAuthError(error)) {

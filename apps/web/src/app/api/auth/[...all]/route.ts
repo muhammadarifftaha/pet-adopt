@@ -3,6 +3,7 @@ import { asRole } from '@pet-adopt/plugin-sdk'
 import { isDemo, notInDemo } from '@/lib/demo'
 import { recordActivity, recordArchivedSignIn, recordFailedSignIn } from '@/server/activity'
 import { ACCOUNT_ARCHIVED, getAuth } from '@/server/auth'
+import { forgetAgentKeys } from '@/server/agents/revoke'
 import { forgetEmailChange } from '@/server/pending-links'
 import { isUserError } from '@/server/result'
 import { clearDemoCookie, getSessionUser } from '@/server/session'
@@ -109,6 +110,7 @@ async function handle(request: Request) {
         await clearAttempts(keys)
         const { id, name, role } = session.user as { id: string; name: string; role?: string | null }
         await forgetEmailChange(id)
+        await forgetAgentKeys(id)
         await recordActivity({ actor: { id, name, role: asRole(role) }, action: 'account.password', area: 'account', summary: 'Changed their own password' })
       }
       return response

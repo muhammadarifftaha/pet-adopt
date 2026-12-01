@@ -20,6 +20,7 @@ import { ROLES } from '@/lib/options'
 
 import { getAuth, MIN_PASSWORD_LENGTH } from './auth'
 import { deleteAvatarFile } from './avatars'
+import { canHoldKeys, revokeAgentKeys } from './agents/revoke'
 import { cancelPendingLinks } from './pending-links'
 import { asRecord, Fields, isUniqueViolation, logError, UserError, ValidationError } from './result'
 import type { Role } from './types'
@@ -217,6 +218,9 @@ export async function updateUser(id: string, raw: unknown, opts: { canChangeRole
         // Links already sent to the old address must not outlive it: a reset link, and a pending
         // change or confirmation. (A pending invite is sent again to the new address by the action.)
         if (changesEmail) await cancelPendingLinks(tx, t, id, ['password-reset', 'email-change', 'invite'])
+        // A role that may not hold keys (audit) ends the person's keys; the other roles keep theirs,
+        // and every call is checked against the role they have then.
+        if (role && !canHoldKeys(role)) await revokeAgentKeys(tx, t, id)
         return { email: changesEmail ? { from: existing.email, to: address } : null }
       },
       { lock: ADMIN_LOCK },
@@ -250,6 +254,8 @@ export async function resetPassword(id: string, raw: unknown): Promise<void> {
     // So are an email change asked for with the old password (it may be why the password is reset)
     // and a reset link made earlier, which could otherwise replace this password within its hour.
     await cancelPendingLinks(tx, t, id, ['invite', 'email-change', 'password-reset'])
+    // A key made under the old password stops working too: it may be why the password is reset.
+    await revokeAgentKeys(tx, t, id)
   })
 }
 
@@ -296,6 +302,8 @@ async function archive(id: string, deleteAfter: Date | null): Promise<void> {
       await tx.delete(t.verifications).where(and(like(t.verifications.identifier, 'invite:%'), eq(t.verifications.value, id)))
       // A pending email change (src/server/email-change.ts) is JSON starting with the user id.
       await tx.delete(t.verifications).where(and(like(t.verifications.identifier, 'email-change:%'), like(t.verifications.value, `{"userId":${JSON.stringify(id)},%`)))
+      // An archived account does nothing, so neither does an assistant acting for it. A restore does not bring keys back.
+      await revokeAgentKeys(tx, t, id)
     },
     { lock: ADMIN_LOCK },
   )

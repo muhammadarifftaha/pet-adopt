@@ -132,6 +132,42 @@ export const twoFactors = sqliteTable(
   (t) => [index('two_factors_secret_idx').on(t.secret), uniqueIndex('two_factors_user_id_unique').on(t.userId)],
 )
 
+// Keys that let an AI assistant act for a person (Better Auth's api-key plugin, src/server/agents/).
+// Only the hash of a key is stored (`key`); `start` is its first characters, to tell keys apart.
+// `permissions` holds the tools the key may use. They go with the person: deleting the account
+// deletes its keys. The rate-limit and refill columns belong to the plugin; the site counts calls
+// itself and leaves them unused.
+export const apikeys = sqliteTable(
+  'apikeys',
+  {
+    id: text('id').primaryKey(),
+    configId: text('config_id').notNull().default('default'),
+    name: text('name'),
+    start: text('start'),
+    referenceId: text('reference_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    prefix: text('prefix'),
+    key: text('key').notNull(),
+    refillInterval: integer('refill_interval'),
+    refillAmount: integer('refill_amount'),
+    lastRefillAt: timestamp('last_refill_at'),
+    enabled: integer('enabled', { mode: 'boolean' }).default(true),
+    rateLimitEnabled: integer('rate_limit_enabled', { mode: 'boolean' }).default(true),
+    rateLimitTimeWindow: integer('rate_limit_time_window'),
+    rateLimitMax: integer('rate_limit_max'),
+    requestCount: integer('request_count').default(0),
+    remaining: integer('remaining'),
+    lastRequest: timestamp('last_request'),
+    expiresAt: timestamp('expires_at'),
+    createdAt: timestamp('created_at').notNull(),
+    updatedAt: timestamp('updated_at').notNull(),
+    permissions: text('permissions'),
+    metadata: text('metadata'),
+  },
+  (t) => [index('apikeys_config_id_idx').on(t.configId), index('apikeys_reference_id_idx').on(t.referenceId), index('apikeys_key_idx').on(t.key)],
+)
+
 export const rateLimits = sqliteTable('rate_limits', {
   id: text('id').primaryKey(),
   key: text('key').notNull().unique(),
@@ -484,6 +520,10 @@ export const activityLog = sqliteTable(
     fields: text('fields', { mode: 'json' }).$type<string[]>(),
     // The client address (an IPv6 address cut to its /64), when the proxy reports one.
     client: text('client'),
+    // Set when an AI assistant made the change for the person in `actor_*`: `agent:<key id>`, and the
+    // name its key had then (a label the person typed; cleared when the account is deleted).
+    via: text('via'),
+    viaLabel: text('via_label'),
   },
   (t) => [
     index('activity_log_at_idx').on(t.at),
