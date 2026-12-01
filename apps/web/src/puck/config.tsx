@@ -3,6 +3,7 @@ import Link from 'next/link'
 import React from 'react'
 import type { Config, Fields } from '@puckeditor/core'
 import { withPadding } from './padding'
+import { markPicker } from './picker-kind'
 import { withPluginBlocks } from './plugin-blocks'
 import pluginBlocks from '../../pet-adopt.blocks'
 import { classToken } from './sanitize'
@@ -129,13 +130,16 @@ function ItemTitle({ level, className, children }: { level?: 1 | 2; className?: 
 }
 
 const mediaField = (label: string) =>
-  ({
-    type: 'custom',
-    label,
-    render: ({ value, onChange, readOnly }: { value: MediaValue; onChange: (v: MediaValue) => void; readOnly?: boolean }) => (
-      <MediaPicker value={value} onChange={onChange} readOnly={readOnly} />
-    ),
-  }) as const
+  markPicker(
+    {
+      type: 'custom',
+      label,
+      render: ({ value, onChange, readOnly }: { value: MediaValue; onChange: (v: MediaValue) => void; readOnly?: boolean }) => (
+        <MediaPicker value={value} onChange={onChange} readOnly={readOnly} />
+      ),
+    } as const,
+    'media',
+  )
 
 export function Section({
   background = 'none',
@@ -1154,13 +1158,16 @@ const blocks: Config<PuckComponents> = {
       defaultProps: { eyebrow: 'Pet of the week', petId: null, imageSide: 'left', buttonLabel: '', showWhatsApp: true, background: 'tint' },
       fields: {
         eyebrow: { type: 'text', label: 'Small heading (e.g. Pet of the week)' },
-        petId: {
-          type: 'custom',
-          label: 'Pet',
-          render: ({ id, value, onChange, readOnly }: { id: string; value: number | null; onChange: (value: number | null) => void; readOnly?: boolean }) => (
-            <PetPicker id={id} value={value} onChange={onChange} readOnly={readOnly} />
-          ),
-        },
+        petId: markPicker(
+          {
+            type: 'custom',
+            label: 'Pet',
+            render: ({ id, value, onChange, readOnly }: { id: string; value: number | null; onChange: (value: number | null) => void; readOnly?: boolean }) => (
+              <PetPicker id={id} value={value} onChange={onChange} readOnly={readOnly} />
+            ),
+          } as const,
+          'pet',
+        ),
         layout: {
           type: 'radio',
           label: 'Layout',

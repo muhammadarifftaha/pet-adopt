@@ -14,7 +14,7 @@
 import { asRole, csvCell, type Role } from '@pet-adopt/plugin-sdk'
 import { randomBytes } from 'node:crypto'
 
-import { and, desc, eq, gte, inArray, lt, max, or, sql, type SQL } from 'drizzle-orm'
+import { and, desc, eq, gte, inArray, like, lt, max, or, sql, type SQL } from 'drizzle-orm'
 import { isEqual } from 'es-toolkit'
 import { headers } from 'next/headers'
 
@@ -23,7 +23,7 @@ import { isActivityArea, viaText, type ActivityArea } from '@/lib/activity'
 import { isDemo } from '@/lib/demo'
 
 import { getPageById } from './pages'
-import { currentAgentCall } from './agents/principal'
+import { agentVia, currentAgentCall } from './agents/principal'
 import { logError, UserError } from './result'
 import { clientAddress } from './throttle'
 
@@ -102,7 +102,7 @@ export async function recordActivity(entry: ActivityInput): Promise<void> {
       subjectLabel: clip(entry.subject?.label),
       fields,
       client: entry.client !== undefined ? entry.client : await requestClient(),
-      via: call ? `agent:${call.key.id}` : null,
+      via: agentVia(call),
       viaLabel: call ? clip(call.key.name, 60) : null,
     })
   } catch (error) {
@@ -416,5 +416,7 @@ export async function anonymiseActivity(tx: Db, t: Schema, userId: string, curre
   // Key names are text the person typed: they go with the person, though the entries stay.
   await tx.update(t.activityLog).set({ actorId: ghostId, actorName: label, client: null, viaLabel: null }).where(eq(t.activityLog.actorId, userId))
   await tx.update(t.activityLog).set({ subjectId: ghostId, subjectLabel: label, client: null }).where(eq(t.activityLog.subjectId, userId))
+  // A key's name is on the entries about the key (their subject), written by this person.
+  await tx.update(t.activityLog).set({ subjectLabel: null }).where(and(eq(t.activityLog.actorId, ghostId), like(t.activityLog.action, 'agents.key.%')))
   return { id: ghostId, label }
 }

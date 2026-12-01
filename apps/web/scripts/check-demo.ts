@@ -553,8 +553,9 @@ begin('Locked actions')
     ['saveEmailSettingsAction', () => email.saveEmailSettingsAction({ host: '127.0.0.1' })],
     ['uploadMediaAction', () => media.uploadMediaAction(new FormData())],
     // A key would act as every visitor at once: the one demo account is shared.
-    ['createAgentKeyAction', () => agents.createAgentKeyAction({ name: 'Laptop', password: 'x' })],
-    ['revokeAgentKeyAction', () => agents.revokeAgentKeyAction('some-key')],
+    // (With the server's switch on: with it off the feature does not exist, see the next check.)
+    ['createAgentKeyAction', () => withEnv({ MCP_ENABLED: '1' }, () => agents.createAgentKeyAction({ name: 'Laptop', password: 'x' }))],
+    ['revokeAgentKeyAction', () => withEnv({ MCP_ENABLED: '1' }, () => agents.revokeAgentKeyAction('some-key'))],
     // A visitor's Meta app or token would put an account they chose on every visitor's pages.
     ['instagram saveAppKeysAction', () => instagram.saveAppKeysAction({ appId: '1234567890' })],
     ['instagram startAuthorizationAction', () => instagram.startAuthorizationAction()],
@@ -572,6 +573,11 @@ begin('Locked actions')
       ok(!result.ok && /is turned off in the demo/.test(result.error ?? ''), `answered ${JSON.stringify(result)}`)
     })
   }
+  await check('AI assistant keys: with the server\'s switch off the actions answer "Not found." and the Account page is told there is nothing', async () => {
+    for (const result of [await agents.createAgentKeyAction({ name: 'Laptop', password: 'x' }), await agents.revokeAgentKeyAction('some-key')]) {
+      ok(!result.ok && result.error === 'Not found.', `answered ${JSON.stringify(result)}`)
+    }
+  })
   await check('a public form answers with its thank-you and stores nothing', async () => {
     const forms = await import('@pet-adopt/plugin-form-builder/server')
     const { id } = await forms.createForm({ name: 'Demo check form', fields: [{ type: 'text', label: 'Your name', required: true }] })

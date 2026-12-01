@@ -1,0 +1,62 @@
+---
+title: AI assistants
+description: Let an AI assistant such as Claude prepare drafts of pets, pages and updates for you to review. What it can and cannot do, and how to give it a key.
+---
+
+An AI assistant, such as Claude, can prepare **drafts** for you: a new pet with its story, a page, an update on a pet's timeline. You read what it made and publish it yourself. Nothing the assistant makes is visible to visitors until you do.
+
+This is off unless whoever runs your site's server has switched it on (see [AI assistants](/docs/developers/deployment/settings#ai-assistants) in the deployment guide). When it is off, you will not see any of this in the admin.
+
+## What an assistant can and cannot do
+
+**It can:**
+
+- look at your pets, pages, timeline updates and images;
+- make a new pet, timeline update or page **as a draft**, and change a draft it made earlier;
+- save a page's layout as a draft, using the blocks the page builder offers.
+
+**It cannot,** whatever key it has:
+
+- publish, take offline, archive, restore or delete anything;
+- change a pet that is already live, or a page's live version;
+- upload images (it can only choose from the media library);
+- see or change anyone's personal data, form answers, sign-in details, settings, the theme, email or other people's accounts;
+- decide a pet's status, whether it is featured or link-only, or where adopters are sent (the contact number).
+
+It acts **as you**: the activity log names you, followed by **via an AI assistant** and the name of the key, so everyone can tell a change came through an assistant. It can only do what your own role allows, and no more than the list above.
+
+## Making a key
+
+A key is a long text that you give to your assistant's settings. Admins, editors and developers can have keys; the view-only role cannot.
+
+1. Open **Account** and find **AI assistants**.
+2. Choose **Make a key**.
+3. Give it a name that tells you where it is used, for example "Claude on my laptop", and choose how long it lasts: 30 days, 90 days or a year.
+4. Tick what the assistant may do. Nothing is ticked until you tick it. **Only look** ticks everything that only reads; **Look and make drafts** ticks everything.
+5. Type your password, then choose **Make the key**.
+6. **Copy the key now.** It is shown once and cannot be shown again. If you lose it, delete it and make another.
+
+Paste the key, and the address shown at the top of the card, into your assistant's settings. The card has a **Copy address** button for it.
+
+## Changing and deleting keys
+
+- **Change tools** takes tools away at once. Giving a key **more** than it had asks for your password again, because the assistant acts in your name.
+- **Delete** stops the assistant at once. Drafts it already made stay.
+- A key also stops working, with no action from you, when your account is archived, you get a new password (you change it, or an admin sets one), your two-factor sign-in is reset, or your role becomes view-only. Getting your account restored does not bring keys back: make new ones.
+- A key expires on its own after the time you chose.
+- You can have up to 10 keys.
+
+## Reviewing what an assistant made
+
+Drafts are marked **Draft** and wait for you:
+
+- a **pet** shows a Draft badge in the pet list, with **Publish this pet** on its edit page;
+- a **timeline update** has a Draft badge and a **Publish** button in the pet's Timeline card;
+- a **form** has a Draft badge, with **Publish this form** in its editor;
+- a **page** the assistant saved appears in the page's **Versions** as "via an AI assistant", separate from any draft of your own, so you can compare and restore either.
+
+See also [Pets](./pets.mdx#draft-pets) and the [Activity log](./activity-log.mdx).
+
+## Keeping a key safe
+
+Treat a key like a password: whoever has it can use the tools you ticked, as you. Do not put it in a document or a chat. If you think it has leaked, delete it.

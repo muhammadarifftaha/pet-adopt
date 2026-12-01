@@ -16,7 +16,7 @@ import { getAuth } from '../auth'
 import { asRecord, Fields, UserError, ValidationError } from '../result'
 import { clearAttempts, guardPasswordChange } from '../throttle'
 import type { SessionUser } from '../types'
-import { assertAgentAccess } from './access'
+import { assertAgentAccess, isAgentAccessEnabled } from './access'
 import { canHoldKeys } from './revoke'
 
 export const MAX_KEYS_PER_PERSON = 10
@@ -25,6 +25,8 @@ export const KEY_DAYS_DEFAULT = 90
 export const KEY_DAYS_MAX = 365
 /** What every key starts with, so a leaked one is recognisable (and findable by secret scanners). */
 export const KEY_PREFIX = 'pa_'
+/** The characters after the prefix (the plugin's `defaultKeyLength` in auth.ts). */
+export const KEY_BODY_LENGTH = 48
 
 const DAY_SECONDS = 24 * 60 * 60
 
@@ -93,12 +95,41 @@ export async function listAgentKeys(userId: string): Promise<AgentKeyInfo[]> {
   return rows.map((row) => toInfo(row))
 }
 
+/** The most tools one key can list (there are far fewer: this only bounds the input). */
+const MAX_TOOLS = 100
+
 /**
- * Makes a key for `user`, who must type their password (a stolen session must not be enough to hand
- * an assistant the account). `raw` is `{ name, expiresInDays?, password }`. Returns the key itself,
- * shown once: only its hash is kept.
+ * Checks the person's password: a stolen session must not be enough to hand an assistant the account,
+ * or to widen what one may do. A guessing oracle, so it is limited like a password change.
  */
-export async function createAgentKey(user: SessionUser, raw: unknown): Promise<{ key: string; info: AgentKeyInfo }> {
+async function verifyOwnPassword(userId: string, password: string): Promise<void> {
+  const { db, t } = await getDatabase()
+  const { keys } = await guardPasswordChange(userId)
+  const [credential] = await db
+    .select({ hash: t.accounts.password })
+    .from(t.accounts)
+    .where(and(eq(t.accounts.userId, userId), eq(t.accounts.providerId, 'credential')))
+    .limit(1)
+  const ctx = await (await getAuth()).$context
+  if (!credential?.hash || !(await ctx.password.verify({ hash: credential.hash, password }))) throw new ValidationError({ password: 'That is not your password.' })
+  await clearAttempts(keys)
+}
+
+/** A list of tool names from outside, each one that exists on this site, no duplicates. */
+function checkedTools(raw: unknown, known: ReadonlySet<string>): string[] {
+  if (raw === undefined) return []
+  if (!Array.isArray(raw) || raw.length > MAX_TOOLS || raw.some((tool) => typeof tool !== 'string')) throw new ValidationError({ tools: 'Pick tools from the list.' })
+  const unique = [...new Set(raw as string[])]
+  if (unique.some((tool) => !known.has(tool))) throw new ValidationError({ tools: 'One of those tools does not exist.' })
+  return unique
+}
+
+/**
+ * Makes a key for `user`, who must type their password. `raw` is `{ name, expiresInDays?, tools?,
+ * password }`; `known` is every tool that exists (a key lists only those). No tool is ticked unless
+ * the person ticks it. Returns the key itself, shown once: only its hash is kept.
+ */
+export async function createAgentKey(user: SessionUser, raw: unknown, known: ReadonlySet<string> = new Set()): Promise<{ key: string; info: AgentKeyInfo }> {
   assertAgentAccess()
   if (!canHoldKeys(user.role)) throw new UserError('Your role cannot make keys for AI assistants.')
 
@@ -110,19 +141,11 @@ export async function createAgentKey(user: SessionUser, raw: unknown): Promise<{
   const password = typeof input.password === 'string' ? input.password : ''
   if (!password) f.fail_('password', 'Enter your current password.')
   f.done()
+  const tools = checkedTools(input.tools, known)
 
   const { db, t } = await getDatabase()
-  // The password check is a guessing oracle for a stolen session: limited like a password change.
-  const { keys } = await guardPasswordChange(user.id)
-  const [credential] = await db
-    .select({ hash: t.accounts.password })
-    .from(t.accounts)
-    .where(and(eq(t.accounts.userId, user.id), eq(t.accounts.providerId, 'credential')))
-    .limit(1)
+  await verifyOwnPassword(user.id, password)
   const auth = await getAuth()
-  const ctx = await auth.$context
-  if (!credential?.hash || !(await ctx.password.verify({ hash: credential.hash, password }))) throw new ValidationError({ password: 'That is not your password.' })
-  await clearAttempts(keys)
 
   const existing = await listAgentKeys(user.id)
   if (existing.length >= MAX_KEYS_PER_PERSON) throw new UserError(`You can have up to ${MAX_KEYS_PER_PERSON} keys. Delete one you no longer use first.`)
@@ -133,8 +156,7 @@ export async function createAgentKey(user: SessionUser, raw: unknown): Promise<{
       name: name as string,
       userId: user.id,
       expiresIn: (days ?? KEY_DAYS_DEFAULT) * DAY_SECONDS,
-      // No tool yet: what a key may use is added by its owner (the tools exist from the gateway on).
-      permissions: { tools: [] },
+      permissions: { tools },
       // The plugin's own counters stay off: the site limits calls itself.
       rateLimitEnabled: false,
     },
@@ -142,6 +164,34 @@ export async function createAgentKey(user: SessionUser, raw: unknown): Promise<{
   const [row] = await db.select(keyColumns(t)).from(t.apikeys).where(eq(t.apikeys.id, created.id)).limit(1)
   if (!row) throw new UserError('The key could not be made. Try again.')
   return { key: created.key, info: toInfo(row) }
+}
+
+/**
+ * Changes which tools a key may use. Removing tools is allowed to the owner without more; adding any
+ * needs their password again, because calls made with the key are logged as them and nobody else may
+ * widen what acts in their name. `raw` is `{ id, tools, password? }`.
+ */
+export async function updateAgentKeyTools(user: SessionUser, raw: unknown, known: ReadonlySet<string>): Promise<AgentKeyInfo> {
+  assertAgentAccess()
+  const input = asRecord(raw)
+  const id = typeof input.id === 'string' ? input.id : ''
+  const tools = checkedTools(input.tools ?? [], known)
+  const { db, t } = await getDatabase()
+  const [row] = await db.select(keyColumns(t)).from(t.apikeys).where(and(eq(t.apikeys.id, id), eq(t.apikeys.referenceId, user.id))).limit(1)
+  if (!row) throw new UserError('That key no longer exists.')
+  const current = new Set(toolsOf(row.permissions))
+  if (tools.some((tool) => !current.has(tool))) {
+    const password = typeof input.password === 'string' ? input.password : ''
+    if (!password) throw new ValidationError({ password: 'Enter your current password to give a key more tools.' })
+    await verifyOwnPassword(user.id, password)
+  }
+  await db
+    .update(t.apikeys)
+    .set({ permissions: JSON.stringify({ tools }), updatedAt: new Date() })
+    .where(and(eq(t.apikeys.id, id), eq(t.apikeys.referenceId, user.id)))
+  const [after] = await db.select(keyColumns(t)).from(t.apikeys).where(eq(t.apikeys.id, id)).limit(1)
+  if (!after) throw new UserError('That key no longer exists.')
+  return toInfo(after)
 }
 
 /** Deletes one of the person's own keys. Returns its name for the log, or null when there was none. */
@@ -158,7 +208,9 @@ export type VerifiedKey = { user: SessionUser; key: { id: string; name: string; 
 
 /** Why a key is refused is never told to the caller: they all look alike from outside. */
 export async function verifyAgentKey(bearer: string): Promise<VerifiedKey | null> {
-  if (!bearer.startsWith(KEY_PREFIX) || bearer.length > 200) return null
+  // Off: stored keys verify as nothing, as if there were no such thing. A text that cannot be one of
+  // our keys never reaches the plugin, which logs every key it refuses (a prober could fill the log).
+  if (!isAgentAccessEnabled() || !bearer.startsWith(KEY_PREFIX) || bearer.length !== KEY_PREFIX.length + KEY_BODY_LENGTH || !/^[A-Za-z0-9]+$/.test(bearer.slice(KEY_PREFIX.length))) return null
   const auth = await getAuth()
   const result = await auth.api.verifyApiKey({ body: { key: bearer } }).catch(() => null)
   if (!result?.valid || !result.key) return null

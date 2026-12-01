@@ -39,6 +39,7 @@
     "@fontsource-variable/playfair-display": "^5.3.0",
     "@hookform/resolvers": "^7.0.6",
     "@libsql/client": "0.18.0",
+    "@modelcontextprotocol/server": "2.4.0",
     "@pet-adopt/plugin-adoption-tips": "workspace:*",
     "@pet-adopt/plugin-form-builder": "workspace:*",
     "@pet-adopt/plugin-instagram-feed": "workspace:*",
@@ -89,6 +90,7 @@
     "zod": "^4.6.7"
   },
   "devDependencies": {
+    "@modelcontextprotocol/client": "2.4.0",
     "@types/node": "22.19.9",
     "@types/pg": "^8.23.1",
     "@types/qrcode": "1.5.6",

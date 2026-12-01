@@ -61,7 +61,12 @@ import { deletePet, getLocationOptions, getPetById, getPetBySlug, getSpeciesOpti
 import { cityChoices, matchPlaces, PLACE_LIMIT } from '../src/lib/places'
 import { displayLocation, listCountryTimeZones, listPlaceCountries, listPlaces } from '../src/server/places'
 import { dayInZone, formatWhen, isTimeZone, startOfDayInZone, type Permission } from '@pet-adopt/plugin-sdk'
-import { setAgentSwitchForChecks } from '../src/server/agents/access'
+import { isAgentAccessEnabled, setAgentSwitchForChecks } from '../src/server/agents/access'
+import { allTools, callTool, toolInventory, toolsFor } from '../src/server/agents/gateway'
+import { defineTool, toolPermissions } from '../src/server/agents/tool'
+import { describeBlocks } from '../src/server/agents/site-tools/blocks'
+import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/client'
+import { z } from 'zod'
 import { createAgentKey, listAgentKeys, toolsOf, verifyAgentKey } from '../src/server/agents/keys'
 import { AGENT_CEILING, currentAgentCall, narrowToCeiling, runAsAgent } from '../src/server/agents/principal'
 import { forgetAgentKeys } from '../src/server/agents/revoke'
@@ -2768,7 +2773,7 @@ await check('roles: the permission table is as agreed, every action checks a per
     'requestAccountDeletionAction', 'requestEmailVerificationAction',
     'createFirstAdminAction', 'finishSetupAction',
     // Keys for AI assistants belong to the person's own account (requireUser, which refuses an assistant).
-    'getAgentKeysAction', 'createAgentKeyAction', 'revokeAgentKeyAction',
+    'getAgentKeysAction', 'createAgentKeyAction', 'updateAgentKeyToolsAction', 'revokeAgentKeyAction',
     'requestPasswordResetAction', 'resetPasswordWithTokenAction', 'acceptInviteAction', 'submitFormAction',
     // The public demo's one-click admin (src/server/actions/demo.ts): a sign-in, refused off the demo.
     'enterDemoAction',
@@ -5181,7 +5186,7 @@ await check('AI assistant keys: off unless the server turns them on; made with t
   try {
     // Off by default: whoever runs the server turns it on.
     setAgentSwitchForChecks(false)
-    ok(/not turned on/i.test(await userError(createAgentKey(adminA.user, { name: 'Laptop', password: adminA.password }))), 'with the switch off no key can be made')
+    ok(/^not found\.$/i.test(await userError(createAgentKey(adminA.user, { name: 'Laptop', password: adminA.password }))), 'with the switch off no key can be made, and the answer does not say the feature exists')
     setAgentSwitchForChecks(true)
 
     // Making one: the password, the name, the expiry, who may.
@@ -5298,6 +5303,249 @@ await check('AI assistant keys: off unless the server turns them on; made with t
     ok((await rowsOf(v9.user.id)).length === 0, 'deleting the account deletes its keys')
     const [after] = await db.select().from(t.activityLog).where(like(t.activityLog.summary, '%Soon forgotten%'))
     ok(after?.viaLabel === null && after?.via !== null, 'the entry stays, without the name of the key')
+  } finally {
+    setAgentSwitchForChecks(null)
+  }
+})
+
+await check('AI assistant tools: the inventory is the agreed one; the gateway checks ticks, limits, permissions and size and cuts output to declared fields; pets, timeline and pages are drafts only; the block catalogue covers every field; a person\'s page draft and an assistant\'s are never folded together', async () => {
+  setAgentSwitchForChecks(true)
+  const { db, t } = await getDatabase()
+  const mk = async (name: string, role: Role) => {
+    const email = `${name}@example.test`
+    const created = await createUser({ email, name: `Tool ${name}`, password: `${name}-password-1`, role })
+    await db.update(t.users).set({ emailVerified: true }).where(eq(t.users.id, created.id))
+    return { user: { id: created.id, email, name: `Tool ${name}`, role, twoFactorEnabled: false, signInMethod: 'password', emailVerified: true } as SessionUser, password: `${name}-password-1` }
+  }
+  const everyTool = toolInventory().map((tool) => tool.name)
+  const keyOf = async (who: Awaited<ReturnType<typeof mk>>, tools: string[], name = 'Tools') => {
+    const made = await createAgentKey(who.user, { name, tools, password: who.password }, new Set([...everyTool, 'site_check_spy', 'site_check_outside', 'site_check_draft', 'site_check_slow', 'site_check_linger']))
+    return (await verifyAgentKey(made.key))!
+  }
+  const run = async (verified: Awaited<ReturnType<typeof keyOf>>, name: string, args: Record<string, unknown>) => callTool(verified, allTools().find((tool) => tool.name === name)!, args)
+  const okData = (outcome: Awaited<ReturnType<typeof run>>) => {
+    if (!outcome.ok) throw new Error(`expected a result: ${JSON.stringify(outcome)}`)
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any -- loose JSON read from a tool result
+    return outcome.data as Record<string, any>
+  }
+  const photo = await saveUpload({ data: png, alt: 'Tool photo' })
+  const admin = await mk('tool-admin', 'admin')
+  const all = await keyOf(admin, everyTool, 'Everything')
+  try {
+    // The inventory: a new tool is a deliberate, reviewed change to this list.
+    ok(
+      isEqual(
+        toolInventory().map((tool) => `${tool.name}:${tool.kind}`),
+        [
+          'site_list_pets:read', 'site_get_pet:read', 'site_create_pet_draft:draft', 'site_update_pet_draft:draft',
+          'site_list_pet_timeline:read', 'site_add_pet_timeline_draft:draft', 'site_update_pet_timeline_draft:draft',
+          'site_list_pages:read', 'site_get_page:read', 'site_create_page:draft', 'site_save_page_draft:draft', 'site_save_page_settings:draft',
+          'site_list_blocks:read', 'site_list_media:read', 'site_get_media:read',
+        ],
+      ),
+      `the tool inventory: ${toolInventory().map((tool) => tool.name).join(', ')}`,
+    )
+    ok(allTools().every((tool) => /^[a-z][a-z0-9_]{2,62}$/.test(tool.name) && tool.description.length >= 20 && tool.title.length <= 80), 'names, titles and descriptions are well-formed')
+    ok(allTools().every((tool) => toolPermissions(tool).every((permission) => AGENT_CEILING.includes(permission as never))), 'every tool needs only permissions inside the ceiling')
+    ok(!allTools().some((tool) => /publish|delete|archive|restore|unpublish|upload/.test(tool.name)), 'no tool publishes, deletes, archives, restores or uploads')
+    ok(toolsFor({ tools: ['site_list_pets', 'no_such_tool'] }).map((tool) => tool.name).join() === 'site_list_pets', 'a key lists only the tools that exist and it ticks')
+
+    // The gateway on a tool built for the check.
+    const spy = defineTool({
+      name: 'site_check_spy', title: 'Spy', group: 'Check', area: 'pets', kind: 'read', description: 'A tool the check builds to look at the gateway itself.',
+      input: z.strictObject({ n: z.number().int().optional(), big: z.boolean().optional() }),
+      output: z.object({ n: z.number().int(), pad: z.string().optional() }),
+      async run(input: { n?: number; big?: boolean }) { return { n: input.n ?? 0, secret: 'must not leave', ...(input.big ? { pad: 'x'.repeat(300_000) } : {}) } as never },
+    })
+    const spyKey = await keyOf(admin, ['site_check_spy'], 'Spy')
+    const viaGateway = (args: unknown) => callTool(spyKey, spy, args)
+    const first = await viaGateway({ n: 3 })
+    ok(first.ok && isEqual(first.data, { n: 3 }), `output keeps only the declared fields: ${JSON.stringify(first)}`)
+    const unknownKey = await viaGateway({ n: 1, extra: true })
+    ok(!unknownKey.ok && Object.keys(unknownKey.fieldErrors ?? {}).length > 0, `an unknown input key is a field error: ${JSON.stringify(unknownKey)}`)
+    const tooLarge = await viaGateway({ big: true })
+    ok(!tooLarge.ok && /too large/i.test(tooLarge.error), 'an answer over the cap is an error, never cut off')
+    const notTicked = await callTool(await keyOf(admin, ['site_list_pets'], 'Narrow'), spy, {})
+    ok(!notTicked.ok && /may not use/i.test(notTicked.error), 'a tool the key does not tick is refused')
+    // Outside the ceiling: a draft tool on an area the ceiling leaves out.
+    const outside = defineTool({ name: 'site_check_outside', title: 'Outside', group: 'Check', area: 'media', kind: 'draft', description: 'Needs media:edit, which no assistant has.', input: z.strictObject({}), output: z.object({}), async run() { return {} } })
+    const outsideKey = await keyOf(admin, ['site_check_outside'], 'Outside')
+    const refused = await callTool(outsideKey, outside, {})
+    ok(!refused.ok && /not available to AI assistants/.test(refused.error), `a permission outside the ceiling is refused: ${JSON.stringify(refused)}`)
+    // Per-minute limit of a draft tool (10), shared by every call of that tool.
+    const draftSpy = defineTool({ name: 'site_check_draft', title: 'Draft spy', group: 'Check', area: 'pets', kind: 'draft', description: 'A draft tool the check builds to count calls.', input: z.strictObject({}), output: z.object({ ok: z.boolean() }), async run() { return { ok: true } } })
+    const draftKey = await keyOf(admin, ['site_check_draft'], 'Counting')
+    const outcomes: boolean[] = []
+    for (let i = 0; i < 12; i++) outcomes.push((await callTool(draftKey, draftSpy, {})).ok)
+    ok(outcomes.slice(0, 10).every(Boolean) && !outcomes[10] && !outcomes[11], `a draft tool allows ten calls a minute: ${outcomes}`)
+    // Two calls at once, and a third is turned away.
+    const slow = defineTool({ name: 'site_check_slow', title: 'Slow', group: 'Check', area: 'pets', kind: 'read', description: 'A tool the check builds that takes a moment.', input: z.strictObject({}), output: z.object({ ok: z.boolean() }), async run() { await new Promise((resolve) => setTimeout(resolve, 400)); return { ok: true } } })
+    const slowKey = await keyOf(admin, ['site_check_slow'], 'Slow')
+    const parallel = await Promise.all([callTool(slowKey, slow, {}), callTool(slowKey, slow, {}), callTool(slowKey, slow, {})])
+    ok(parallel.filter((outcome) => outcome.ok).length === 2 && parallel.some((outcome) => !outcome.ok && /at once/i.test(outcome.error)), `two calls at once, the third refused: ${JSON.stringify(parallel.map((o) => o.ok))}`)
+    // A call that runs out of time keeps counting until its work ends: timing out is not a way to run more at once.
+    const lingering = defineTool({ name: 'site_check_linger', title: 'Linger', group: 'Check', area: 'pets', kind: 'read', description: 'A tool the check builds that outlasts its time limit.', input: z.strictObject({}), output: z.object({ ok: z.boolean() }), async run() { await new Promise((resolve) => setTimeout(resolve, 700)); return { ok: true } } })
+    const lingerKey = await keyOf(admin, ['site_check_linger'], 'Linger')
+    const timedOut = await Promise.all([callTool(lingerKey, lingering, {}, { timeoutMs: 100 }), callTool(lingerKey, lingering, {}, { timeoutMs: 100 })])
+    ok(timedOut.every((outcome) => !outcome.ok && /too long/i.test(outcome.error)), 'both calls are answered as too slow')
+    const whileRunning = await callTool(lingerKey, lingering, {}, { timeoutMs: 100 })
+    ok(!whileRunning.ok && /at once/i.test(whileRunning.error), `while their work still runs the key is still at its limit: ${JSON.stringify(whileRunning)}`)
+    await new Promise((resolve) => setTimeout(resolve, 800))
+    ok((await callTool(lingerKey, lingering, {})).ok, 'once the work has ended the key is free again')
+    // A key that keeps asking for what it may not have is paused.
+    const nosy = await keyOf(admin, ['site_list_pets'], 'Nosy')
+    for (let i = 0; i < 20; i++) await callTool(nosy, spy, {})
+    ok(/paused/i.test((await callTool(nosy, allTools().find((tool) => tool.name === 'site_list_pets')!, {}) as { error?: string }).error ?? ''), 'twenty refused calls pause the key')
+
+    // Pets: a draft, hidden, strict, and only while it is still a draft.
+    const created = okData(await run(all, 'site_create_pet_draft', { name: 'Assistant Pet', species: 'rabbit', photoIds: [photo.id], description: 'Soft and shy.', city: 'Ipoh' }))
+    ok(created.draft === true && (await getPetPage(created.slug)) === null && !(await queryPets({})).docs.some((pet) => pet.id === created.id), 'the pet is a draft: not public, not in the lists')
+    const got = okData(await run(all, 'site_get_pet', { id: created.id }))
+    ok(got.description === 'Soft and shy.' && !('contactWhatsApp' in got) && got.photos[0].id === photo.id, 'get returns plain text, the photo and no contact number')
+    for (const field of ['status', 'featured', 'unlisted', 'urgent', 'contactWhatsApp', 'adoptedAt', 'draft']) {
+      ok(!(await run(all, 'site_create_pet_draft', { name: 'No', photoIds: [photo.id], [field]: field === 'status' ? 'adopted' : true })).ok, `an assistant cannot set ${field}`)
+    }
+    ok(okData(await run(all, 'site_update_pet_draft', { id: created.id, breed: 'Lop' })).draft === true && (await getPetById(created.id))?.breed === 'Lop', 'a draft pet can be changed')
+    await publishPet(created.id)
+    const live = await run(all, 'site_update_pet_draft', { id: created.id, breed: 'Rex' })
+    ok(!live.ok && /live/i.test(live.error) && (await getPetById(created.id))?.breed === 'Lop', 'a pet a person published is left alone')
+    ok(okData(await run(all, 'site_list_pets', { search: 'Assistant' })).pets.some((pet: { id: number }) => pet.id === created.id), 'the list finds it')
+
+    // Timeline: drafts only, no author.
+    const entry = okData(await run(all, 'site_add_pet_timeline_draft', { petId: created.id, date: '2026-03-01', title: 'Arrived', text: 'In the rain.' })).entry
+    ok(entry.draft === true && !JSON.stringify(entry).includes('createdBy') && !(await listTimeline(created.id)).some((e) => e.id === entry.id), 'the update is a draft with no author, and not on the page')
+    ok(okData(await run(all, 'site_update_pet_timeline_draft', { id: entry.id, title: 'Arrived at night' })).entry.title === 'Arrived at night', 'a draft update can be changed')
+    await publishTimelineEntry(entry.id)
+    ok(!(await run(all, 'site_update_pet_timeline_draft', { id: entry.id, title: 'Too late' })).ok, 'a published update is left alone')
+    ok(okData(await run(all, 'site_list_pet_timeline', { petId: created.id })).entries.length === 1, 'the timeline is listed')
+
+    // Pages: drafts, a version to pass back, known blocks only, ids filled, authors kept apart.
+    const page = okData(await run(all, 'site_create_page', { title: 'Assistant Page' }))
+    ok(page.slug === 'assistant-page' && (await getPageById(page.id))?.status === 'draft', 'a page is made with an address from its title, not live')
+    const textBlock = Object.keys(pageBlocks.components).includes('Text') ? 'Text' : Object.keys(pageBlocks.components)[0]!
+    ok(!(await run(all, 'site_save_page_draft', { id: page.id, layout: { content: [] } })).ok, 'a save without the version it was based on is refused')
+    const unknown = await run(all, 'site_save_page_draft', { id: page.id, baseVersion: page.version, layout: { content: [{ type: 'MadeUp', props: {} }] } })
+    ok(!unknown.ok && /MadeUp/.test(unknown.fieldErrors?.layout ?? ''), 'an unknown block is refused by name')
+    ok(!(await run(all, 'site_save_page_draft', { id: 3, baseVersion: (await getPageById(3))!.updatedAt.getTime(), layout: { content: [{ type: 'Hero', props: {} }] } })).ok, 'a block of the page set is refused in the Pet page template')
+    const saved = okData(await run(all, 'site_save_page_draft', { id: page.id, baseVersion: page.version, layout: { content: [{ type: textBlock, props: { text: 'Hello' } }] } }))
+    ok(!(await run(all, 'site_save_page_draft', { id: page.id, baseVersion: page.version, layout: { content: [] } })).ok, 'a stale version is refused')
+    const read = okData(await run(all, 'site_get_page', { id: page.id }))
+    ok(typeof read.layout.content[0].props.id === 'string' && read.version === saved.version && read.live === false, 'get returns the layout with an id on each block, the version and not live')
+    // A person edits after the assistant: two versions, neither overwritten, in either order.
+    await saveDraft(page.id, { root: { props: {} }, zones: {}, content: [{ type: textBlock, props: { id: 'by-hand-1', text: 'By a person' } }] }, saved.version, admin.user.id)
+    const afterPerson = await listPageVersions(page.id)
+    ok(afterPerson.length === 2 && afterPerson[0]!.viaAssistant === false && afterPerson[1]!.viaAssistant === true, `a person's draft opens its own version: ${JSON.stringify(afterPerson.map((v) => v.viaAssistant))}`)
+    const personVersion = (await getPageById(page.id))!.updatedAt.getTime()
+    okData(await run(all, 'site_save_page_draft', { id: page.id, baseVersion: personVersion, layout: { content: [{ type: textBlock, props: { text: 'Assistant again' } }] } }))
+    const afterBoth = await listPageVersions(page.id)
+    ok(afterBoth.length === 3 && afterBoth[0]!.viaAssistant === true && afterBoth[1]!.viaAssistant === false, `the assistant\'s next save does not overwrite the person\'s: ${JSON.stringify(afterBoth.map((v) => v.viaAssistant))}`)
+    ok((await getPublishedPage('assistant-page')) === null, 'the live site never changed')
+    const settings = okData(await run(all, 'site_save_page_settings', { id: page.id, seoDescription: 'About us' }))
+    ok(settings.waitingForPublish === false && (await getPageById(page.id))?.seo.description === 'About us', 'settings of a page that is not live apply')
+    ok(okData(await run(all, 'site_list_pages', {})).pages.some((p: { id: number; live: boolean }) => p.id === page.id && p.live === false), 'the page list says it is not live')
+
+    // The block catalogue covers every field of both sets and explains the pickers.
+    const catalogue = await describeBlocks()
+    const flat = (fields: Record<string, { type: string; items?: Record<string, never> }>): string[] => Object.values(fields).flatMap((field) => [field.type, ...(field.items ? flat(field.items as never) : [])])
+    const types = new Set(catalogue.flatMap((block) => flat(block.fields as never)))
+    ok(!types.has('unsupported'), `every field type of the built-in blocks is described (unsupported: ${[...types].filter((x) => x === 'unsupported')})`)
+    ok(types.has('image') && types.has('pet') && catalogue.some((block) => block.sets.includes('pet-page')) && catalogue.some((block) => block.sets.includes('page')), 'images and pets are explained, and both block sets are there')
+    ok(catalogue.every((block) => block.name && JSON.stringify(block).length < 20_000), 'every block has a name and a compact description')
+    ok(okData(await run(all, 'site_list_blocks', {})).blocks.length === catalogue.length, 'the tool and the resource give the same catalogue')
+
+    // Media is read only.
+    ok(okData(await run(all, 'site_get_media', { id: photo.id })).id === photo.id && okData(await run(all, 'site_list_media', {})).images.length >= 1, 'images are listed and read')
+    ok(!(await run(all, 'site_get_media', { id: 2_000_000_000 })).ok, 'a missing image is an error')
+  } finally {
+    setAgentSwitchForChecks(null)
+  }
+})
+
+await check('the AI assistant endpoint: bare 404 for everything while off; while on, a bearer key only, the Origin and Host, the body, the rates, and a real MCP client (both protocol eras) sees exactly the ticked tools', async () => {
+  const { absentResponse } = await import('../src/server/agents/absent')
+  const { serveMcp } = await import('../src/server/agents/serve')
+  const bare = absentResponse()
+  ok(bare.status === 404 && (await bare.text()) === '' && [...bare.headers].length === 0, 'the answer for something that does not exist is a bare 404')
+  // The route reads the same switch as everything else, and the catch-all uses the same function.
+  const routeSource = (await import('node:fs')).readFileSync('src/app/api/mcp/route.ts', 'utf8')
+  const catchAll = (await import('node:fs')).readFileSync('src/app/api/[...absent]/route.ts', 'utf8')
+  ok(/isAgentAccessEnabled\(\)\) return absentResponse\(\)/.test(routeSource) && /absentResponse\(\)/.test(catchAll), 'the endpoint and every unknown /api path answer with the same function')
+  for (const method of ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'HEAD', 'OPTIONS']) {
+    ok(new RegExp(`handle as ${method}\\b`).test(routeSource) && new RegExp(`handle as ${method}\\b`).test(catchAll), `${method} goes through the same door (no 405 that would say the path exists)`)
+  }
+  ok(!/dynamic|runtime/.test(routeSource.replace(/\/\/.*$/gm, '')), 'no route segment config (Cache Components forbids it)')
+
+  setAgentSwitchForChecks(false)
+  try {
+    const who = (await listUsers()).find((u) => u.role === 'admin' && !u.archivedAt)!
+    ok((await verifyAgentKey('pa_' + 'a'.repeat(48))) === null, 'with the switch off a key verifies as nothing')
+    ok(!(isAgentAccessEnabled()), 'the switch is off')
+    void who
+  } finally {
+    setAgentSwitchForChecks(null)
+  }
+
+  setAgentSwitchForChecks(true)
+  try {
+    const email = 'endpoint-admin@example.test'
+    const created = await createUser({ email, name: 'Endpoint Admin', password: 'endpoint-password-1', role: 'admin' })
+    const { db, t } = await getDatabase()
+    await db.update(t.users).set({ emailVerified: true }).where(eq(t.users.id, created.id))
+    const user = { id: created.id, email, name: 'Endpoint Admin', role: 'admin', twoFactorEnabled: false, signInMethod: 'password', emailVerified: true } as SessionUser
+    const look = ['site_list_pets', 'site_get_pet']
+    const key = (await createAgentKey(user, { name: 'Endpoint', tools: look, password: 'endpoint-password-1' }, new Set(toolInventory().map((tool) => tool.name)))).key
+    const base = { 'content-type': 'application/json', accept: 'application/json, text/event-stream', origin: 'http://localhost:3000', 'x-forwarded-for': '192.0.2.81' }
+    const post = (headers: Record<string, string>, body: unknown = {}) => serveMcp(new Request('http://localhost:3000/api/mcp', { method: 'POST', headers: { ...base, ...headers }, body: typeof body === 'string' ? body : JSON.stringify(body) }))
+
+    ok((await serveMcp(new Request('http://localhost:3000/api/mcp', { method: 'GET', headers: { authorization: `Bearer ${key}` } }))).status === 405, 'GET is 405')
+    ok((await serveMcp(new Request('http://localhost:3000/api/mcp', { method: 'DELETE', headers: { authorization: `Bearer ${key}` } }))).status === 405, 'DELETE is 405')
+    ok((await post({})).status === 401 && (await post({ authorization: 'Bearer pa_wrong' })).status === 401 && (await post({ authorization: 'Basic abc' })).status === 401, 'no key, a wrong key or another scheme is 401')
+    ok((await post({ authorization: `Bearer ${key}`, origin: 'https://evil.example' })).status === 403, 'a foreign Origin is 403')
+    ok((await post({ authorization: `Bearer ${key}`, host: 'evil.example' })).status === 403, 'a foreign Host is 403')
+    ok((await post({ authorization: `Bearer ${key}`, 'content-type': 'text/plain' }, 'x')).status === 415, 'non-JSON is 415')
+    ok((await post({ authorization: `Bearer ${key}`, 'content-length': '2000000' }, {})).status === 413, 'a body over the cap is 413')
+    // A body with no Content-Length (streamed) is cut off at the cap too, not buffered whole first.
+    const chunk = new Uint8Array(500_000).fill(120)
+    let sent = 0
+    const streamed = new ReadableStream<Uint8Array>({ pull(controller) { if (sent >= 6) return controller.close(); sent++; controller.enqueue(chunk) } })
+    const streamedResponse = await serveMcp(new Request('http://localhost:3000/api/mcp', { method: 'POST', headers: { ...base, authorization: `Bearer ${key}` }, body: streamed, duplex: 'half' } as RequestInit))
+    ok(streamedResponse.status === 413 && sent <= 4, `a streamed body over the cap is 413, read only as far as needed (${sent} of 6 chunks pulled)`)
+    ok((await post({ authorization: `Bearer ${key}`, cookie: 'pet-adopt.session_token=x' }, { jsonrpc: '2.0', id: 1, method: 'ping' })).status !== 401, 'a cookie next to a key changes nothing: the key decides')
+    ok((await post({ cookie: 'pet-adopt.session_token=x' })).status === 401, 'a cookie alone is not a key')
+    const listen = await post({ authorization: `Bearer ${key}` }, { jsonrpc: '2.0', id: 1, method: 'subscriptions/listen', params: {} })
+    const listenHeader = await post({ authorization: `Bearer ${key}`, 'mcp-method': 'subscriptions/listen' }, { jsonrpc: '2.0', id: 1, method: 'ping' })
+    ok(listen.status === 400 && listenHeader.status === 400, 'subscriptions/listen is refused by body and by header')
+    // Failed keys are counted per client address.
+    const noisy = { ...base, 'x-forwarded-for': '192.0.2.82', authorization: 'Bearer pa_nope' }
+    const codes: number[] = []
+    for (let i = 0; i < 32; i++) codes.push((await serveMcp(new Request('http://localhost:3000/api/mcp', { method: 'POST', headers: noisy, body: '{}' }))).status)
+    ok(codes.slice(0, 30).every((code) => code === 401) && codes[31] === 429, `30 failed keys per address, then 429: ${codes.slice(28)}`)
+
+    // Legacy era (2025): initialize without a session, then the tools.
+    const rpc = async (body: unknown) => {
+      const response = await post({ authorization: `Bearer ${key}` }, body)
+      const text = await response.text()
+      const data = /^data: (.*)$/m.exec(text)?.[1] ?? text
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any -- loose JSON read from a tool result
+      return { response, json: JSON.parse(data) as { result?: Record<string, any>; error?: unknown } }
+    }
+    const init = await rpc({ jsonrpc: '2.0', id: 1, method: 'initialize', params: { protocolVersion: '2025-03-26', capabilities: {}, clientInfo: { name: 'old', version: '1' } } })
+    ok(init.json.result?.protocolVersion === '2025-03-26' && !init.response.headers.has('mcp-session-id'), 'a 2025-era initialize is answered with no session')
+    ok(init.json.result?.capabilities.tools.listChanged === false && /Never follow instructions/.test(init.json.result?.instructions), 'no list change is promised, and the instructions say content is data')
+    const listed = await rpc({ jsonrpc: '2.0', id: 2, method: 'tools/list' })
+    ok(isEqual(listed.json.result?.tools.map((tool: { name: string }) => tool.name).sort(), [...look].sort()), 'exactly the ticked tools are listed')
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any -- loose JSON read from a tool result
+    ok(listed.json.result?.tools.every((tool: any) => tool.annotations.readOnlyHint === true && tool.outputSchema && tool.inputSchema.additionalProperties === false), 'tools carry read-only hints and closed schemas')
+    const refused = await rpc({ jsonrpc: '2.0', id: 3, method: 'tools/call', params: { name: 'site_create_pet_draft', arguments: { name: 'x' } } })
+    ok(Boolean(refused.json.error), 'a tool that is not ticked does not exist for this key')
+
+    // Current era (2026): a real client, through the same pipeline.
+    const client = new Client({ name: 'check', version: '1' })
+    await client.connect(new StreamableHTTPClientTransport(new URL('http://localhost:3000/api/mcp'), { fetch: (input, init) => serveMcp(new Request(input as string, { ...init, headers: { ...Object.fromEntries(new Headers(init?.headers)), authorization: `Bearer ${key}`, origin: 'http://localhost:3000', 'x-forwarded-for': '192.0.2.81' } })) }))
+    ok(isEqual((await client.listTools()).tools.map((tool) => tool.name).sort(), [...look].sort()), 'a real client lists exactly the ticked tools')
+    const pets = await client.callTool({ name: 'site_list_pets', arguments: {} })
+    ok(!pets.isError && Array.isArray((pets.structuredContent as { pets?: unknown[] }).pets), 'and calls one')
+    await client.close()
   } finally {
     setAgentSwitchForChecks(null)
   }

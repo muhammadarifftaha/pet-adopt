@@ -23,6 +23,7 @@ import { RESERVED_SLUGS } from '@/lib/options'
 import { TAGS } from '@/lib/cache'
 import { safeRevalidate } from '@/lib/revalidate'
 import { sanitizeLayout } from '@/puck/sanitize'
+import { agentVia } from './agents/principal'
 import { DEFAULT_HOME_DATA, DEFAULT_PET_PAGE_DATA, DEFAULT_PETS_DATA, isPuckData, PET_PAGE_SLUG, isSystemPageSlug, stripControlChars, stripTransient } from '@/puck/data'
 
 import { getMediaByIds } from './media'
@@ -323,6 +324,29 @@ async function cleanLayout(data: unknown) {
   return sanitizeLayout(stripTransient(stripControlChars(data)), await blockConfig())
 }
 
+/**
+ * The block types in a layout that the page's own block set does not offer (the Pet page template has
+ * its own set, every other page the page set). `sanitizeLayout` leaves unknown blocks alone, which
+ * suits layouts saved long ago; a caller that writes new layouts (an AI assistant) must not add one.
+ * Blocks are found wherever they sit: the content, the zones and slots inside a block's options.
+ */
+export async function unknownBlocks(pageId: number, data: unknown): Promise<string[]> {
+  const [pages, pet] = await Promise.all([import('@/puck/config'), import('@/puck/pet-page-config')])
+  const known = new Set(Object.keys((pageId === PET_PAGE_ID ? pet.petPageConfig : pages.config).components))
+  const unknown = new Set<string>()
+  const visit = (value: unknown, depth: number) => {
+    if (depth > 40 || value === null || typeof value !== 'object') return
+    if (Array.isArray(value)) return value.forEach((item) => visit(item, depth + 1))
+    const record = value as Record<string, unknown>
+    if (typeof record.type === 'string' && record.props !== null && typeof record.props === 'object' && !known.has(record.type)) unknown.add(record.type)
+    for (const item of Object.values(record)) visit(item, depth + 1)
+  }
+  const layout = (data ?? {}) as { content?: unknown; zones?: unknown }
+  visit(layout.content, 0)
+  visit(layout.zones, 0)
+  return [...unknown]
+}
+
 /** Why a guarded update matched nothing: gone, archived, or changed by someone else. */
 async function explainMiss(tx: Db, t: Schema, id: number, opts: { needsDraft?: boolean } = {}): Promise<never> {
   const [page] = await tx
@@ -340,7 +364,7 @@ type VersionInput = { pageId: number; title: string; data: unknown; details: Pag
 
 async function latestVersion(tx: Db, t: Schema, pageId: number) {
   const [latest] = await tx
-    .select({ number: t.pageVersions.number, kind: t.pageVersions.kind, data: t.pageVersions.data, details: t.pageVersions.details })
+    .select({ number: t.pageVersions.number, kind: t.pageVersions.kind, data: t.pageVersions.data, details: t.pageVersions.details, via: t.pageVersions.via })
     .from(t.pageVersions)
     .where(eq(t.pageVersions.pageId, pageId))
     .orderBy(desc(t.pageVersions.number))
@@ -382,7 +406,11 @@ async function saveOpenVersion(
 ): Promise<number | null> {
   const latest = await latestVersion(tx, t, input.pageId)
   const now = new Date()
-  if (latest?.kind === 'draft' && !input.newVersion) {
+  // A person's open draft and an AI assistant's are never folded into one version, in either order:
+  // each author's work stays one click away in the history (and a person editing after an assistant
+  // does not overwrite its proposal).
+  const via = agentVia()
+  if (latest?.kind === 'draft' && !input.newVersion && (latest.via ?? null) === via) {
     await tx
       .update(t.pageVersions)
       .set({
@@ -407,6 +435,7 @@ async function saveOpenVersion(
     data: input.data as never,
     details: input.details as never,
     createdBy: input.by ?? null,
+    via,
     restoredFrom: input.restoredFrom ?? null,
     createdAt: now,
     updatedAt: now,
@@ -590,17 +619,19 @@ export async function listPageVersions(pageId: number): Promise<PageVersionSumma
       createdAt: t.pageVersions.createdAt,
       updatedAt: t.pageVersions.updatedAt,
       restoredFrom: t.pageVersions.restoredFrom,
+      via: t.pageVersions.via,
       createdBy: t.users.name,
     })
     .from(t.pageVersions)
     .leftJoin(t.users, eq(t.users.id, t.pageVersions.createdBy))
     .where(eq(t.pageVersions.pageId, pageId))
     .orderBy(desc(t.pageVersions.number))
-  return rows.map((r) => ({
+  return rows.map(({ via, ...r }) => ({
     ...r,
     kind: r.kind === 'published' ? ('published' as const) : ('draft' as const),
     restoredFrom: r.restoredFrom ?? null,
     createdBy: r.createdBy ?? null,
+    viaAssistant: via !== null,
   }))
 }
 

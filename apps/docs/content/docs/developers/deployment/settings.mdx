@@ -106,6 +106,24 @@ A value that is not valid is listed as a problem on the Email screen.
 | `ACTIVITY_LOG_DAYS` | `365` | How many days the activity log keeps its entries (at least 1). Older ones are removed automatically. |
 | `NEXT_PUBLIC_DEFAULT_COUNTRY_CODE` | `60` (Malaysia) | **Read when you build.** The country calling code for phone numbers typed without one: added to WhatsApp numbers that start with `0`, and used when a site's WhatsApp number has no code. |
 
+## AI assistants
+
+| Variable | Default | What it does |
+| --- | --- | --- |
+| `MCP_ENABLED` | off | Set to `1` to let people on the team make keys on their Account page that give an AI assistant (such as Claude Code) access to draft pets, pages and updates. **Only you, who run the server, can switch it on: nothing in the admin can.** While it is off the feature does not exist: the address `/api/mcp` answers exactly like a path that was never built (a bare 404, for every method), the Account page shows nothing, and stored keys do nothing. Not available on the public demo. |
+
+An assistant connects to `<NEXT_PUBLIC_SERVER_URL>/api/mcp` with a key as a bearer token (`Authorization: Bearer pa_...`). Behind a reverse proxy, pass `Authorization` and `Host` through unchanged. The address must be the one in `NEXT_PUBLIC_SERVER_URL`: a request with another `Host`, or with an `Origin` that is not your site, is refused. An assistant that runs on a person's own computer (Claude Code, Cursor, VS Code) can use a key; the hosted ones (claude.ai in a browser, ChatGPT) need a sign-in flow that this version does not have. See [AI assistants](/docs/admin/ai-assistants) for what an assistant can and cannot do.
+
+Everything an assistant makes is a draft, it is capped to pets, pages and plugin content (never personal data, settings, users or the theme), every call is limited (60 a minute per key, and lower per tool) and logged in the activity log as "via an AI assistant".
+
+Connecting Claude Code, for example:
+
+```bash
+claude mcp add --transport http pet-adopt https://your-site.example/api/mcp --header "Authorization: Bearer $PET_ADOPT_KEY"
+```
+
+Keep the key in an environment variable, not in a file you commit.
+
 ## Demo mode
 
 For running a public demo like [demo.pet-adopt.dev](https://demo.pet-adopt.dev), never a real site. [The public demo](../contributing/demo.mdx) explains how it works and how to host it.

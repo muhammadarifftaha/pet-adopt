@@ -3,6 +3,7 @@ import Link from 'next/link'
 
 import { buttonVariants } from '@pet-adopt/ui/components/button'
 import { ActivityFilters, type ActivityFilterValues } from '@/components/admin/activity/ActivityFilters'
+import { isAgentAccessEnabled } from '@/server/agents/switch'
 import { ActivityList, ExportActivityButton } from '@/components/admin/activity/ActivityLog'
 import { PageHeader } from '@/components/admin/PageHeader'
 import { requirePermissionPage, unwrap } from '@/lib/admin/unwrap'
@@ -48,7 +49,7 @@ export default async function ActivityPage({ searchParams }: { searchParams: Pro
         actions={can(me.role, 'activity:export') ? <ExportActivityButton filters={filters} disabled={data.total === 0} /> : null}
       />
       <div className="flex flex-col gap-4">
-        <ActivityFilters values={filters} actors={data.actors} />
+        <ActivityFilters values={filters} actors={data.actors} showAssistants={isAgentAccessEnabled()} />
         <p className="text-sm text-muted-foreground" aria-live="polite">
           {data.total} {data.total === 1 ? 'entry' : 'entries'}
           {data.pages > 1 ? `, page ${data.page} of ${data.pages}` : ''}

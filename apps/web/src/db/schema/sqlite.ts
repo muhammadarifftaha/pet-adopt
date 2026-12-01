@@ -358,6 +358,9 @@ export const pageVersions = sqliteTable(
     createdBy: text('created_by').references(() => users.id, { onDelete: 'set null' }),
     // The version whose layout was copied in with "Use as draft", if any.
     restoredFrom: integer('restored_from'),
+    // `agent:<key id>` when an AI assistant saved it: a person's draft and an assistant's are never folded
+    // into one version, so each stays one click away in the history.
+    via: text('via'),
     // The page's settings in this version (title, address, SEO); null in versions saved before they
     // were kept, which then restore the layout only.
     details: text('details', { mode: 'json' }),

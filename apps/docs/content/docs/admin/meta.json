@@ -3,5 +3,5 @@
   "description": "Running a site day to day",
   "icon": "LayoutDashboard",
   "root": true,
-  "pages": ["index", "admin-tour", "pets", "pages", "media", "forms", "instagram-feed", "users-and-roles", "signing-in", "email", "activity-log", "settings-and-themes", "search-and-sharing"]
+  "pages": ["index", "admin-tour", "pets", "pages", "media", "forms", "instagram-feed", "users-and-roles", "signing-in", "ai-assistants", "email", "activity-log", "settings-and-themes", "search-and-sharing"]
 }

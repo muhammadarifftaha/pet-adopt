@@ -124,6 +124,16 @@ export async function consumeAttempt(key: string, rule: Throttle): Promise<void>
   void purgeExpired().catch((error) => logError(error, 'could not purge expired attempt counters'))
 }
 
+/**
+ * How many attempts a key has counted in its current window, without counting one. For checks that
+ * only look (a lock that is already on): consumeAttempt is the one that counts.
+ */
+export async function peekAttempts(key: string, windowMs: number): Promise<number> {
+  const { db, t } = await getDatabase()
+  const [row] = await db.select({ count: t.rateLimits.count, lastRequest: t.rateLimits.lastRequest }).from(t.rateLimits).where(eq(t.rateLimits.key, key)).limit(1)
+  return row && row.lastRequest >= Date.now() - windowMs ? row.count : 0
+}
+
 /** Now and then, remove counters nobody will read again, so the table cannot grow without bound. */
 async function purgeExpired(): Promise<void> {
   if (Math.random() > 0.02) return
@@ -148,6 +158,10 @@ async function purgeExpired(): Promise<void> {
         lt(t.rateLimits.lastRequest, Date.now() - 2 * 60 * 60 * 1000),
       ),
     )
+  // AI assistant counters (src/server/agents/limits.ts): the daily ones live a day, so they are kept
+  // 25 hours (two idle hours must not reset them); failed-key counters are short like the rest.
+  await db.delete(t.rateLimits).where(and(like(t.rateLimits.key, 'agent:%'), lt(t.rateLimits.lastRequest, Date.now() - 25 * 60 * 60 * 1000)))
+  await db.delete(t.rateLimits).where(and(like(t.rateLimits.key, 'agent-auth:%'), lt(t.rateLimits.lastRequest, Date.now() - 2 * 60 * 60 * 1000)))
 }
 
 export async function clearAttempts(keys: string | string[]): Promise<void> {
