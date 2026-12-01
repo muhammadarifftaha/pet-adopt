@@ -69,13 +69,13 @@ async function refused(verified: VerifiedKey, tool: AnyTool): Promise<void> {
   }
 }
 
-function withTimeout<T>(work: Promise<T>, controller: AbortController): Promise<T> {
+function withTimeout<T>(work: Promise<T>, controller: AbortController, timeoutMs: number): Promise<T> {
   let timer: ReturnType<typeof setTimeout>
   const limit = new Promise<never>((_, reject) => {
     timer = setTimeout(() => {
       controller.abort()
       reject(new UserError('This took too long. Ask for less at a time.'))
-    }, CALL_TIMEOUT_MS)
+    }, timeoutMs)
   })
   return Promise.race([work, limit]).finally(() => clearTimeout(timer))
 }
@@ -84,9 +84,20 @@ function withTimeout<T>(work: Promise<T>, controller: AbortController): Promise<
  * Runs one call. Never throws: everything becomes an outcome with a message a person can read (a
  * `UserError` or `ValidationError` as written; anything else as "Something went wrong").
  */
-export async function callTool(verified: VerifiedKey, tool: AnyTool, rawArgs: unknown): Promise<ToolOutcome> {
+export async function callTool(verified: VerifiedKey, tool: AnyTool, rawArgs: unknown, opts: { timeoutMs?: number } = {}): Promise<ToolOutcome> {
   const base = keyOf(verified)
+  // A call is counted from the moment it starts until its WORK ends. A call that runs out of time is
+  // answered then, but its work may go on (the data layer does not stop when told to), so it keeps
+  // counting until it settles: otherwise a key could pile up runs by letting them time out.
   let counted = false
+  let handedOff = false
+  const release = () => {
+    if (!counted) return
+    counted = false
+    const left = (running.get(base) ?? 1) - 1
+    if (left <= 0) running.delete(base)
+    else running.set(base, left)
+  }
   try {
     // A key that keeps asking for what it may not have is paused for the rest of the window.
     if ((await peekAttempts(`${base}:refused`, REFUSED_CALLS.windowMs)) >= REFUSED_CALLS.max) {
@@ -123,7 +134,11 @@ export async function callTool(verified: VerifiedKey, tool: AnyTool, rawArgs: un
         await refused(verified, tool)
         throw error
       }
-      return withTimeout(tool.run(parsed.data, { user: verified.user, key: call.key, signal: controller.signal }), controller)
+      const work = tool.run(parsed.data, { user: verified.user, key: call.key, signal: controller.signal })
+      // From here the count is released when the work settles, not when this call returns.
+      handedOff = true
+      void work.then(release, release)
+      return withTimeout(work, controller, opts.timeoutMs ?? CALL_TIMEOUT_MS)
     })
 
     // Only the fields the tool declares leave the site, and nothing is cut off: too large is an error.
@@ -134,10 +149,6 @@ export async function callTool(verified: VerifiedKey, tool: AnyTool, rawArgs: un
     const failure = toFailure(error)
     return { ok: false, error: failure.error, ...(failure.fieldErrors ? { fieldErrors: failure.fieldErrors } : {}) }
   } finally {
-    if (counted) {
-      const left = (running.get(base) ?? 1) - 1
-      if (left <= 0) running.delete(base)
-      else running.set(base, left)
-    }
+    if (!handedOff) release()
   }
 }

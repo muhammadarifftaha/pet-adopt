@@ -5319,7 +5319,7 @@ await check('AI assistant tools: the inventory is the agreed one; the gateway ch
   }
   const everyTool = toolInventory().map((tool) => tool.name)
   const keyOf = async (who: Awaited<ReturnType<typeof mk>>, tools: string[], name = 'Tools') => {
-    const made = await createAgentKey(who.user, { name, tools, password: who.password }, new Set([...everyTool, 'site_check_spy', 'site_check_outside', 'site_check_draft', 'site_check_slow']))
+    const made = await createAgentKey(who.user, { name, tools, password: who.password }, new Set([...everyTool, 'site_check_spy', 'site_check_outside', 'site_check_draft', 'site_check_slow', 'site_check_linger']))
     return (await verifyAgentKey(made.key))!
   }
   const run = async (verified: Awaited<ReturnType<typeof keyOf>>, name: string, args: Record<string, unknown>) => callTool(verified, allTools().find((tool) => tool.name === name)!, args)
@@ -5383,6 +5383,15 @@ await check('AI assistant tools: the inventory is the agreed one; the gateway ch
     const slowKey = await keyOf(admin, ['site_check_slow'], 'Slow')
     const parallel = await Promise.all([callTool(slowKey, slow, {}), callTool(slowKey, slow, {}), callTool(slowKey, slow, {})])
     ok(parallel.filter((outcome) => outcome.ok).length === 2 && parallel.some((outcome) => !outcome.ok && /at once/i.test(outcome.error)), `two calls at once, the third refused: ${JSON.stringify(parallel.map((o) => o.ok))}`)
+    // A call that runs out of time keeps counting until its work ends: timing out is not a way to run more at once.
+    const lingering = defineTool({ name: 'site_check_linger', title: 'Linger', group: 'Check', area: 'pets', kind: 'read', description: 'A tool the check builds that outlasts its time limit.', input: z.strictObject({}), output: z.object({ ok: z.boolean() }), async run() { await new Promise((resolve) => setTimeout(resolve, 700)); return { ok: true } } })
+    const lingerKey = await keyOf(admin, ['site_check_linger'], 'Linger')
+    const timedOut = await Promise.all([callTool(lingerKey, lingering, {}, { timeoutMs: 100 }), callTool(lingerKey, lingering, {}, { timeoutMs: 100 })])
+    ok(timedOut.every((outcome) => !outcome.ok && /too long/i.test(outcome.error)), 'both calls are answered as too slow')
+    const whileRunning = await callTool(lingerKey, lingering, {}, { timeoutMs: 100 })
+    ok(!whileRunning.ok && /at once/i.test(whileRunning.error), `while their work still runs the key is still at its limit: ${JSON.stringify(whileRunning)}`)
+    await new Promise((resolve) => setTimeout(resolve, 800))
+    ok((await callTool(lingerKey, lingering, {})).ok, 'once the work has ended the key is free again')
     // A key that keeps asking for what it may not have is paused.
     const nosy = await keyOf(admin, ['site_list_pets'], 'Nosy')
     for (let i = 0; i < 20; i++) await callTool(nosy, spy, {})
@@ -5495,6 +5504,12 @@ await check('the AI assistant endpoint: bare 404 for everything while off; while
     ok((await post({ authorization: `Bearer ${key}`, host: 'evil.example' })).status === 403, 'a foreign Host is 403')
     ok((await post({ authorization: `Bearer ${key}`, 'content-type': 'text/plain' }, 'x')).status === 415, 'non-JSON is 415')
     ok((await post({ authorization: `Bearer ${key}`, 'content-length': '2000000' }, {})).status === 413, 'a body over the cap is 413')
+    // A body with no Content-Length (streamed) is cut off at the cap too, not buffered whole first.
+    const chunk = new Uint8Array(500_000).fill(120)
+    let sent = 0
+    const streamed = new ReadableStream<Uint8Array>({ pull(controller) { if (sent >= 6) return controller.close(); sent++; controller.enqueue(chunk) } })
+    const streamedResponse = await serveMcp(new Request('http://localhost:3000/api/mcp', { method: 'POST', headers: { ...base, authorization: `Bearer ${key}` }, body: streamed, duplex: 'half' } as RequestInit))
+    ok(streamedResponse.status === 413 && sent <= 4, `a streamed body over the cap is 413, read only as far as needed (${sent} of 6 chunks pulled)`)
     ok((await post({ authorization: `Bearer ${key}`, cookie: 'pet-adopt.session_token=x' }, { jsonrpc: '2.0', id: 1, method: 'ping' })).status !== 401, 'a cookie next to a key changes nothing: the key decides')
     ok((await post({ cookie: 'pet-adopt.session_token=x' })).status === 401, 'a cookie alone is not a key')
     const listen = await post({ authorization: `Bearer ${key}` }, { jsonrpc: '2.0', id: 1, method: 'subscriptions/listen', params: {} })

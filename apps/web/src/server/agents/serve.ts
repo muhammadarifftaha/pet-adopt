@@ -18,6 +18,28 @@ const json = (status: number, body: unknown, headers: Record<string, string> = {
 
 const siteUrl = () => new URL(SITE_URL)
 
+/**
+ * The body as text, read through a running byte count: as soon as it passes `max` the read is stopped
+ * and null comes back, so a body with no (or a false) Content-Length cannot be buffered whole first.
+ */
+async function readBounded(request: Request, max: number): Promise<string | null> {
+  const reader = request.body?.getReader()
+  if (!reader) return ''
+  const chunks: Uint8Array[] = []
+  let total = 0
+  for (;;) {
+    const { done, value } = await reader.read()
+    if (done) break
+    total += value.byteLength
+    if (total > max) {
+      await reader.cancel().catch(() => undefined)
+      return null
+    }
+    chunks.push(value)
+  }
+  return Buffer.concat(chunks).toString('utf8')
+}
+
 /** The one method this endpoint refuses by name: it would open a stream, and nothing here streams. */
 const REFUSED_METHODS = new Set(['subscriptions/listen'])
 
@@ -66,12 +88,16 @@ export async function serveMcp(request: Request): Promise<Response> {
       return json(429, { error: 'Too many calls. Slow down.' }, { 'retry-after': '60' })
     }
 
-    const text = await request.clone().text()
-    if (Buffer.byteLength(text) > MAX_BODY_BYTES) return json(413, { error: 'Too large.' })
+    const text = await readBounded(request, MAX_BODY_BYTES)
+    if (text === null) return json(413, { error: 'Too large.' })
     if (refusedMethod(request, text)) return json(400, { jsonrpc: '2.0', error: { code: -32601, message: 'Method not found.' }, id: null })
 
+    // The body was read here (once, bounded); the MCP package gets it again as a fresh request.
+    const forwardedHeaders = new Headers(request.headers)
+    forwardedHeaders.delete('content-length')
+    const forwarded = new Request(request.url, { method: 'POST', headers: forwardedHeaders, body: text })
     const { serveWithKey } = await import('./mcp')
-    const response = await serveWithKey(request, verified)
+    const response = await serveWithKey(forwarded, verified)
     const headers = new Headers(response.headers)
     headers.set('cache-control', 'no-store')
     return new Response(response.body, { status: response.status, statusText: response.statusText, headers })
