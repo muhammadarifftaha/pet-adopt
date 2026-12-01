@@ -3,16 +3,16 @@
 import type { Option } from '@/lib/options'
 
 import { changedFields, quoted, recordActivity } from '../activity'
-import { deletePet, getPetById, getSpeciesOptions, queryPets, savePet, type PetFilters } from '../pets'
+import { deletePet, getPetById, getSpeciesOptions, publishPet, queryPets, savePet, type PetFilters } from '../pets'
 import { assertId, run, type ActionResult } from '../result'
 import { requirePermission } from '../session'
 import type { Pet, PetPage } from '../types'
 
-/** Admin list: every pet, including unlisted ones. Supports `search`, `status`, `species`, `page`. */
+/** Admin list: every pet, including unlisted ones and drafts. Supports `search`, `status`, `species`, `page`. */
 export async function listPetsAction(filters: PetFilters = {}): Promise<ActionResult<PetPage>> {
   return run(async () => {
     await requirePermission('pets:view')
-    return queryPets({ ...filters, includeUnlisted: true })
+    return queryPets({ ...filters, includeUnlisted: true, includeDrafts: true })
   })
 }
 
@@ -54,6 +54,25 @@ export async function savePetAction(id: number | null, input: unknown): Promise<
       fields: changedFields(before, after),
     })
     return saved
+  })
+}
+
+/** Makes a draft pet live. Anyone who may edit pets can; a draft made by an agent waits for this. */
+export async function publishPetAction(id: number): Promise<ActionResult<{ published: true }>> {
+  return run(async () => {
+    const user = await requirePermission('pets:edit')
+    const petId = assertId(id)
+    const before = await getPetById(petId)
+    await publishPet(petId)
+    await recordActivity({
+      actor: user,
+      action: 'pet.publish',
+      area: 'pets',
+      summary: `Published the pet ${quoted(before?.name)}`,
+      subject: { id: petId, label: before?.name },
+      fields: ['draft'],
+    })
+    return { published: true as const }
   })
 }
 

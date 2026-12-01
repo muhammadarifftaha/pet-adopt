@@ -18,6 +18,7 @@ import {
   AlertDialogTitle,
 } from "@pet-adopt/ui/components/alert-dialog";
 import Image from "next/image";
+import { Badge } from "@pet-adopt/ui/components/badge";
 import { StatusBadge } from "../StatusBadge";
 import { capitalize } from "es-toolkit";
 import Link from "next/link";
@@ -83,7 +84,8 @@ export function PetCard({
       )}
       <CardHeader className="relative z-40 flex-auto">
         <CardTitle className="text-lg font-semibold">{pet.name}</CardTitle>
-        <CardAction>
+        <CardAction className="flex flex-wrap justify-end gap-1">
+          {pet.draft ? <Badge variant="secondary">Draft</Badge> : null}
           <StatusBadge status={pet.status} label={capitalize(pet.status)} />
         </CardAction>
 

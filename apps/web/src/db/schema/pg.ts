@@ -169,6 +169,8 @@ export const pets = pgTable(
     status: text('status', { enum: PET_STATUS_VALUES }).notNull().default(PetStatus.Available),
     featured: flag('featured'),
     unlisted: flag('unlisted'),
+    // A draft is hidden from visitors until a person publishes it (unlike `unlisted`, its page is a 404).
+    draft: flag('draft'),
     urgent: flag('urgent'),
     adoptedAt: timestamp('adopted_at'),
     species: text('species').notNull().default('cat'),
@@ -262,6 +264,8 @@ export const petTimelineEntries = pgTable(
     bodyDoc: jsonb('body_doc').$type<RichTextDoc>(),
     // Media library ids, in order. Not foreign keys: mediaUsage counts them, and a missing one is left out when drawn.
     photoIds: jsonb('photo_ids').$type<number[]>().notNull().default(sql`'[]'::jsonb`),
+    // A draft update is hidden from visitors until a person publishes it.
+    draft: flag('draft'),
     createdBy: text('created_by').references(() => users.id, { onDelete: 'set null' }),
     createdAt: createdAt(),
     updatedAt: updatedAt(),

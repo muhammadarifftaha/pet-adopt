@@ -4,6 +4,16 @@ What changed in each release, newest first. The format follows [Keep a Changelog
 
 **Versions:** the project is below 1.0, so a minor version (0.2.0) may need action from you when you update, and a patch version (0.1.1) never does. Anything that needs action is listed under **Upgrading** in that release. Each release is a git tag (`v0.1.0`), and the npm packages carry the same version number. To update a site, see [Updating](https://pet-adopt.dev/docs/developers/deployment/backups-and-updates#updating) in the deployment guide.
 
+## Unreleased
+
+### Added
+
+- **Draft pets, timeline updates and forms.** A draft is hidden from visitors until a person publishes it: a draft pet is left out of the catalogue, search, the sitemap, similar pets and the forms' pet choice, and its page is not found; a draft timeline update does not show on the pet's page; a draft form draws nothing and takes no answers. The admin marks each one **Draft** and has a **Publish** button. Nothing you add yourself is a draft; this is the groundwork for letting an AI assistant prepare content for you to review.
+
+### Upgrading
+
+- Run `pnpm migrate` (a build does it for databases that need it): it adds a `draft` column to pets and timeline updates, and to the form builder's forms (`@pet-adopt/plugin-form-builder` needs its next release too).
+
 ## 0.3.0 (30 Nov 2026)
 
 A new site now starts with one command, `pnpm create pet-adopt`, and updates with another. The site can also run as a public demo.

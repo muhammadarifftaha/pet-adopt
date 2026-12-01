@@ -1,7 +1,7 @@
 // A pet's timeline: dated updates (arrived, vaccinated, moved to a foster home...) shown on its page
 // by the Pet timeline block. Each entry is its own row (pet_timeline_entries), so adding one never
 // resaves the pet or the other entries. Shapes and limits are in src/lib/pet-timeline.ts.
-import { count, eq } from 'drizzle-orm'
+import { and, count, eq } from 'drizzle-orm'
 
 import { getDatabase, type Db, type Schema } from '@/db/client'
 import type * as S from '@/db/schema/sqlite'
@@ -47,6 +47,7 @@ async function toEntries(rows: Array<{ entry: EntryRow; createdByName: string | 
         body: entry.bodyDoc ?? null,
         photoIds,
         photos,
+        draft: entry.draft,
         createdAt: entry.createdAt.toISOString(),
         updatedAt: entry.updatedAt.toISOString(),
         createdByName: createdByName ?? null,
@@ -63,10 +64,14 @@ async function selectEntries(db: Db, t: Schema, where: ReturnType<typeof eq>) {
   return db.select(entryColumns(t)).from(t.petTimelineEntries).leftJoin(t.users, eq(t.users.id, t.petTimelineEntries.createdBy)).where(where)
 }
 
-/** Every entry of a pet, newest first (by day, then time, then id). */
-export async function listTimeline(petId: number): Promise<TimelineEntry[]> {
+/**
+ * Every entry of a pet, newest first (by day, then time, then id). Draft entries are left out unless
+ * `includeDrafts` is set, so a caller that forgets the option can only ever show visitors what is live.
+ */
+export async function listTimeline(petId: number, opts: { includeDrafts?: boolean } = {}): Promise<TimelineEntry[]> {
   const { db, t } = await getDatabase()
-  return toEntries(await selectEntries(db, t, eq(t.petTimelineEntries.petId, petId)))
+  const mine = eq(t.petTimelineEntries.petId, petId)
+  return toEntries(await selectEntries(db, t, opts.includeDrafts ? mine : and(mine, eq(t.petTimelineEntries.draft, false))!))
 }
 
 /** One entry, or null. */
@@ -127,8 +132,11 @@ const revalidatePet = (petId: number, slug: string | undefined) => {
   safeRevalidate(slug ? [`/pets/${slug}`] : [], [TAGS.pet(petId)])
 }
 
-/** Adds an entry to a pet's timeline (at most TIMELINE_MAX_ENTRIES per pet). */
-export async function addTimelineEntry(petId: number, raw: unknown, userId: string | null): Promise<TimelineEntry> {
+/**
+ * Adds an entry to a pet's timeline (at most TIMELINE_MAX_ENTRIES per pet). `opts.draft` starts it
+ * hidden from visitors; it comes only from the caller, never from `raw`.
+ */
+export async function addTimelineEntry(petId: number, raw: unknown, userId: string | null, opts: { draft?: boolean } = {}): Promise<TimelineEntry> {
   const v = await parseEntry(raw, true)
   const { t, withTransaction } = await getDatabase()
   // Counted and inserted under one lock per pet, so two parallel adds cannot both pass the limit.
@@ -140,7 +148,7 @@ export async function addTimelineEntry(petId: number, raw: unknown, userId: stri
       if (n >= TIMELINE_MAX_ENTRIES) throw new UserError(`A pet's timeline holds at most ${TIMELINE_MAX_ENTRIES} entries. Delete an older one first.`)
       const [row] = await tx
         .insert(t.petTimelineEntries)
-        .values({ ...v, petId, createdBy: userId, photoIds: v.photoIds ?? [] } as EntryInsert)
+        .values({ ...v, petId, createdBy: userId, photoIds: v.photoIds ?? [], draft: opts.draft === true } as EntryInsert)
         .returning({ id: t.petTimelineEntries.id })
       return { id: row.id, slug: pet.slug }
     },
@@ -152,20 +160,39 @@ export async function addTimelineEntry(petId: number, raw: unknown, userId: stri
   return entry
 }
 
-/** Changes the fields sent; the others stay as they are. */
-export async function updateTimelineEntry(entryId: number, raw: unknown): Promise<TimelineEntry> {
+/**
+ * Changes the fields sent; the others stay as they are. With `opts.onlyDraft` the entry is changed
+ * only while it is still a draft: one a person published meanwhile is refused by the database.
+ */
+export async function updateTimelineEntry(entryId: number, raw: unknown, opts: { onlyDraft?: boolean } = {}): Promise<TimelineEntry> {
   const v = await parseEntry(raw, false)
   const { db, t } = await getDatabase()
   const [row] = await db
     .update(t.petTimelineEntries)
     .set({ ...v, updatedAt: new Date() })
-    .where(eq(t.petTimelineEntries.id, entryId))
+    .where(opts.onlyDraft ? and(eq(t.petTimelineEntries.id, entryId), eq(t.petTimelineEntries.draft, true)) : eq(t.petTimelineEntries.id, entryId))
     .returning({ petId: t.petTimelineEntries.petId })
-  if (!row) throw new UserError('Timeline entry not found.')
+  if (!row) throw new UserError(opts.onlyDraft ? 'This update is live now. Only draft updates can be changed this way.' : 'Timeline entry not found.')
   revalidatePet(row.petId, (await timelinePet(row.petId))?.slug)
   const entry = await getTimelineEntry(entryId)
   if (!entry) throw new UserError('Timeline entry not found.')
   return entry
+}
+
+/** Makes a draft entry live. A person does this; nothing that acts for an agent calls it. */
+export async function publishTimelineEntry(entryId: number): Promise<{ petId: number; title: string }> {
+  const { db, t } = await getDatabase()
+  const [row] = await db
+    .update(t.petTimelineEntries)
+    .set({ draft: false, updatedAt: new Date() })
+    .where(and(eq(t.petTimelineEntries.id, entryId), eq(t.petTimelineEntries.draft, true)))
+    .returning({ petId: t.petTimelineEntries.petId, title: t.petTimelineEntries.title })
+  if (!row) {
+    const [exists] = await db.select({ id: t.petTimelineEntries.id }).from(t.petTimelineEntries).where(eq(t.petTimelineEntries.id, entryId)).limit(1)
+    throw new UserError(exists ? 'This update is already live.' : 'Timeline entry not found.')
+  }
+  revalidatePet(row.petId, (await timelinePet(row.petId))?.slug)
+  return row
 }
 
 /** Deletes one entry; returns what the activity log needs. */

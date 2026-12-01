@@ -1,0 +1,1 @@
+ALTER TABLE `plugin_form_builder_forms` ADD `draft` integer DEFAULT false NOT NULL;

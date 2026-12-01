@@ -57,16 +57,20 @@ export type PetFilters = {
   featuredOnly?: boolean
   /** Admin lists include unlisted pets. Public queries never do. */
   includeUnlisted?: boolean
+  /** Admin lists and agents include draft pets. Public queries never do. */
+  includeDrafts?: boolean
   /** Admin search over name, breed and location. */
   search?: string
   page?: number
   limit?: number
 }
 
-// Pet pages are reachable by link only when unlisted, so every public listing hides them.
+// Pet pages are reachable by link only when unlisted, so every public listing hides them. A draft is
+// hidden everywhere (its page is a 404 too) until a person publishes it.
 function conditions(t: Schema, f: PetFilters): SQL[] {
   const c: SQL[] = []
   if (!f.includeUnlisted) c.push(eq(t.pets.unlisted, false))
+  if (!f.includeDrafts) c.push(eq(t.pets.draft, false))
   // Species is stored normalised, so normalise the filter too ("Guinea Pig" finds "guinea-pig").
   if (f.species) c.push(eq(t.pets.species, normalizeSpecies(f.species)))
   if (f.status) c.push(eq(t.pets.status, f.status))
@@ -112,6 +116,7 @@ const summaryColumns = (t: Schema) => ({
   location: t.pets.location,
   featured: t.pets.featured,
   unlisted: t.pets.unlisted,
+  draft: t.pets.draft,
   urgent: t.pets.urgent,
   updatedAt: t.pets.updatedAt,
 })
@@ -231,7 +236,7 @@ export async function listPetChoices(): Promise<Array<{ id: number; name: string
 /** Distinct states and cities of the pets visitors can see, for filter dropdowns. */
 export async function getLocationOptions(): Promise<{ states: string[]; cities: string[] }> {
   const { db, t } = await getDatabase()
-  const visible = eq(t.pets.unlisted, false)
+  const visible = and(eq(t.pets.unlisted, false), eq(t.pets.draft, false))
   const [states, cities] = await Promise.all([
     db.selectDistinct({ value: t.pets.state }).from(t.pets).where(and(visible, isNotNull(t.pets.state))),
     db.selectDistinct({ value: t.pets.city }).from(t.pets).where(and(visible, isNotNull(t.pets.city))),
@@ -241,13 +246,13 @@ export async function getLocationOptions(): Promise<{ states: string[]; cities: 
   return { states: clean(states), cities: clean(cities) }
 }
 
-/** Species in use, as filter options: visible pets only, or every pet for the admin. */
+/** Species in use, as filter options: visible pets only, or every pet (drafts too) for the admin. */
 export async function getSpeciesOptions(opts: { includeUnlisted?: boolean } = {}): Promise<Option[]> {
   const { db, t } = await getDatabase()
   const rows = await db
     .selectDistinct({ value: t.pets.species })
     .from(t.pets)
-    .where(opts.includeUnlisted ? undefined : eq(t.pets.unlisted, false))
+    .where(opts.includeUnlisted ? undefined : and(eq(t.pets.unlisted, false), eq(t.pets.draft, false)))
   return speciesOptions(rows.map((r) => r.value))
 }
 
@@ -263,6 +268,7 @@ function toPet(row: PetRow, photos: MediaItem[], seoImage: MediaItem | null): Pe
     location: row.location,
     featured: row.featured,
     unlisted: row.unlisted,
+    draft: row.draft,
     urgent: row.urgent,
     updatedAt: row.updatedAt,
     createdAt: row.createdAt,
@@ -313,7 +319,8 @@ export async function getPetById(id: number): Promise<Pet | null> {
   return fullPet(row)
 }
 
-/** Public lookup. Unlisted pets are returned too: the page is for people who have the link. */
+/** Public lookup. Unlisted pets are returned too: the page is for people who have the link. Drafts
+ *  are returned as well: the caller decides (the public page treats a draft as not found). */
 export async function getPetBySlug(slug: string): Promise<Pet | null> {
   const { db, t } = await getDatabase()
   const [row] = await db.select().from(t.pets).where(eq(t.pets.slug, slug)).limit(1)
@@ -340,11 +347,19 @@ async function siteToday(): Promise<string> {
 }
 
 /**
+ * What the caller (never the form data) decides about a save.
+ * - `draft`: a new pet starts as a draft. Never read from `raw`, so no form can set it.
+ * - `onlyDraft`: the save changes a pet only while it is still a draft, and is refused when a person
+ *   published it in the meantime (the database decides, not an earlier read).
+ */
+export type SavePetOptions = { draft?: boolean; onlyDraft?: boolean }
+
+/**
  * Creates (`id` = null) or updates a pet. `raw` is the form data as a plain object; keys that are
  * left out stay as they are. Photos are `photoIds`, the share image is `seoImageId`.
  * Throws ValidationError with one message per field.
  */
-export async function savePet(id: number | null, raw: unknown): Promise<{ id: number; slug: string }> {
+export async function savePet(id: number | null, raw: unknown, opts: SavePetOptions = {}): Promise<{ id: number; slug: string }> {
   const input = asRecord(raw)
   const creating = id === null
   const f = new Fields(input, creating)
@@ -407,6 +422,7 @@ export async function savePet(id: number | null, raw: unknown): Promise<{ id: nu
   put('location', f.text('location', 120))
   put('featured', f.flag('featured'))
   put('unlisted', f.flag('unlisted'))
+  if (opts.draft && creating) v.draft = true
   put('urgent', f.flag('urgent'))
   put('vaccinated', f.flag('vaccinated'))
   put('neutered', f.flag('neutered'))
@@ -509,7 +525,13 @@ export async function savePet(id: number | null, raw: unknown): Promise<{ id: nu
           const [row] = await tx.insert(t.pets).values(v as PetInsert).returning({ id: t.pets.id })
           petId = row.id
         } else {
-          await tx.update(t.pets).set({ ...v, updatedAt: new Date() }).where(eq(t.pets.id, id))
+          const updated = await tx
+            .update(t.pets)
+            .set({ ...v, updatedAt: new Date() })
+            .where(opts.onlyDraft ? and(eq(t.pets.id, id), eq(t.pets.draft, true)) : eq(t.pets.id, id))
+            .returning({ id: t.pets.id })
+          // Before the photos are touched: a pet that went live meanwhile keeps everything it has.
+          if (!updated.length) throw new UserError(opts.onlyDraft ? 'This pet is live now. Only draft pets can be changed this way.' : 'Pet not found.')
           petId = id
         }
         if (photoIds) {
@@ -539,6 +561,22 @@ export async function savePet(id: number | null, raw: unknown): Promise<{ id: nu
       throw error
     }
   }
+}
+
+/** Makes a draft pet live. A person does this; nothing that acts for an agent calls it. */
+export async function publishPet(id: number): Promise<void> {
+  const { db, t } = await getDatabase()
+  const published = await db
+    .update(t.pets)
+    .set({ draft: false, updatedAt: new Date() })
+    .where(and(eq(t.pets.id, id), eq(t.pets.draft, true)))
+    .returning({ id: t.pets.id })
+  if (!published.length) {
+    const [row] = await db.select({ id: t.pets.id }).from(t.pets).where(eq(t.pets.id, id)).limit(1)
+    if (!row) throw new UserError('Pet not found.')
+    throw new UserError('This pet is already live.')
+  }
+  safeRevalidate([['/', 'layout']], [TAGS.pets, TAGS.pet(id)])
 }
 
 export async function deletePet(id: number): Promise<void> {

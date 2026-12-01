@@ -4,7 +4,7 @@ import React from "react";
 import Image from "next/image";
 import useSWR from "swr";
 import { dayInZone } from "@pet-adopt/plugin-sdk";
-import { FiEdit2, FiPlus, FiTrash2 } from "react-icons/fi";
+import { FiCheck, FiEdit2, FiPlus, FiTrash2 } from "react-icons/fi";
 
 import {
   AlertDialog,
@@ -15,6 +15,7 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@pet-adopt/ui/components/alert-dialog";
+import { Badge } from "@pet-adopt/ui/components/badge";
 import { Button } from "@pet-adopt/ui/components/button";
 import { Card, CardContent, CardDescription, CardHeader } from "@pet-adopt/ui/components/card";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@pet-adopt/ui/components/dialog";
@@ -26,7 +27,7 @@ import { unwrapResult } from "@/lib/admin/unwrap-client";
 import { compareTimelineNewestFirst, TIMELINE_MAX_ENTRIES, type TimelineEntry } from "@/lib/pet-timeline";
 import { richTextToPlain } from "@/lib/rich-text";
 import { cn } from "@/lib/utils";
-import { deletePetTimelineEntryAction, listPetTimelineAction } from "@/server/actions/pet-timeline";
+import { deletePetTimelineEntryAction, listPetTimelineAction, publishPetTimelineEntryAction } from "@/server/actions/pet-timeline";
 
 import { TimelineEntryForm } from "./TimelineEntryForm";
 
@@ -66,6 +67,7 @@ export function PetTimeline({ petId, petName, initial }: { petId: number; petNam
   const [deleting, setDeleting] = React.useState<TimelineEntry | null>(null);
   const [deleteError, setDeleteError] = React.useState<string | null>(null);
   const [busy, setBusy] = React.useState(false);
+  const [publishError, setPublishError] = React.useState<string | null>(null);
   const [announcement, setAnnouncement] = React.useState("");
   /** Where focus goes when the editor closes (the Add button, or the edited entry's Edit button). */
   const returnTo = React.useRef<string | null>(null);
@@ -109,6 +111,24 @@ export function PetTimeline({ petId, petName, initial }: { petId: number; petNam
     focusById(neighbour ? buttonId(neighbour.id, viewOnly ? "edit" : "delete") : ADD_ID);
   }
 
+  /** Makes a draft update live. The Publish button goes away, so focus moves to the entry's Edit button. */
+  async function publish(entry: TimelineEntry) {
+    if (busy) return;
+    setBusy(true);
+    setPublishError(null);
+    const result = await callAction(publishPetTimelineEntryAction(entry.id));
+    setBusy(false);
+    if (!result.ok) {
+      setPublishError(result.error);
+      return;
+    }
+    void mutate((current) => (current ?? []).map((item) => (item.id === entry.id ? { ...item, draft: false } : item)), {
+      revalidate: false,
+    });
+    setAnnouncement(`Update published: “${entry.title}”`);
+    focusById(buttonId(entry.id, "edit"));
+  }
+
   return (
     <section aria-labelledby="pet-timeline-heading" className="mt-10">
       <Card>
@@ -142,6 +162,12 @@ export function PetTimeline({ petId, petName, initial }: { petId: number; petNam
             </div>
           )}
 
+          {publishError ? (
+            <p role="alert" className="text-sm text-destructive">
+              {publishError}
+            </p>
+          ) : null}
+
           {error && !data?.length ? (
             <p className="text-sm text-destructive">The updates could not be loaded: {error.message}</p>
           ) : null}
@@ -157,7 +183,9 @@ export function PetTimeline({ petId, petName, initial }: { petId: number; petNam
                   key={entry.id}
                   entry={entry}
                   viewOnly={viewOnly}
+                  busy={busy}
                   onEdit={() => openEditor(entry)}
+                  onPublish={() => void publish(entry)}
                   onDelete={() => {
                     deleted.current = false;
                     setDeleteError(null);
@@ -228,12 +256,16 @@ export function PetTimeline({ petId, petName, initial }: { petId: number; petNam
 function TimelineRow({
   entry,
   viewOnly,
+  busy,
   onEdit,
+  onPublish,
   onDelete,
 }: {
   entry: TimelineEntry;
   viewOnly: boolean;
+  busy: boolean;
   onEdit: () => void;
+  onPublish: () => void;
   onDelete: () => void;
 }) {
   const preview = entry.body ? richTextToPlain(entry.body).replace(/\s+/g, " ").trim() : "";
@@ -243,7 +275,10 @@ function TimelineRow({
         <p className="text-sm text-muted-foreground">
           <time dateTime={timelineDateTimeAttr(entry)}>{timelineWhenText(entry, true, "date")}</time>
         </p>
-        <h3 className="font-medium">{entry.title}</h3>
+        <h3 className="flex flex-wrap items-center gap-2 font-medium">
+          {entry.title}
+          {entry.draft ? <Badge variant="secondary">Draft: not shown on the pet&apos;s page yet</Badge> : null}
+        </h3>
         {preview ? <p className="line-clamp-2 text-sm">{preview}</p> : null}
         {entry.photos.length > 0 ? (
           <ul className="mt-1 flex flex-wrap gap-2" aria-label={`${entry.photos.length} photo${entry.photos.length === 1 ? "" : "s"}`}>
@@ -266,6 +301,19 @@ function TimelineRow({
       </div>
       {viewOnly ? null : (
         <div className="flex shrink-0 flex-wrap gap-2">
+          {entry.draft ? (
+            <Button
+              type="button"
+              size="sm"
+              aria-disabled={busy || undefined}
+              className={cn(busy && "opacity-50")}
+              aria-label={`Publish update: ${entry.title}`}
+              onClick={onPublish}
+            >
+              <FiCheck aria-hidden="true" />
+              Publish
+            </Button>
+          ) : null}
           <Button type="button" variant="outline" size="sm" id={buttonId(entry.id, "edit")} aria-label={`Edit update: ${entry.title}`} onClick={onEdit}>
             <FiEdit2 aria-hidden="true" />
             Edit

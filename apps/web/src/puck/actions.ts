@@ -13,21 +13,21 @@ import { fetchPluginBlockData } from './plugin-block-data'
 
 export type PetChoice = { id: number; name: string; note: string | null }
 
-/** Every pet, newest first, for the Pet spotlight's picker. Adopted and link-only pets are marked:
+/** Every pet, newest first, for the Pet spotlight's picker. Adopted, draft and link-only pets are marked:
  *  the block hides itself for them on the live page. */
 export async function listPetChoicesAction(): Promise<ActionResult<PetChoice[]>> {
   return run(async () => {
     await requirePermission('pages:view')
     const { db, t } = await getDatabase()
     const rows = await db
-      .select({ id: t.pets.id, name: t.pets.name, status: t.pets.status, unlisted: t.pets.unlisted })
+      .select({ id: t.pets.id, name: t.pets.name, status: t.pets.status, unlisted: t.pets.unlisted, draft: t.pets.draft })
       .from(t.pets)
       .orderBy(desc(t.pets.createdAt))
       .limit(500)
     return rows.map((row) => ({
       id: row.id,
       name: row.name,
-      note: row.status === 'adopted' ? 'adopted, hidden' : row.unlisted ? 'link only, hidden' : null,
+      note: row.status === 'adopted' ? 'adopted, hidden' : row.draft ? 'draft, hidden' : row.unlisted ? 'link only, hidden' : null,
     }))
   })
 }

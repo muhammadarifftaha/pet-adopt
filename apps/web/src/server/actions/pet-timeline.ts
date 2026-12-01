@@ -5,18 +5,18 @@
 import type { TimelineEntry } from '@/lib/pet-timeline'
 
 import { changedFields, quoted, recordActivity } from '../activity'
-import { addTimelineEntry, deleteTimelineEntry, getTimelineEntry, listTimeline, timelinePet, updateTimelineEntry } from '../pet-timeline'
+import { addTimelineEntry, deleteTimelineEntry, getTimelineEntry, listTimeline, publishTimelineEntry, timelinePet, updateTimelineEntry } from '../pet-timeline'
 import { assertId, run, UserError, type ActionResult } from '../result'
 import { requirePermission } from '../session'
 
 /** Fields compared for the log: what a person edits, not what is worked out from it. */
 const DERIVED = ['id', 'petId', 'photos', 'createdByName']
 
-/** Every entry of a pet, newest first. */
+/** Every entry of a pet, newest first, drafts included (the admin sees them with a Publish button). */
 export async function listPetTimelineAction(petId: number): Promise<ActionResult<TimelineEntry[]>> {
   return run(async () => {
     await requirePermission('pets:view')
-    return listTimeline(assertId(petId))
+    return listTimeline(assertId(petId), { includeDrafts: true })
   })
 }
 
@@ -56,6 +56,23 @@ export async function updatePetTimelineEntryAction(entryId: number, input: unkno
       fields: changedFields(before, after, DERIVED),
     })
     return after
+  })
+}
+
+/** Makes a draft entry live on the pet's page. */
+export async function publishPetTimelineEntryAction(entryId: number): Promise<ActionResult> {
+  return run(async () => {
+    const user = await requirePermission('pets:edit')
+    const { petId } = await publishTimelineEntry(assertId(entryId))
+    const pet = await timelinePet(petId)
+    await recordActivity({
+      actor: user,
+      action: 'pet.timeline-publish',
+      area: 'pets',
+      summary: `Published a timeline entry of the pet ${quoted(pet?.name)}`,
+      subject: { id: petId, label: pet?.name },
+      fields: ['draft'],
+    })
   })
 }
 

@@ -48,7 +48,7 @@ import { unwrapResult } from "@/lib/admin/unwrap-client";
 import { GOOD_WITH, SEXES, SIZES, SPECIES, STATUSES, TEMPERAMENTS } from "@/lib/options";
 import { cn } from "@/lib/utils";
 import { petFormSchema, type PetFormValues } from "@/lib/zod-schema/pet";
-import { listSpeciesOptionsAction, savePetAction } from "@/server/actions/pets";
+import { listSpeciesOptionsAction, publishPetAction, savePetAction } from "@/server/actions/pets";
 import type { Pet } from "@/server/types";
 
 // The pet form, for a new pet (pet = null) and for editing one. React Hook Form holds the values,
@@ -96,9 +96,27 @@ export function PetForm({
   const [saving, setSaving] = React.useState(false);
   const [saved, setSaved] = React.useState(false);
   const [general, setGeneral] = React.useState<string | null>(null);
+  const [publishing, setPublishing] = React.useState(false);
+  const [publishError, setPublishError] = React.useState<string | null>(null);
   const [summaryOpen, setSummaryOpen] = React.useState(false);
   const [focusTick, setFocusTick] = React.useState(0);
   const summaryRef = React.useRef<HTMLDivElement>(null);
+
+  // A draft pet (made by an agent, say) is hidden from visitors until someone publishes it here.
+  // Separate from Save: it changes nothing else, and unsaved edits stay in the form.
+  async function publishDraft() {
+    if (!pet || publishing) return;
+    setPublishing(true);
+    setPublishError(null);
+    const result = await callAction(publishPetAction(pet.id));
+    setPublishing(false);
+    if (!result.ok) {
+      setPublishError(result.error);
+      return;
+    }
+    void invalidatePets();
+    router.refresh();
+  }
 
   // Species suggestions for the field: the usual ones plus any the owners added.
   const { data: speciesInUse } = useSWR(SPECIES_CACHE_KEY, async () =>
@@ -368,6 +386,32 @@ export function PetForm({
               </h2>
             </CardHeader>
             <CardContent>
+              {pet?.draft && !viewOnly ? (
+                <div className="mb-4 flex flex-col gap-2 rounded-lg border bg-muted/40 p-3 text-sm">
+                  <p>
+                    <span className="font-medium">Draft.</span> Visitors cannot see this pet yet: it is not in the
+                    catalog, search or the sitemap, and its page is not found.
+                  </p>
+                  <Button
+                    type="button"
+                    aria-disabled={publishing || undefined}
+                    className={cn("self-start", publishing && "opacity-50")}
+                    onClick={() => void publishDraft()}
+                  >
+                    {publishing ? "Publishing…" : "Publish this pet"}
+                  </Button>
+                  {publishError ? (
+                    <p role="alert" className="text-destructive">
+                      {publishError}
+                    </p>
+                  ) : null}
+                </div>
+              ) : null}
+              {pet?.draft && viewOnly ? (
+                <p className="mb-4 text-sm">
+                  <span className="font-medium">Draft.</span> Visitors cannot see this pet yet.
+                </p>
+              ) : null}
               <FieldGroup>
                 <SelectField
                   control={control}

@@ -32,6 +32,8 @@ export type TimelineEntry = {
   photoIds: number[]
   /** The photos, resolved for drawing; a deleted or missing image is left out. */
   photos: TimelinePhoto[]
+  /** Hidden from visitors until a person publishes it (only the admin's list ever holds one). */
+  draft: boolean
   createdAt: string
   updatedAt: string
   createdByName: string | null

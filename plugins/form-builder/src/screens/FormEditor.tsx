@@ -21,7 +21,7 @@ import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import React, { useRef, useState, useTransition } from 'react'
 
-import { deleteFormAction, updateFormAction } from '../actions'
+import { deleteFormAction, publishFormAction, updateFormAction } from '../actions'
 import {
   FORM_FIELD_TYPES,
   FORM_LIMITS,
@@ -52,6 +52,8 @@ export type EditorForm = {
   fields: FormField[]
   settings: FormSettings
   isOpen: boolean
+  /** Hidden from visitors until a person publishes it. */
+  draft: boolean
   responses: number
 }
 
@@ -101,6 +103,7 @@ export function FormEditor({
   const [name, setName] = useState(form.name)
   const [description, setDescription] = useState(form.description ?? '')
   const [isOpen, setIsOpen] = useState(form.isOpen)
+  const [draft, setDraft] = useState(form.draft)
   const [drafts, setDrafts] = useState<Draft[]>(form.fields.map(toDraft))
   const [settings, setSettings] = useState<FormSettings>(form.settings)
   const [newType, setNewType] = useState<FormFieldType>('text')
@@ -247,6 +250,19 @@ export function FormEditor({
     })
   }
 
+  // Separate from Save: it changes nothing but the draft state, and edits not saved yet stay in the form.
+  function publish() {
+    if (pending) return
+    startTransition(async () => {
+      const result = await publishFormAction(form.id)
+      if (!result.ok) return fail({}, result.error)
+      setSummary(null)
+      setDraft(false)
+      setStatus(isOpen ? 'Published. Pages that show this form now draw it.' : 'Published. The form is still closed: switch on “Accepting responses” and save to open it.')
+      router.refresh()
+    })
+  }
+
   function confirmDelete() {
     startTransition(async () => {
       const result = await deleteFormAction(form.id)
@@ -282,6 +298,23 @@ export function FormEditor({
           </>
         ) : null}
       </div>
+
+      {draft && !readOnly ? (
+        <div className="flex flex-col gap-2 rounded-lg border bg-muted/40 p-4 text-sm">
+          <p>
+            <span className="font-medium">Draft.</span> Visitors cannot see this form yet: a page that holds it shows nothing, and it takes no answers.
+            Read it through, then publish it. Publishing does not open it; use “Accepting responses” for that.
+          </p>
+          <Button type="button" aria-disabled={pending || undefined} className="self-start" onClick={publish}>
+            {pending ? 'Publishing…' : 'Publish this form'}
+          </Button>
+        </div>
+      ) : null}
+      {draft && readOnly ? (
+        <p className="rounded-md border bg-muted px-3 py-2 text-sm">
+          <span className="font-medium">Draft.</span> Visitors cannot see this form yet.
+        </p>
+      ) : null}
 
       {summary && (
         <div ref={summaryRef} tabIndex={-1} role="alert" className="rounded-lg border border-destructive p-4 text-sm outline-none focus-visible:ring-3 focus-visible:ring-ring">

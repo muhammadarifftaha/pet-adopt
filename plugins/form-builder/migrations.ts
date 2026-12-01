@@ -11,4 +11,9 @@ export const migrations: ReadonlyArray<{ id: string; sqlite: string; pg: string 
     sqlite: "CREATE TABLE `plugin_form_builder_settings` (\n\t`id` integer PRIMARY KEY NOT NULL,\n\t`captcha_provider` text,\n\t`captcha_site_key` text,\n\t`captcha_secret_encrypted` text,\n\t`captcha_min_score` integer DEFAULT 50 NOT NULL,\n\t`captcha_enabled` integer DEFAULT false NOT NULL,\n\t`captcha_checked_at` integer,\n\t`updated_at` integer DEFAULT (cast(unixepoch('subsecond') * 1000 as integer)) NOT NULL\n);\n",
     pg: "CREATE TABLE \"plugin_form_builder_settings\" (\n\t\"id\" integer PRIMARY KEY NOT NULL,\n\t\"captcha_provider\" text,\n\t\"captcha_site_key\" text,\n\t\"captcha_secret_encrypted\" text,\n\t\"captcha_min_score\" integer DEFAULT 50 NOT NULL,\n\t\"captcha_enabled\" boolean DEFAULT false NOT NULL,\n\t\"captcha_checked_at\" timestamp with time zone,\n\t\"updated_at\" timestamp with time zone DEFAULT now() NOT NULL\n);\n",
   },
+  {
+    id: "0002_form_drafts",
+    sqlite: "ALTER TABLE `plugin_form_builder_forms` ADD `draft` integer DEFAULT false NOT NULL;",
+    pg: "ALTER TABLE \"plugin_form_builder_forms\" ADD COLUMN \"draft\" boolean DEFAULT false NOT NULL;",
+  },
 ]
