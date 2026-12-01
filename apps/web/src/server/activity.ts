@@ -19,10 +19,11 @@ import { isEqual } from 'es-toolkit'
 import { headers } from 'next/headers'
 
 import { getDatabase, type Db, type Schema } from '@/db/client'
-import { isActivityArea, type ActivityArea } from '@/lib/activity'
+import { isActivityArea, viaText, type ActivityArea } from '@/lib/activity'
 import { isDemo } from '@/lib/demo'
 
 import { getPageById } from './pages'
+import { currentAgentCall } from './agents/principal'
 import { logError, UserError } from './result'
 import { clientAddress } from './throttle'
 
@@ -56,6 +57,10 @@ export type ActivityEntry = {
   subjectLabel: string | null
   fields: string[] | null
   client: string | null
+  /** `agent:<key id>` when an AI assistant made the change for `actorId`, else null. */
+  via: string | null
+  /** The name its key had then (typed by the person; cleared when the account is deleted). */
+  viaLabel: string | null
 }
 
 const MAX_TEXT = 300
@@ -83,6 +88,8 @@ async function requestClient(): Promise<string | null> {
 export async function recordActivity(entry: ActivityInput): Promise<void> {
   try {
     const { db, t } = await getDatabase()
+    // A change made through an AI assistant's key says so, whoever's rights it used.
+    const call = currentAgentCall()
     const fields = entry.fields?.length ? [...new Set(entry.fields)].slice(0, 100).map((field) => clip(field, 100) as string) : null
     await db.insert(t.activityLog).values({
       actorId: entry.actor?.id ?? null,
@@ -95,6 +102,8 @@ export async function recordActivity(entry: ActivityInput): Promise<void> {
       subjectLabel: clip(entry.subject?.label),
       fields,
       client: entry.client !== undefined ? entry.client : await requestClient(),
+      via: call ? `agent:${call.key.id}` : null,
+      viaLabel: call ? clip(call.key.name, 60) : null,
     })
   } catch (error) {
     logError(error, `could not record activity (${entry.action})`)
@@ -220,12 +229,13 @@ export async function exportActivityCsv(
     .limit(EXPORT_LIMIT + 1)) as ActivityEntry[]
   const truncated = rows.length > EXPORT_LIMIT
   const kept = truncated ? rows.slice(0, EXPORT_LIMIT) : rows
-  const header = ['When (UTC)', 'Who', 'Role', 'User id', 'Area', 'Action', 'What happened', 'Item id', 'Item', 'Fields changed', 'Client address']
+  const header = ['When (UTC)', 'Who', 'Role', 'User id', 'Made through', 'Area', 'Action', 'What happened', 'Item id', 'Item', 'Fields changed', 'Client address']
   const lines = kept.map((row) => [
     row.at.toISOString(),
     row.actorName ?? '',
     row.actorRole ?? '',
     row.actorId ?? '',
+    viaText(row.via, row.viaLabel)?.replace(/^via an /, 'An ') ?? '',
     row.area,
     row.action,
     row.summary,
@@ -403,7 +413,8 @@ export async function anonymiseActivity(tx: Db, t: Schema, userId: string, curre
       .set({ summary: sql`replace(${t.activityLog.summary}, ${quoted(name)}, ${quoted(label)})` })
       .where(theirs)
   }
-  await tx.update(t.activityLog).set({ actorId: ghostId, actorName: label, client: null }).where(eq(t.activityLog.actorId, userId))
+  // Key names are text the person typed: they go with the person, though the entries stay.
+  await tx.update(t.activityLog).set({ actorId: ghostId, actorName: label, client: null, viaLabel: null }).where(eq(t.activityLog.actorId, userId))
   await tx.update(t.activityLog).set({ subjectId: ghostId, subjectLabel: label, client: null }).where(eq(t.activityLog.subjectId, userId))
   return { id: ghostId, label }
 }

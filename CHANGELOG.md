@@ -10,9 +10,13 @@ What changed in each release, newest first. The format follows [Keep a Changelog
 
 - **Draft pets, timeline updates and forms.** A draft is hidden from visitors until a person publishes it: a draft pet is left out of the catalogue, search, the sitemap, similar pets and the forms' pet choice, and its page is not found; a draft timeline update does not show on the pet's page; a draft form draws nothing and takes no answers. The admin marks each one **Draft** and has a **Publish** button. Nothing you add yourself is a draft; this is the groundwork for letting an AI assistant prepare content for you to review.
 
+### Changed
+
+- **Better Auth 1.7.21 to 1.7.29**, with its new `@better-auth/api-key` package. Groundwork for letting an AI assistant act for a person: keys are made on the Account page (the page itself comes later), only when the server sets `MCP_ENABLED=1`, and the activity log marks anything made through one "via an AI assistant". Nothing changes for a site that does not turn it on.
+
 ### Upgrading
 
-- Run `pnpm migrate` (a build does it for databases that need it): it adds a `draft` column to pets and timeline updates, and to the form builder's forms (`@pet-adopt/plugin-form-builder` needs its next release too).
+- Run `pnpm migrate` (a build does it for databases that need it): it adds a `draft` column to pets and timeline updates, and to the form builder's forms, a table for AI assistant keys, and two columns to the activity log (`@pet-adopt/plugin-form-builder` needs its next release too).
 
 ## 0.3.0 (30 Nov 2026)
 

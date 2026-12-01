@@ -18,6 +18,7 @@ import { cache } from 'react'
 import { getDatabase } from '@/db/client'
 
 import { getAuth } from './auth'
+import { revokeAgentKeys } from './agents/revoke'
 import { cancelPendingLinks } from './pending-links'
 import { logError, UserError, ValidationError } from './result'
 import { open, seal } from './secret-box'
@@ -97,6 +98,7 @@ export async function resetTwoFactor(userId: string): Promise<{ id: string; name
     await tx.delete(t.verifications).where(and(like(t.verifications.identifier, `${TRUSTED_DEVICE_PREFIX}%`), eq(t.verifications.value, userId)))
     // A recovery step, like a new password: an email change asked for before it stops working.
     await cancelPendingLinks(tx, t, userId, ['email-change'])
+    await revokeAgentKeys(tx, t, userId)
     return { id: user.id, name: user.name, email: user.email, role: asRole(user.role), wasEnabled: Boolean(user.enabled) }
   })
 }

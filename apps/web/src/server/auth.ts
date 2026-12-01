@@ -22,6 +22,7 @@ import { betterAuth } from 'better-auth'
 import { drizzleAdapter } from 'better-auth/adapters/drizzle'
 import { nextCookies } from 'better-auth/next-js'
 import { APIError } from 'better-auth/api'
+import { apiKey } from '@better-auth/api-key'
 import { genericOAuth, twoFactor, type GenericOAuthConfig } from 'better-auth/plugins'
 
 import { eq } from 'drizzle-orm'
@@ -204,6 +205,22 @@ function createAuth({ db, t, dialect }: Database, providers: GenericOAuthConfig[
         backupCodeOptions: { storeBackupCodes: 'encrypted', customBackupCodesGenerate: () => generateBackupCodes() },
         // 10 wrong codes in a row lock the code step for 15 minutes, across sign-in attempts.
         accountLockout: { enabled: true, maxFailedAttempts: 10, durationSeconds: 15 * 60 },
+      }),
+      // Keys for AI assistants (src/server/agents/keys.ts). Never a session: with
+      // `enableSessionForAPIKeys` on, a key would sign in as its person on every Better Auth endpoint,
+      // outside the assistant's ceiling. The plugin's own HTTP endpoints stay closed (the route's
+      // allowlist), its rate limits off (the site counts calls itself), and expiry is always given in
+      // seconds by the caller (the plugin's `defaultExpiresIn` is documented in days but used as seconds).
+      apiKey({
+        enableSessionForAPIKeys: false,
+        defaultPrefix: 'pa_',
+        defaultKeyLength: 48,
+        requireName: true,
+        maximumNameLength: 60,
+        enableMetadata: false,
+        startingCharactersConfig: { shouldStore: true, charactersLength: 8 },
+        keyExpiration: { defaultExpiresIn: null, minExpiresIn: 1, maxExpiresIn: 365 },
+        rateLimit: { enabled: false },
       }),
       // Last: it copies the cookies the other plugins set into Next's response.
       nextCookies(),

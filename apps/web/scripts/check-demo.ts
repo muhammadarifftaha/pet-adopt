@@ -525,6 +525,7 @@ begin('Locked actions')
   const email = await import('../src/server/actions/email')
   const emailTemplates = await import('../src/server/actions/email-templates')
   const media = await import('../src/server/actions/media')
+  const agents = await import('../src/server/actions/agents')
   // The Instagram feed plugin reaches the app through host(): load the app's services first.
   await import('../src/plugins/host')
   const instagram = await import('@pet-adopt/plugin-instagram-feed/actions')
@@ -551,6 +552,9 @@ begin('Locked actions')
     ['sendEmailTemplateTestAction', () => emailTemplates.sendEmailTemplateTestAction('test', {}, 'someone@example.com')],
     ['saveEmailSettingsAction', () => email.saveEmailSettingsAction({ host: '127.0.0.1' })],
     ['uploadMediaAction', () => media.uploadMediaAction(new FormData())],
+    // A key would act as every visitor at once: the one demo account is shared.
+    ['createAgentKeyAction', () => agents.createAgentKeyAction({ name: 'Laptop', password: 'x' })],
+    ['revokeAgentKeyAction', () => agents.revokeAgentKeyAction('some-key')],
     // A visitor's Meta app or token would put an account they chose on every visitor's pages.
     ['instagram saveAppKeysAction', () => instagram.saveAppKeysAction({ appId: '1234567890' })],
     ['instagram startAuthorizationAction', () => instagram.startAuthorizationAction()],

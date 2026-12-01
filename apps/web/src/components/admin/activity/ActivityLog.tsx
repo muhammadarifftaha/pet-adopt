@@ -6,7 +6,7 @@ import { FiDownload } from "react-icons/fi";
 import { Badge } from "@pet-adopt/ui/components/badge";
 import { Button } from "@pet-adopt/ui/components/button";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@pet-adopt/ui/components/table";
-import { ACTIVITY_AREA_LABELS, fieldLabel, isActivityArea } from "@/lib/activity";
+import { ACTIVITY_AREA_LABELS, fieldLabel, isActivityArea, viaText } from "@/lib/activity";
 import { exportActivityCsvAction } from "@/server/actions/activity";
 
 import type { ActivityFilterValues } from "./ActivityFilters";
@@ -24,6 +24,8 @@ export type ActivityRow = {
   summary: string;
   fields: string[] | null;
   client: string | null;
+  via?: string | null;
+  viaLabel?: string | null;
 };
 
 export function Time({ at }: { at: Date | string }) {
@@ -46,6 +48,7 @@ function Who({ row, meId }: { row: ActivityRow; meId: string }) {
     <span className="flex flex-wrap items-center gap-2">
       <span className="font-medium">{row.actorName ?? "Unknown"}</span>
       {row.actorId === meId ? <Badge variant="outline">You</Badge> : null}
+      {viaText(row.via, row.viaLabel) ? <span className="text-sm text-muted-foreground">{viaText(row.via, row.viaLabel)}</span> : null}
     </span>
   );
 }
