@@ -7,6 +7,7 @@
 //
 // Who may hold a key: admins, editors and developers (not the view-only audit role). What a key may do
 // is decided on every call (principal.ts and session.ts), so a key never outlives its person's rights.
+import { defaultKeyHasher } from '@better-auth/api-key'
 import { asRole } from '@pet-adopt/plugin-sdk'
 import { and, asc, eq } from 'drizzle-orm'
 
@@ -211,11 +212,15 @@ export async function verifyAgentKey(bearer: string): Promise<VerifiedKey | null
   // Off: stored keys verify as nothing, as if there were no such thing. A text that cannot be one of
   // our keys never reaches the plugin, which logs every key it refuses (a prober could fill the log).
   if (!isAgentAccessEnabled() || !bearer.startsWith(KEY_PREFIX) || bearer.length !== KEY_PREFIX.length + KEY_BODY_LENGTH || !/^[A-Za-z0-9]+$/.test(bearer.slice(KEY_PREFIX.length))) return null
+  const { db, t } = await getDatabase()
+  // A key nobody made never reaches the plugin: it logs every key it refuses, so a prober sending
+  // well-formed guesses could fill the server's log. The lookup is by the same hash the plugin stores.
+  const [known] = await db.select({ id: t.apikeys.id }).from(t.apikeys).where(eq(t.apikeys.key, await defaultKeyHasher(bearer))).limit(1)
+  if (!known) return null
   const auth = await getAuth()
   const result = await auth.api.verifyApiKey({ body: { key: bearer } }).catch(() => null)
   if (!result?.valid || !result.key) return null
   const keyId = result.key.id
-  const { db, t } = await getDatabase()
   const [row] = await db
     .select({ ...keyColumns(t), referenceId: t.apikeys.referenceId, enabled: t.apikeys.enabled })
     .from(t.apikeys)

@@ -5212,6 +5212,18 @@ await check('AI assistant keys: off unless the server turns them on; made with t
     const verified = await verifyAgentKey(made.key)
     ok(verified?.user.id === adminA.user.id && verified.user.signInMethod === 'agent' && verified.key.name === 'Laptop', 'a good key gives its person, as an agent')
     ok((await verifyAgentKey(made.key + 'x')) === null && (await verifyAgentKey('pa_' + 'a'.repeat(48))) === null && (await verifyAgentKey('not-a-key')) === null, 'a changed, made-up or foreign key gives nothing')
+    // A well-formed key nobody made is refused without a trace in the log (the plugin logs every key it refuses).
+    const logged: unknown[][] = []
+    const originals = { error: console.error, warn: console.warn, log: console.log }
+    console.error = (...args: unknown[]) => void logged.push(args)
+    console.warn = (...args: unknown[]) => void logged.push(args)
+    console.log = (...args: unknown[]) => void logged.push(args)
+    try {
+      for (let i = 0; i < 5; i++) await verifyAgentKey('pa_' + 'b'.repeat(47) + String(i))
+    } finally {
+      Object.assign(console, originals)
+    }
+    ok(logged.length === 0, `guessing keys leaves nothing in the server log: ${JSON.stringify(logged).slice(0, 160)}`)
     const [expired] = await rowsOf(editorA.user.id)
     await db.update(t.apikeys).set({ expiresAt: new Date(Date.now() - 1000) }).where(eq(t.apikeys.id, expired!.id))
     ok((await verifyAgentKey((await keyFor(editorA, 'Second')))) !== null, 'another key of the same person still works')
@@ -5539,13 +5551,54 @@ await check('the AI assistant endpoint: bare 404 for everything while off; while
     const refused = await rpc({ jsonrpc: '2.0', id: 3, method: 'tools/call', params: { name: 'site_create_pet_draft', arguments: { name: 'x' } } })
     ok(Boolean(refused.json.error), 'a tool that is not ticked does not exist for this key')
 
-    // Current era (2026): a real client, through the same pipeline.
-    const client = new Client({ name: 'check', version: '1' })
-    await client.connect(new StreamableHTTPClientTransport(new URL('http://localhost:3000/api/mcp'), { fetch: (input, init) => serveMcp(new Request(input as string, { ...init, headers: { ...Object.fromEntries(new Headers(init?.headers)), authorization: `Bearer ${key}`, origin: 'http://localhost:3000', 'x-forwarded-for': '192.0.2.81' } })) }))
-    ok(isEqual((await client.listTools()).tools.map((tool) => tool.name).sort(), [...look].sort()), 'a real client lists exactly the ticked tools')
-    const pets = await client.callTool({ name: 'site_list_pets', arguments: {} })
-    ok(!pets.isError && Array.isArray((pets.structuredContent as { pets?: unknown[] }).pets), 'and calls one')
-    await client.close()
+    // Two real clients through the same pipeline: the default one (the 2025-era handshake) and one that
+    // negotiates the 2026-07-28 revision, where every request names its method in a header.
+    type Captured = { headers: Record<string, string>; body: string }
+    let captured = null as Captured | null
+    const seen: string[] = []
+    const connect = async (options: ConstructorParameters<typeof Client>[1]) => {
+      const client = new Client({ name: 'check', version: '1' }, options)
+      await client.connect(
+        new StreamableHTTPClientTransport(new URL('http://localhost:3000/api/mcp'), {
+          fetch: async (input, init) => {
+            const headers = { ...Object.fromEntries(new Headers(init?.headers)), authorization: `Bearer ${key}`, origin: 'http://localhost:3000', 'x-forwarded-for': '192.0.2.81' }
+            seen.push(`${init?.method ?? 'GET'} ${typeof init?.body === 'string' ? init.body.slice(0, 40) : typeof init?.body} [${Object.keys(headers).filter((h) => h.startsWith('mcp')).join(',')}]`)
+            if (typeof init?.body === 'string' && init.body.includes('"tools/call"')) captured = { headers, body: init.body }
+            return serveMcp(new Request(input as string, { ...init, headers }))
+          },
+        }),
+      )
+      return client
+    }
+    const legacyClient = await connect(undefined)
+    ok(isEqual((await legacyClient.listTools()).tools.map((tool) => tool.name).sort(), [...look].sort()), 'a 2025-era client lists exactly the ticked tools')
+    const legacyPets = await legacyClient.callTool({ name: 'site_list_pets', arguments: {} })
+    ok(!legacyPets.isError && Array.isArray((legacyPets.structuredContent as { pets?: unknown[] }).pets), 'and calls one')
+    await legacyClient.close()
+    ok(captured !== null && !(captured as Captured).headers['mcp-method'], 'the default client used the 2025-era handshake (no method header)')
+
+    captured = null
+    seen.length = 0
+    const modernClient = await connect({ versionNegotiation: { mode: { pin: '2026-07-28' } } })
+    ok(isEqual((await modernClient.listTools()).tools.map((tool) => tool.name).sort(), [...look].sort()), `a 2026-era client lists exactly the ticked tools: ${seen.join(' | ')}`)
+    const modernPets = await modernClient.callTool({ name: 'site_list_pets', arguments: {} })
+    ok(!modernPets.isError && Array.isArray((modernPets.structuredContent as { pets?: unknown[] }).pets), 'and calls one')
+    const got = captured as Captured | null
+    ok(got !== null && Boolean(got.headers['mcp-method']), `the 2026-era client names the method in a header; it sent: ${seen.join(' | ')}`)
+    // A header that disagrees with the body is refused (the package's own check, -32020, HTTP 400): the
+    // header must never decide what is run.
+    if (got) {
+      const replay = (headers: Record<string, string>) => serveMcp(new Request('http://localhost:3000/api/mcp', { method: 'POST', headers, body: got.body }))
+      ok((await replay(got.headers)).status === 200, 'the same request, unchanged, is served')
+      const wrongMethod = await replay({ ...got.headers, 'mcp-method': 'tools/list' })
+      const wrongText = await wrongMethod.text()
+      ok(wrongMethod.status === 400 && /-32020/.test(wrongText), `a method header that disagrees with the body is refused with -32020: ${wrongMethod.status} ${wrongText.slice(0, 120)}`)
+      if (got.headers['mcp-name']) {
+        const wrongName = await replay({ ...got.headers, 'mcp-name': 'site_get_pet' })
+        ok(wrongName.status === 400, `a name header that disagrees with the body is refused: ${wrongName.status}`)
+      }
+    }
+    await modernClient.close()
   } finally {
     setAgentSwitchForChecks(null)
   }
