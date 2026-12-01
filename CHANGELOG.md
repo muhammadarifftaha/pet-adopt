@@ -4,7 +4,9 @@ What changed in each release, newest first. The format follows [Keep a Changelog
 
 **Versions:** the project is below 1.0, so a minor version (0.2.0) may need action from you when you update, and a patch version (0.1.1) never does. Anything that needs action is listed under **Upgrading** in that release. Each release is a git tag (`v0.1.0`), and the npm packages carry the same version number. To update a site, see [Updating](https://pet-adopt.dev/docs/developers/deployment/backups-and-updates#updating) in the deployment guide.
 
-## Unreleased
+## 0.4.1 (1 Dec 2026)
+
+A fix for sites on serverless hosts, where the Country picker could not load. Nothing to do when you update.
 
 ### Fixed
 
