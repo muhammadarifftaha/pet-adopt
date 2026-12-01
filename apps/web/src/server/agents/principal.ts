@@ -53,6 +53,11 @@ export function runAsAgent<T>(call: AgentCall, fn: () => Promise<T>): Promise<T>
   return store().run(call, fn)
 }
 
+/** How an agent's change is marked in the activity log and the page history: `agent:<key id>`, or null for a person. */
+export function agentVia(call: AgentCall | null = currentAgentCall()): string | null {
+  return call ? `agent:${call.key.id}` : null
+}
+
 /** The current agent call, or null for everything else (a person's own session, a script). */
 export function currentAgentCall(): AgentCall | null {
   return store().getStore() ?? null

@@ -147,7 +147,7 @@ function VersionBadges({ number, draftNumber, liveNumber }: { number: number; dr
 /** "Published, 3 Dec 2026, 10:04 by Siti" / "Restored from version 2, ...". */
 function describe(v: PageVersionSummary, when: (value: Date | string) => string) {
   const what = v.restoredFrom ? `Restored from version ${v.restoredFrom}` : v.kind === "published" ? "Published" : "Not published";
-  return `${what}, ${when(v.updatedAt)}${v.createdBy ? ` by ${v.createdBy}` : ""}`;
+  return `${what}, ${when(v.updatedAt)}${v.createdBy ? ` by ${v.createdBy}` : ""}${v.viaAssistant ? " via an AI assistant" : ""}`;
 }
 
 function VersionDialog({

@@ -110,6 +110,8 @@ export type PageVersionSummary = {
   restoredFrom: number | null
   /** Name of the person who saved it last, or null when that account was deleted. */
   createdBy: string | null
+  /** True when an AI assistant saved it (for the person named in `createdBy`). */
+  viaAssistant: boolean
 }
 
 export type Page = {

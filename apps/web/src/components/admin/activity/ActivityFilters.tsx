@@ -36,8 +36,11 @@ function dayStart(day: string, timeZone: string | null, next = false): string | 
 export function ActivityFilters({
   values,
   actors,
+  showAssistants = false,
 }: {
   values: ActivityFilterValues;
+  /** Offer the "AI assistants" area: only while AI assistants are switched on (or the filter already uses it). */
+  showAssistants?: boolean;
   /** Everyone with entries; empty when the viewer only sees their own. */
   actors: Array<{ id: string; name: string }>;
 }) {
@@ -65,7 +68,7 @@ export function ActivityFilters({
     startTransition(() => router.push(params.size ? `${pathname}?${params}` : pathname));
   }
 
-  const areaItems = [{ value: null, label: "All areas" }, ...ACTIVITY_AREAS.map((area) => ({ value: area as string | null, label: ACTIVITY_AREA_LABELS[area] }))];
+  const areaItems = [{ value: null, label: "All areas" }, ...ACTIVITY_AREAS.filter((area) => area !== "agents" || showAssistants || values.area === "agents").map((area) => ({ value: area as string | null, label: ACTIVITY_AREA_LABELS[area] }))];
   const actorItems = [{ value: null, label: "Everyone" }, ...actors.map((actor) => ({ value: actor.id as string | null, label: actor.name }))];
   const filtered = Boolean(values.area || values.actor || values.from || values.to);
 
