@@ -20,6 +20,7 @@ description: Common problems after a deploy, what this guide does not cover, and
 | The last admin lost their two-factor device | `pnpm --filter @pet-adopt/web admin:reset-2fa <email>` on the server |
 | The build fails at "migrate" | The build machine cannot reach the database. See [step 5](./index.mdx#5-build) |
 | Every visitor shares one set of sign-in limits, or the log says `Sign-in throttling cannot tell clients apart` | The client address settings do not match your proxy. See [Check the client address](./reverse-proxy.mdx#check-the-client-address) |
+| Every admin screen shows "Loading…" for a second or more, while the public pages are quick | The server and the database are in different regions. See [step 3](./index.mdx#3-choose-the-database). On Vercel, the second part of a response's `x-vercel-id` header (`sin1::iad1::…`) is the region the server ran in |
 | A saved change shows on some visits and not others, for up to a minute | Several servers, or a CDN, each keep their own copy of the page. See [More than one server](./backups-and-updates.mdx#more-than-one-server) and [Page caching](./reverse-proxy.mdx#page-caching) |
 
 The two recovery commands talk to the database in `apps/web/.env` directly, so run them where the site's `DATABASE_URL` works. `admin:reset-password` also signs the account out everywhere and lifts its sign-in lockout. `admin:reset-2fa` leaves the password as it is; if the person's role must use two-factor, they set it up again at once.
@@ -29,7 +30,7 @@ Errors are written to the server's log only. Point your host's log collection or
 ## What this guide does not cover
 
 - **A container image.** The project does not ship a `Dockerfile` yet. The steps work inside one: build with `SKIP_BUILD_MIGRATE=1`, run `pnpm migrate` when the container starts, and pass the settings as environment variables.
-- **Managed platforms.** The site runs anywhere that runs a Next.js server with a database and S3-compatible storage. On Vercel, preview builds skip migrations and are never indexed by search engines.
+- **Managed platforms.** The site runs anywhere that runs a Next.js server with a database and S3-compatible storage. On Vercel, preview builds skip migrations and are never indexed by search engines, and the project's Function Region should be the one nearest the database (see [step 3](./index.mdx#3-choose-the-database)).
 - **Tuning** the database or the proxy beyond the settings named here.
 
 ## What has been tested
