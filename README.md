@@ -217,6 +217,7 @@ The builder:
 
 | Group | Blocks |
 | --- | --- |
+| Basics | Heading, Rich text, Image, Button, Quote, Callout box, Map, and Columns (2 to 4 columns that hold other blocks) |
 | Headers and text | Hero banner, Text, Image + text, Features with icons, Call to action |
 | Pets | Pet catalogue, Pet grid, Pet spotlight |
 | Media | Image grid, Image carousel, Video (YouTube, Vimeo) |
@@ -225,7 +226,9 @@ The builder:
 | Layout | Spacer, Divider |
 | Plugins | Blocks that plugins add: **Form** (form builder) and **Instagram feed** |
 
-Every block except Spacer has a **Padding** option for the space above and below it.
+Every block except Spacer has a **Padding** option for the space above and below it. Longer texts in blocks can be formatted: bold, italic, underline, lists and links.
+
+The **Pet catalogue** block can hide its filters, all together or one by one. Hiding a filter only removes its control: a link such as `/pets?species=cat` still filters.
 
 **The homepage and the Pets page** are pages too. Edit them like any other. Until you publish your own, they show a built-in layout.
 
@@ -238,7 +241,7 @@ Every block except Spacer has a **Padding** option for the space above and below
   - **Pet health** and **Pet personality.**
   - **Pet timeline:** dated updates (a title, text and photos) that the team posts from the pet's screen in the admin.
   - **More pets like this:** the same species first, then the same area.
-- **Ordinary blocks:** a few of the usual ones are also available.
+- **Ordinary blocks:** the Basics and a few of the usual ones are also available.
 - **Preview:** in the builder, **Preview with** picks which pet to show while designing.
 
 ### Forms

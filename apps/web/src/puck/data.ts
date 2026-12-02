@@ -9,16 +9,60 @@ const TRANSIENT_PROPS = ['pets', 'spotlight', 'profiles', 'catalog', 'headingLev
 
 /** A saved layout is a few kilobytes. Anything near this size is a mistake or an attack. */
 const MAX_BYTES = 1_000_000
-const MAX_DEPTH = 30
+// How deep the JSON may go. A block inside a column, holding a list option whose rows hold rich text
+// with lists inside lists, is deeper than 30 levels; nothing honest comes near 60.
+const MAX_DEPTH = 60
 
 const isObject = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value)
 
 type Block = Data['content'][number]
+type Props = Record<string, unknown>
+
+// ---- Blocks inside blocks ------------------------------------------------------------------------
+// A block can hold other blocks (the Columns block: each column is a "slot", an array of blocks kept
+// in the block's own options). So everything that looks at "every block of the page" has to look
+// inside too. A nested block is recognised by its shape, `{ type: string, props: object }` sitting
+// in an array: the rows of a list option and the parts of a rich-text document also sit in arrays,
+// but neither has `props`, so they are never mistaken for blocks.
+
+const isNestedBlock = (value: unknown): value is Block => isObject(value) && typeof value.type === 'string' && isObject(value.props)
+
+/**
+ * `value` (one option of a block, or something inside it) with every block found in it replaced by
+ * `each(block)`. Rows of list options and grouped options are looked into, since a slot may sit
+ * there. Returns the SAME value when it holds no block, so layouts without slots come out as before.
+ */
+function mapNestedBlocks(value: unknown, each: (block: Block) => Block, depth = 0): unknown {
+  if (depth > MAX_DEPTH) return value
+  if (Array.isArray(value)) {
+    let changed = false
+    const out = value.map((item) => {
+      const next = isNestedBlock(item) ? each(item) : mapNestedBlocks(item, each, depth + 1)
+      if (next !== item) changed = true
+      return next
+    })
+    return changed ? out : value
+  }
+  if (isObject(value)) {
+    // A block that is not in an array is not in a slot: an option that merely looks like one.
+    let changed = false
+    const out: Props = {}
+    for (const [key, item] of Object.entries(value)) {
+      const next = mapNestedBlocks(item, each, depth + 1)
+      if (next !== item) changed = true
+      out[key] = next
+    }
+    return changed ? out : value
+  }
+  return value
+}
 
 function stripBlock(item: Block): Block {
-  const props = { ...(item.props as Record<string, unknown>) }
+  const props = { ...(item.props as Props) }
   for (const key of TRANSIENT_PROPS) delete props[key]
+  // Blocks inside this one (in its slots, at any depth) carry render-only props of their own.
+  for (const [key, value] of Object.entries(props)) props[key] = mapNestedBlocks(value, stripBlock)
   return { ...item, props } as Block
 }
 
@@ -26,6 +70,9 @@ function stripBlock(item: Block): Block {
 const NEEDS_DATA = new Set(pluginBlocks.filter((block) => block.needsData).map((block) => block.name))
 /** Plugin blocks that draw a heading whenever they have data, even with a blank heading option (the Form block). */
 const HEADING_FROM_DATA = new Set(pluginBlocks.filter((block) => block.headingFromData).map((block) => block.name))
+
+/** The Heading block (src/puck/primitives.tsx) set to "Sub-heading". */
+const isSubHeading = (item: Block) => item.type === 'Heading' && (item.props as Props).rank === 'sub'
 
 /** Whether a block will show a main heading (after its live data has been resolved). */
 function showsHeading(item: Block): boolean {
@@ -35,6 +82,8 @@ function showsHeading(item: Block): boolean {
   if (item.type === 'PetSummary') return true
   // A pet block that has nothing to show for this pet (resolveData sets `empty`) draws no heading.
   if (props.empty === true) return false
+  // The Heading block as a sub-heading sits under the heading before it: never the page's heading.
+  if (isSubHeading(item)) return false
   const hasData = props.pluginData !== null && props.pluginData !== undefined
   // A plugin block whose heading falls back to its data (the Form block: the form's name) shows one
   // whenever the data is there.
@@ -44,22 +93,54 @@ function showsHeading(item: Block): boolean {
   return typeof props.heading === 'string' && props.heading.trim() !== ''
 }
 
+/** The Columns block (src/puck/primitives.tsx): its slots, in the order they are drawn. */
+const COLUMNS_BLOCK = 'Columns'
+const COLUMN_SLOTS = ['column1', 'column2', 'column3', 'column4']
+/** How many of its columns a Columns block draws: 2, 3 or 4; anything else reads as 2. */
+const columnCount = (props: Props) => (props.count === 3 || props.count === 4 ? props.count : 2)
+
 /**
- * Gives every top-level block a `headingLevel` for the live page: the first block that shows a
- * heading gets 1 (the page's only <h1>), every other block 2 (its heading is an <h2>, its item
- * headings <h3>). Size comes from CSS classes, not tags, so this changes structure, never looks.
+ * Gives every block a `headingLevel` for the live page: the first block that shows a heading gets 1
+ * (the page's only <h1>), every other block 2 (its heading is an <h2>, its item headings <h3>). Size
+ * comes from CSS classes, not tags, so this changes structure, never looks.
+ * Blocks are taken in the order a visitor meets them: a block first, then the blocks inside it
+ * (column 1 before column 2), then the next block. So a heading inside a column can be the page's
+ * heading, and there is still only one. Columns a Columns block does not draw (beyond its count) are
+ * skipped: a heading nobody sees must not take the <h1>.
+ * A Heading block set to "Sub-heading" never takes the <h1>; its `headingLevel` is one below the
+ * last main heading before it, so the outline never skips a level: 2 (an <h2>) under the page's
+ * <h1>, or when no heading came before and the page's hidden <h1> stands above it; 3 (an <h3>)
+ * under an <h2>. Like every block's, it is the level of the block's own heading, so 1 still means
+ * "the page's only <h1>" and nothing else.
  * `hasH1` is false when no block has a heading, so the page can add a hidden <h1> with its title.
  */
 export function assignHeadingLevels(data: Data): { data: Data; hasH1: boolean } {
   let hasH1 = false
-  const content = (data.content ?? []).map((item) => {
-    const level = !hasH1 && showsHeading(item) ? 1 : 2
-    if (level === 1) hasH1 = true
-    return { ...item, props: { ...(item.props as Record<string, unknown>), headingLevel: level } } as Block
-  })
+  let lastMain: 1 | 2 = 1
+  const level = (item: Block): Block => {
+    const own = !hasH1 && showsHeading(item) ? 1 : 2
+    if (own === 1) hasH1 = true
+    // Set before the blocks inside are walked: a sub-heading in a column follows the heading of the
+    // block that holds it, or one earlier in its column.
+    if (showsHeading(item)) lastMain = own
+    const props: Props = { ...(item.props as Props) }
+    // Columns are walked in their drawn order; any other block's options in name order, so the
+    // answer does not depend on the order a database happens to keep an object's keys in.
+    const hidden = item.type === COLUMNS_BLOCK ? COLUMN_SLOTS.slice(columnCount(props)) : []
+    const keys = item.type === COLUMNS_BLOCK ? COLUMN_SLOTS : Object.keys(props).sort()
+    for (const key of keys) {
+      // Render-only data (a block's pets, a plugin's loaded data) is not part of the layout.
+      if (!(key in props) || hidden.includes(key) || TRANSIENT_PROPS.includes(key)) continue
+      props[key] = mapNestedBlocks(props[key], level)
+    }
+    props.headingLevel = isSubHeading(item) ? lastMain + 1 : own
+    return { ...item, props } as Block
+  }
+  const content = (data.content ?? []).map(level)
   return { data: { ...data, content } as Data, hasH1 }
 }
 
+/** The layout without the render-only props, on every block: the content, the zones, and blocks inside blocks. */
 export function stripTransient(data: Data): Data {
   const zones = isObject(data.zones)
     ? Object.fromEntries(

@@ -2,11 +2,13 @@
 // block sets offer it, its options (type, choices, limits) and its default options. Generated from the
 // same configs the page builder uses, so it can never drift from what a page accepts.
 //
+// Rich text is explained too: a plain string, or the small document the builder's field writes.
 // Pickers are explained, never run: an image is `{ id, url, alt }` (from site_get_media), a pet is a pet
 // id (from site_list_pets). A plugin block's `choice` option says to choose it in the page builder.
 import { z } from 'zod'
 
 import { pickerKindOf } from '@/puck/picker-kind'
+import { BLOCK_RICH_TEXT_MAX_CHARS } from '@/puck/rich-text-value'
 
 import { defineTool } from '../tool'
 
@@ -15,6 +17,7 @@ type FieldDescription = {
   label?: string
   /** For a choice: the values to send. */
   options?: Array<{ value: string | number | boolean | null; label: string }>
+  /** For a number: its limits. For rich text, `max` is the visible characters allowed. */
   min?: number
   max?: number
   step?: number
@@ -41,6 +44,9 @@ type PuckField = {
   max?: number
   step?: number
   plainValue?: boolean
+  /** A rich-text option (src/puck/rich-text-field.tsx), and the visible characters it may hold. */
+  richText?: boolean
+  maxChars?: number
   arrayFields?: Record<string, PuckField>
   objectFields?: Record<string, PuckField>
 }
@@ -73,6 +79,20 @@ export function describeField(field: PuckField): FieldDescription {
       return { type: 'slot', ...base, note: 'Holds other blocks: an array of { type, props } objects.' }
     case 'custom':
     case 'external': {
+      if (field.richText) {
+        const max = typeof field.maxChars === 'number' && field.maxChars > 0 ? field.maxChars : BLOCK_RICH_TEXT_MAX_CHARS
+        return {
+          type: 'richText',
+          ...base,
+          max,
+          note:
+            'Text with simple formatting. Send either a plain string (a blank line between paragraphs), or a document: ' +
+            '{ "type": "doc", "content": [ … ] } whose content is paragraphs ({ "type": "paragraph", "content": [{ "type": "text", "text": "…", "marks": [ … ] }] }) and lists ' +
+            '({ "type": "bulletList" | "orderedList", "content": [{ "type": "listItem", "content": [ a paragraph first, then paragraphs or lists ] }] }). ' +
+            'Marks: { "type": "bold" }, { "type": "italic" }, { "type": "underline" }, { "type": "link", "attrs": { "href": "/a-page-on-this-site or https://…" } }. ' +
+            `At most ${max} visible characters. A document with anything else in it is refused, and nothing is saved.`,
+        }
+      }
       const picker = pickerKindOf(field)
       if (picker === 'media') return { type: 'image', ...base, note: 'An image from the media library: { "id": 12, "url": "/media/…", "alt": "…" }. Get it from site_get_media or site_list_media.' }
       if (picker === 'pet') return { type: 'pet', ...base, note: 'A pet id (a number). Get it from site_list_pets. A draft pet stays hidden on the site until a person publishes it.' }

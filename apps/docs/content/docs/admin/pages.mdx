@@ -76,6 +76,8 @@ Every page should have exactly one main heading (`h1`), which screen readers and
 - **The first block that shows a heading** gets the page's main heading. Every later block heading is one level below it, and headings inside a block (card titles, questions) one level below that.
 - **A page with no heading at all** gets a hidden main heading with the page's title, for screen readers.
 - **Heading size** (on blocks that have it) changes only how big the heading looks: **Normal** or **Display (very large)**. It never changes the structure.
+- **Blocks inside Columns count too,** read column by column: the first heading in column 1 comes before anything in column 2.
+- **The Heading block** follows the same rule as a **Section heading**. As a **Sub-heading** it is always one level below a section heading and never the page's main heading.
 
 So you never need to pick heading levels: put the block that introduces the page first.
 
@@ -87,7 +89,25 @@ So you never need to pick heading levels: put the block that introduces the page
 - **Heading size:** Normal or Display (very large).
 - **Button style:** Solid, Outline or Dark. **Button width:** Fit the text or Full width.
 
-**Links** typed into blocks can be a path on the site (`/pets`), a full `http://` or `https://` address, `mailto:` or `tel:`. Anything else, such as a `javascript:` address, is dropped and the link goes nowhere.
+### Formatted text
+
+Longer texts in blocks have a small toolbar above them: **bold**, **italic**, **underline**, **bulleted** and **numbered lists**, and **links**. Press Enter for a new paragraph. The usual keys work too, with Control on Windows and Linux or Command on a Mac:
+
+| Keys | Does |
+| --- | --- |
+| Control or Command + B, I, U | Bold, italic, underline |
+| Control or Command + Shift + 8 | Bulleted list |
+| Control or Command + Shift + 7 | Numbered list |
+| Control or Command + K | Add or edit a link |
+| Control or Command + Z, and with Shift | Undo and redo typing |
+
+- **Where:** the text of the Text, Image + text, Call to action, Rich text and Callout box blocks; FAQ answers; the text of each step, point and way to help (Adoption steps, Features with icons, Ways to help); every block's **Intro**; and the Cost table's note. Headings, captions, labels, the Hero banner's subheading, quotes, a team member's line and the payment details stay plain text.
+- **Links** in formatted text go to a path on the site (`/pets`) or a full `http://` or `https://` address. Select words and press **Add link** to turn them into a link: it asks for the address. With nothing selected it also asks for the text the link should show. With the cursor in a link, the button reads **Edit link** and changes its address or removes it. Any other kind of address is refused.
+- **Length:** up to 10,000 characters for each text (2,000 in a Callout box). The count is shown under the field. Over the limit, the field says by how much and your latest changes are not kept until the text is shorter.
+- **Text written before formatting existed is kept exactly as it was.** Opening or publishing a page does not change it, and it looks the same to visitors. The first time someone edits one of those texts, that text is saved in the new form, with each paragraph kept as a paragraph. Nothing needs converting.
+- **Undo while typing:** with the cursor in a formatted text, Control or Command with Z undoes typing in that text. Anywhere else it undoes the last change to the page.
+
+**Links** typed into blocks' link options can be a path on the site (`/pets`), a full `http://` or `https://` address, `mailto:` or `tel:`. Anything else, such as a `javascript:` address, is dropped and the link goes nowhere.
 
 **WhatsApp buttons** in blocks use the number and message from **Site settings → Contact**. In the message, `{pet}` becomes the pet's name where there is one.
 
@@ -129,11 +149,30 @@ The page with the address `home`, shown at `/`. If you unpublish it, the site sh
 
 Shown at `/pets`: the catalogue, inside a layout you can edit. Its built-in layout is just one **Pet catalogue** block. Add blocks around the catalogue (a banner above it, a FAQ below), and keep the catalogue on the page. If you unpublish it, `/pets` shows the built-in catalogue.
 
+#### Choosing which filters visitors see
+
+The Pet catalogue block has two options for its filters:
+
+- **Filters:** **Show** or **Hide** the whole filter form.
+- **Filters shown:** a **Show** or **Hide** choice for each filter: Species, Age, Sex, Size, Status and Location. A filter is shown unless you set it to **Hide**, so a page saved before this option existed keeps all six. These are only read while **Filters** is set to Show. With all six hidden, no form is drawn.
+
+**Hiding a filter only removes its control. It does not switch the filter off.** A link such as `/pets?species=cat` still shows only cats, whether you hid Species alone or the whole form, so links you shared earlier keep working. When a visitor arrives by such a link and then uses the filters that are shown, the hidden one stays applied; **Reset** clears everything. The paging links keep it too.
+
+When a link's filters match no pets and there is no form to change them with, the catalogue says "No pets match this search" with a link to see all pets.
+
+#### How the filters behave for visitors
+
+On the Pets page, choosing from a dropdown updates the list at once, and typing in **Location** updates it a moment after the last key. The page is not loaded again: only the list changes, and a search the visitor has already seen in that visit comes back at once. Each search is in the address (`/pets?species=cat&page=2`), so it can be shared or bookmarked, and the browser's Back button steps through the searches. Screen readers hear the result ("12 pets") after each change.
+
+In a browser without JavaScript the same form works with its **Apply** button, and the paging links are ordinary links. Addresses are the same either way.
+
+A Pet catalogue block placed on any other page stays the plain form, which sends the visitor to the Pets page. In the page builder and its preview the catalogue shows the first page with no filters and changes nothing.
+
 ### The Pet page template
 
 **Pages → Pet page** is one layout that draws **every** pet's page at `/pets/<pet>`. There is no page per pet: change the template, and every pet's page changes.
 
-- It has its own set of blocks (see [Pet page template blocks](#pet-page-template-blocks)): the pet blocks, a few ordinary blocks (Text, Adoption steps, FAQ, Cost table, Call to action), Spacer and Divider, and plugin blocks that allow it, such as **Form**.
+- It has its own set of blocks (see [Pet page template blocks](#pet-page-template-blocks)): the pet blocks, the [Basics](#basics), a few ordinary blocks (Text, Adoption steps, FAQ, Cost table, Call to action), Spacer and Divider, and plugin blocks that allow it, such as **Form**.
 - **Preview with** (at the top of the right sidebar) picks which pet the builder shows while you design, including link-only and adopted pets. **View live** then opens that pet's page.
 - It has no address of its own. Each pet's title, search description and share image come from the pet (its **Search and sharing** tab), so the settings screen hides those fields.
 - Above the blocks, every pet's page has a "← All pets" link and, for pending and adopted pets, an automatic notice (see [Statuses](./pets.mdx#statuses)).
@@ -143,13 +182,53 @@ Shown at `/pets`: the catalogue, inside a layout you can edit. Its built-in layo
 
 The page builder groups blocks the way this list does. Every block also has **Padding**.
 
+### Basics
+
+Small blocks that each do one thing. Use them alone, or put several in **Columns** to build a section of your own. They are offered on every page and in the Pet page template.
+
+| Block | Main options |
+| --- | --- |
+| **Heading** | The heading; **Size**: Small, Medium, Large or Display (very large), which changes only how it looks; **Kind**: Section heading or Sub-heading (a sub-heading belongs to the section heading above it, see [Headings](#headings)); alignment: Left, Center or Right |
+| **Rich text** | [Formatted text](#formatted-text); alignment: Left or Center; width: Normal, Narrow or Wide |
+| **Image** | One image from the media library; alt text (blank uses the image's own); an optional caption under it; width: Full, Wide, Medium or Small; alignment: Left, Center or Right; corners: Rounded or Sharp; an optional link opened when the image is chosen |
+| **Button** | Button text; whether it opens **a link** or **WhatsApp**; the link; style: Solid, Outline or Dark; width: Fit the text or Full width; alignment: Left, Center or Right |
+| **Quote** | The quote (a blank line starts a new paragraph), who said it, and a detail after the name (such as "Adopted Mochi"), both optional; alignment: Left or Center |
+| **Callout box** | A note that stands out from the text around it: an optional bold first line, [formatted text](#formatted-text), a look (Tinted, Outlined or Dark) and an optional icon |
+| **Map** | A Google Maps embed link, what the map shows (for screen readers; blank reads "Map"), and height: Short, Medium or Tall |
+| **Columns** | 2, 3 or 4 columns that hold other blocks; see [Columns](#columns) |
+
+A few things to know:
+
+- **An empty block draws nothing on the site.** A Heading with no text, an Image with no image, a Map with no link: in the builder each shows a short hint instead.
+- **Button:** a link button with no text is not drawn. A WhatsApp button with no text reads "Chat on WhatsApp", and is not drawn while Site settings has no WhatsApp number.
+- **Image:** when the image is a link and has no alt text, the caption is used as the link's name.
+- **Callout box:** the bold first line is not a heading, so it never takes the page's main heading.
+- **Map:** in Google Maps, choose **Share → Embed a map → Copy HTML** and paste what you copied. The whole snippet or just its `src` address both work. Only Google Maps embed links are accepted: a street address or a link from the address bar draws nothing.
+
+#### Columns
+
+Drag blocks into each column. A column can hold any block except another Columns block, and any number of them, one under another. A block inside a column fills the column's width.
+
+| Option | Choices |
+| --- | --- |
+| **Columns** | 2, 3 or 4 |
+| **Widths** | Equal, Wide left or Wide right. Used with two columns only |
+| **Gap between columns** | Small, Medium or Large |
+| **Line up** | At the top or In the middle |
+| **On small screens** | **One under another** or **Stay side by side (at most 2 across on phones)** |
+
+- **On small screens,** with **One under another**: two and three columns become one below 800 px. Four columns become two below 1024 px and one below 600 px. So in the builder's Tablet view a three-column row shows one column and a four-column row two. Columns stack in order: column 1 first.
+- **Stay side by side** keeps two columns next to each other at every width. Three or four columns stay side by side down to 480 px; on a narrower screen, such as the builder's Phone view, they show two across, so nothing gets too narrow to read. Check the Phone view before publishing.
+- **Lowering the number of columns deletes nothing.** The blocks of each removed column move to the end of the last column that is left.
+- **An empty column** is a drop area in the builder and empty space on the site.
+
 ### Sections
 
 | Block | Main options |
 | --- | --- |
 | **Hero banner** | Heading, subheading, background image, button text and link, WhatsApp button (show or hide), alignment, height (Medium or Tall), layout (text over the image, or image above the text), heading size, button style |
-| **Text** | Heading, text (a blank line starts a new paragraph), alignment, background |
-| **Image + text** | Image and image side, heading and heading size, a bold line under the heading, text, button text and link, button style and width, photo width (Half or Wide), one photo or two stacked (such as before and after) with a label on each, background |
+| **Text** | Heading, [formatted text](#formatted-text), alignment, background |
+| **Image + text** | Image and image side, heading and heading size, a bold line under the heading, [formatted text](#formatted-text), button text and link, button style and width, photo width (Half or Wide), one photo or two stacked (such as before and after) with a label on each, background |
 | **Features with icons** | Heading, heading size, intro, layout (columns, or heading beside a list), 2 to 4 columns, points (icon, title, text), alignment, background |
 | **Call to action** | Heading, text, a button that opens WhatsApp or a link, button text, background |
 
@@ -165,7 +244,7 @@ The page builder groups blocks the way this list does. Every block also has **Pa
 
 | Block | Main options |
 | --- | --- |
-| **Pet catalogue** | Heading, heading size, intro, filters (show or hide), background. Shows 12 pets a page with paging, and only available pets until a visitor picks another status. The filters (species, age, sex, size, status, and a location search) always search the Pets page, so use this block there |
+| **Pet catalogue** | Heading, heading size, intro, filters (show or hide all of them, or [each one on its own](#choosing-which-filters-visitors-see)), background. Shows 12 pets a page with paging, and only available pets until a visitor picks another status. The filters (species, age, sex, size, status, and a location search) always search the Pets page, so use this block there. A hidden filter still works from a link such as `/pets?species=cat` |
 | **Pet spotlight** | One pet, chosen from a list, with a small heading above it (such as "Pet of the week"). Layout: **Spotlight** (photo and short story) or **Full profile** (facts and lists). Heading size, photo side, button text, whether the button opens the pet's page or WhatsApp, WhatsApp button, background. The block disappears from the live site if the pet is adopted, made link-only or removed |
 | **Pet grid** | Heading, heading size, show pets as **cards in a grid** or **full profiles one after another** (up to 12), species (empty for all), status, latest or featured only, how many (1 to 24), a "View all pets" link to `/pets`, the profile button's text and whether it opens the pet's page or WhatsApp, background. Link-only pets never appear |
 | **Adoption steps** | Heading, intro, steps (title and text), background |
@@ -228,5 +307,8 @@ The Padding option is added to every block automatically.
 - **No hooks or browser-only code.** The same components render on the server for visitors and inside the builder. For anything interactive, render a client component, as the Image carousel does.
 - **Data comes through `puck.metadata`:** site settings through `puck.metadata.site`, and live data through its fetch functions.
 - **Headings** go through the heading helpers, so each page keeps exactly one `h1`.
+- **Formatted text:** make the option with `richTextField('Label')` from `src/puck/rich-text-field.tsx` and draw it with `<RichBody value={...} />` from `src/components/site/RichBody.tsx`. The saved value is either a plain string (older text, drawn as before) or a document of paragraphs, lists, bold, italic, underline and links, so type the prop as `RichTextValue`. A document that is not allowed refuses the save; it is never trusted when drawn.
+
+The Basics are in [`primitives.tsx`](https://github.com/muhammadarifftaha/pet-adopt/blob/main/apps/web/src/puck/primitives.tsx), with their CSS in `src/app/(frontend)/primitives.css`.
 
 A block can also come from a plugin, without changing the site's code: see [Page builder blocks](../developers/plugins/blocks.mdx).

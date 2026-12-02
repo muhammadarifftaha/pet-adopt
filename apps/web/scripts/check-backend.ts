@@ -34,7 +34,7 @@ import { forgetAuth, getAuth } from '../src/server/auth'
 import { createFirstAdmin, ensureSetupLink, finishSetup, hasAccounts, isSetupDone, isSetupKeyValid } from '../src/server/setup'
 import { addSampleAboutPage, addSamplePets, hasSampleContent, removeSampleContent } from '../src/server/sample-content'
 import { deleteAuthProvider, disconnectProvider, listAuthProviders, providersVersion, saveAuthProvider } from '../src/server/auth-providers'
-import { listMedia, updateMediaDetails } from '../src/server/media'
+import { listMedia, mediaUsage, updateMediaDetails } from '../src/server/media'
 import { cleanMediaName } from '../src/lib/media-name'
 import { fillPetPlaceholders } from '../src/lib/pet-placeholders'
 import {
@@ -54,6 +54,7 @@ import {
   restorePageVersion,
   saveDraft,
   savePageDetails,
+  unknownBlocks,
   unpublishPage,
 } from '../src/server/pages'
 import { ageGroupOf, ageGroupRange, estimateBirthDate, formatAge, subtractDays, subtractMonths, todayISO } from '../src/lib/age'
@@ -92,7 +93,7 @@ import {
   LINK_USE_RULE,
 } from '../src/server/throttle'
 import { removeUpload, saveUpload } from '../src/server/uploads'
-import { getPetBySlug as getPublicPetBySlug, getPetPage, getPetPagePreview, oneBuilderPageSlug, onePetSlug, siteIcons } from '../src/lib/queries'
+import { getPetBySlug as getPublicPetBySlug, getPetPage, getPetPagePreview, oneBuilderPageSlug, onePetSlug, queryCatalog, siteIcons, type CatalogData } from '../src/lib/queries'
 import { fallbackLife, publicLife, sitemapLife, tag, TAGS } from '../src/lib/cache'
 import { safeRevalidate } from '../src/lib/revalidate'
 import { TIMELINE_MAX_ENTRIES, TIMELINE_MAX_PHOTOS, TIMELINE_TEXT_MAX_CHARS, TIMELINE_TITLE_MAX } from '../src/lib/pet-timeline'
@@ -108,12 +109,12 @@ import * as formActions from '@pet-adopt/plugin-form-builder/actions'
 import * as instagram from '@pet-adopt/plugin-instagram-feed/server'
 import * as instagramActions from '@pet-adopt/plugin-instagram-feed/actions'
 import { DEFAULT_POSTS, MAX_POSTS, MIN_POSTS, type FeedPost, type InstagramFeedData } from '@pet-adopt/plugin-instagram-feed/types'
-import { classToken, sanitizeLayout } from '../src/puck/sanitize'
+import { classToken, richTextProblems, sanitizeLayout, withEmptySlots } from '../src/puck/sanitize'
 import { definePluginBlock, type ActionResult, type Plugin as SdkPlugin, type PluginUser } from '@pet-adopt/plugin-sdk'
 import * as ReactForChecks from 'react'
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
-import { stripTransient, assignHeadingLevels } from '../src/puck/data'
+import { stripTransient, assignHeadingLevels, isPuckData } from '../src/puck/data'
 import { pluginBlockOptions, pluginBlockProblems, toPuckComponent, withPluginBlocks } from '../src/puck/plugin-blocks'
 import { fetchPluginBlockData, plainBlockProps, runPluginBlockLoader } from '../src/puck/plugin-block-data'
 import { collectBlockLoaders } from '../src/plugins/registry'
@@ -123,6 +124,14 @@ import { guarded } from '../src/server/provider-guard'
 import { DEFAULT_HOME_DATA, DEFAULT_PET_PAGE_DATA, DEFAULT_PETS_DATA } from '../src/puck/data'
 import { config as pageBlocks } from '../src/puck/config'
 import { petPageConfig as petPageBlocks } from '../src/puck/pet-page-config'
+import { resolveAllData } from '@puckeditor/core/rsc'
+import { BLOCK_RICH_TEXT_MAX_CHARS, isRichTextValueEmpty, richTextValueToDoc, richTextValueToPlain } from '../src/puck/rich-text-value'
+import { COLUMN_SLOTS, PRIMITIVE_CATEGORY } from '../src/puck/primitives'
+import { RichBody } from '../src/components/site/RichBody'
+import { PetCatalog } from '../src/components/site/PetCatalog'
+import { CATALOG_FILTER_KEYS, carriedCatalogFilters, catalogFilterVisibility, isCatalogFilterActive } from '../src/lib/catalog-filters'
+import { CATALOG_CACHE_KEY, catalogCacheKey, catalogFiltersQuery, catalogQuery, loadCatalogSearchParams } from '../src/lib/catalog-search-params'
+import { buildSiteMetadata } from '../src/puck/server'
 import * as captcha from '../../../plugins/form-builder/src/captcha'
 // The services plugins reach through `host()` (sign-in, limits, phone, email), as the server registers them.
 import '../src/plugins/host'
@@ -3974,7 +3983,7 @@ await check('layouts are checked against each block\'s fields: wrong kinds of va
     root: { props: {} },
     zones: {},
     content: [
-      { type: 'TextSection', props: { id: 't1', heading: { evil: true }, body: ['not', 'text'], align: 'center fixed inset-0 z-50', background: 'tint', spacing: { x: 1 }, extra: { nested: true }, note: 'kept' } },
+      { type: 'TextSection', props: { id: 't1', heading: { evil: true }, body: true, align: 'center fixed inset-0 z-50', background: 'tint', spacing: { x: 1 }, extra: { nested: true }, note: 'kept' } },
       { type: 'ImageGallery', props: { id: 'g1', heading: 'Photos', columns: '4 fixed', items: [{ image: { id: 7, url: { no: 1 }, alt: 'A cat' }, caption: { no: 1 } }, 'junk', { image: 'nope', caption: 'Fine' }] } },
       { type: 'Spacer', props: { id: 's1', size: 'md' } },
       { type: 'NoSuchBlock', props: { id: 'u1', anything: { goes: true } } },
@@ -3998,6 +4007,555 @@ await check('layouts are checked against each block\'s fields: wrong kinds of va
   ok(classToken('center fixed inset-0') === 'default' && classToken('lg') === 'lg' && classToken(4) === '4' && classToken({}) === 'default' && classToken('a"b', 'none') === 'none', 'class names take one safe word')
   await archivePage(page.id)
   await deletePage(page.id)
+})
+
+// --- blocks: rich text options, blocks inside blocks, catalogue filters ---------------------
+
+await check('rich text in blocks: exactly the agreed options are rich text; old plain text is kept to the letter and drawn as before; a document is rebuilt from the allowed parts; a bad one is left out when drawn and refuses the save, naming the block; other kinds of value are removed; in list rows and zones too', async () => {
+  type AnyLayout = Parameters<typeof sanitizeLayout>[0]
+  type AnyFields = Record<string, { type?: string; richText?: boolean; maxChars?: number; arrayFields?: AnyFields; objectFields?: AnyFields }>
+  type AnyBlock = { fields?: AnyFields; defaultProps?: Record<string, unknown>; render: (props: Record<string, unknown>) => Parameters<typeof renderToStaticMarkup>[0] }
+  const blocks = { components: { ...pageBlocks.components, ...petPageBlocks.components } } as unknown as Parameters<typeof sanitizeLayout>[1]
+  const pageSet = pageBlocks.components as unknown as Record<string, AnyBlock>
+  const petSet = petPageBlocks.components as unknown as Record<string, AnyBlock>
+  const layoutOf = (...content: unknown[]) => ({ root: { props: {} }, zones: {}, content }) as unknown as AnyLayout
+
+  // Which options are rich text. The exact list, so a missed conversion and an accidental one both show.
+  const richOptions = (set: Record<string, AnyBlock>) => {
+    const out: string[] = []
+    const walk = (fields: AnyFields | undefined, at: string) => {
+      for (const [key, field] of Object.entries(fields ?? {})) {
+        if (field.richText) out.push(`${at}.${key}${field.maxChars === BLOCK_RICH_TEXT_MAX_CHARS ? '' : `:${field.maxChars}`}`)
+        walk(field.arrayFields, `${at}.${key}[]`)
+        walk(field.objectFields, `${at}.${key}{}`)
+      }
+    }
+    for (const [name, block] of Object.entries(set)) walk(block.fields, name)
+    return out.sort()
+  }
+  const everywhere = ['Callout.body:2000', 'RichText.body', 'TextSection.body', 'Faq.items[].answer', 'AdoptionSteps.intro', 'AdoptionSteps.items[].text', 'CallToAction.text', 'CostTable.intro', 'CostTable.note']
+  const pagesOnly = ['ImageText.body', 'Features.intro', 'Features.items[].text', 'Team.intro', 'WaysToHelp.intro', 'WaysToHelp.items[].text', 'PetCatalog.intro']
+  ok(isEqual(richOptions(pageSet), [...everywhere, ...pagesOnly].sort()), `the page blocks' rich-text options are the agreed ones: ${richOptions(pageSet).join(' ')}`)
+  ok(isEqual(richOptions(petSet), [...everywhere].sort()), `and the Pet page template's: ${richOptions(petSet).join(' ')}`)
+  ok(pageSet.Hero.fields?.subheading?.type === 'textarea' && pageSet.Testimonials.fields?.items?.arrayFields?.quote?.type === 'textarea' && pageSet.WaysToHelp.fields?.items?.arrayFields?.paymentDetails?.richText !== true, 'the Hero subheading, a testimonial\'s quote and payment details stay plain text')
+  // No migration: a new block still starts with plain text, and no default trips its own block's check.
+  for (const [setName, set] of [['page', pageSet], ['pet page', petSet]] as const) {
+    for (const [name, block] of Object.entries(set)) {
+      const start = layoutOf({ type: name, props: { id: 'new', ...(block.defaultProps ?? {}) } })
+      ok(isEqual(sanitizeLayout(start, blocks), start), `a new ${name} block (${setName} set) passes the layout check as it starts`)
+      for (const [key, field] of Object.entries(block.fields ?? {})) {
+        const first = block.defaultProps?.[key]
+        if (field.richText) ok(first === undefined || typeof first === 'string', `${name}.${key} starts as plain text`)
+      }
+    }
+  }
+
+  const textProps = (props: Record<string, unknown>) => sanitizeLayout(layoutOf({ type: 'TextSection', props: { id: 't', ...props } }), blocks).content[0].props as Record<string, unknown>
+  const problemsOf = (layout: AnyLayout) => richTextProblems(layout, blocks)
+  const textProblems = (body: unknown) => problemsOf(layoutOf({ type: 'TextSection', props: { id: 't', body } }))
+
+  // A string is the old plain text: never touched, whatever is in it.
+  const old = 'First line\nsame paragraph\r\n\r\n  Second, with <b>angle brackets</b> & spaces  \n\n\n'
+  ok(textProps({ body: old }).body === old && textProblems(old).length === 0, 'old plain text is kept to the letter')
+  ok(textProps({ body: '' }).body === '' && textProps({ body: null }).body === null, 'an empty and a cleared text stay as they are')
+  ok(textProps({ body: 'x'.repeat(125_000) }).body === 'x'.repeat(125_000) && textProblems('x'.repeat(125_000)).length === 0, 'a long old string is kept and saves (the 1 MB layout cap bounds it)')
+  ok(textProps({ body: 2024 }).body === '2024' && textProblems(2024).length === 0 && richTextValueToPlain(2024) === '2024', 'an old number is kept as the text it was drawn as')
+  // These options were text fields that also kept a number (an assistant could save `intro: 2024`),
+  // and the blocks drew its digits. It still reads as that text, in a line option and in a row.
+  const numbered = layoutOf({ type: 'AdoptionSteps', props: { id: 'n', heading: 'How it works', intro: 2024, items: [{ title: 'Visit', text: 3 }] } })
+  const numberedProps = sanitizeLayout(numbered, blocks).content[0].props as { intro: unknown; items: Array<Record<string, unknown>> }
+  ok(numberedProps.intro === '2024' && numberedProps.items[0].text === '3' && problemsOf(numbered).length === 0, `a number in a line option and in a row is kept as its digits, and is no reason to refuse a save: ${JSON.stringify(numberedProps)}`)
+  for (const notText of [Number.NaN, Number.POSITIVE_INFINITY]) ok(!('body' in textProps({ body: notText })), `${notText} was never drawn as text and is removed`)
+
+  // A document is rebuilt: what the site allows stays, everything else that rode along is gone.
+  const messy = {
+    type: 'doc',
+    attrs: { onload: 'x' },
+    evil: true,
+    content: [
+      {
+        type: 'paragraph',
+        attrs: { textAlign: 'center', class: 'fixed inset-0' },
+        content: [{ type: 'text', text: 'Bold link', extra: 1, marks: [{ type: 'bold', attrs: { style: 'x' } }, { type: 'bold' }, { type: 'link', attrs: { href: '/pets', target: '_top', onclick: 'x' } }] }],
+      },
+      { type: 'orderedList', attrs: { start: 7, type: 'a' }, content: [{ type: 'listItem', attrs: { x: 1 }, content: [{ type: 'paragraph', content: [{ type: 'text', text: 'One' }] }] }] },
+    ],
+  }
+  const tidy = {
+    type: 'doc',
+    content: [
+      { type: 'paragraph', content: [{ type: 'text', text: 'Bold link', marks: [{ type: 'bold' }, { type: 'link', attrs: { href: '/pets' } }] }] },
+      { type: 'orderedList', content: [{ type: 'listItem', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'One' }] }] }] },
+    ],
+  }
+  ok(isEqual(textProps({ body: messy }).body, tidy) && textProblems(messy).length === 0, `a document is rebuilt from the allowed parts: ${JSON.stringify(textProps({ body: messy }).body)}`)
+  ok(isEqual(textProps({ body: tidy }).body, tidy), 'a clean document is unchanged')
+
+  // A document the site would not keep: left out when drawn (sanitizeLayout), a reason for a save.
+  const para = (text: string, marks?: unknown[]) => ({ type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text, ...(marks ? { marks } : {}) }] }] })
+  const linked = (href: string) => para('click me', [{ type: 'link', attrs: { href } }])
+  const lost: Array<[string, unknown, RegExp]> = [
+    ['a javascript: link', linked('javascript:alert(1)'), /link is not allowed/],
+    ['a data: link', linked('data:text/html,<script>alert(1)</script>'), /link is not allowed/],
+    ['a link with a login in it', linked('https://user:secret@example.com/'), /link is not allowed/],
+    ['formatting outside the allowed set', para('code', [{ type: 'code' }]), /not allowed/],
+    ['a part that is not a paragraph or a list', { type: 'doc', content: [{ type: 'image', attrs: { src: 'https://example.com/x.png' } }] }, /not allowed/],
+    ['an object that is not a document', { evil: true }, /not a valid document/],
+    ['a list of things', ['not', 'text'], /not a valid document/],
+    ['a document over the limit', para('x'.repeat(BLOCK_RICH_TEXT_MAX_CHARS + 1)), new RegExp(`at most ${BLOCK_RICH_TEXT_MAX_CHARS} characters`)],
+  ]
+  for (const [what, body, reason] of lost) {
+    const found = textProblems(body)
+    ok(!('body' in textProps({ body, note: 'kept' })) && textProps({ body, note: 'kept' }).note === 'kept', `${what} is left out when the page is drawn`)
+    ok(found.length === 1 && found[0].startsWith('The Text block, "Text": ') && reason.test(found[0]) && !/notes/i.test(found[0]), `${what} is a reason to refuse a save: ${found.join(' | ')}`)
+  }
+  ok(isEqual(textProps({ body: para('x'.repeat(BLOCK_RICH_TEXT_MAX_CHARS)) }).body, para('x'.repeat(BLOCK_RICH_TEXT_MAX_CHARS))), 'a document exactly at the limit is kept')
+  // The limit is the field's own: the Callout box takes 2000, the Text block far more.
+  const calloutBody = (length: number) => (sanitizeLayout(layoutOf({ type: 'Callout', props: { id: 'c', body: para('y'.repeat(length)) } }), blocks).content[0].props as Record<string, unknown>).body
+  ok(calloutBody(2000) !== undefined && calloutBody(2001) === undefined && textProps({ body: para('y'.repeat(2001)) }).body !== undefined, 'each option has its own limit')
+  ok(/^The Callout box block, "Text": .*at most 2000 characters \(they are 2001\)/.test(problemsOf(layoutOf({ type: 'Callout', props: { id: 'c', body: para('y'.repeat(2001)) } }))[0] ?? ''), 'and the refusal names that limit')
+  // Other kinds of value were never text: removed, and no reason to refuse a save.
+  for (const body of [true, false]) ok(!('body' in textProps({ body })) && textProblems(body).length === 0, `${JSON.stringify(body)} in a rich-text option is removed quietly`)
+
+  // In the rows of a list option, and in zones.
+  const faq = (answers: unknown[]) => ({ type: 'Faq', props: { id: 'f', heading: 'Questions', items: answers.map((answer, i) => ({ question: `Q${i + 1}`, answer })) } })
+  const rows = (sanitizeLayout(layoutOf(faq([old, messy, linked('javascript:alert(1)'), 42, null])), blocks).content[0].props as { items: Array<Record<string, unknown>> }).items
+  ok(rows.length === 5 && rows[0].answer === old && isEqual(rows[1].answer, tidy) && !('answer' in rows[2]) && rows[2].question === 'Q3' && rows[3].answer === '42' && rows[4].answer === null, `the same in each row of a list: ${JSON.stringify(rows.map((row) => typeof row.answer))}`)
+  const rowProblems = problemsOf(layoutOf(faq([old, messy, linked('javascript:alert(1)'), 42, para('ok', [{ type: 'strike' }])])))
+  ok(rowProblems.length === 2 && /^The FAQ block, .+ 3, "Answer": A link is not allowed/.test(rowProblems[0]) && /^The FAQ block, .+ 5, "Answer": /.test(rowProblems[1]), `a refusal names the row: ${rowProblems.join(' | ')}`)
+  const zoned = { root: { props: {} }, content: [], zones: { 'old:zone': [{ type: 'TextSection', props: { id: 'z', body: linked('javascript:alert(1)') } }] } } as unknown as AnyLayout
+  ok(problemsOf(zoned).length === 1 && !('body' in ((sanitizeLayout(zoned, blocks).zones as Record<string, Array<{ props: Record<string, unknown> }>>)['old:zone'][0].props)), 'blocks in zones are checked too')
+  ok(problemsOf(layoutOf({ type: 'NoSuchBlock', props: { id: 'u', body: linked('javascript:alert(1)') } })).length === 0, 'a block the site does not know is not judged (it is never drawn)')
+
+  // Reading a value, whichever shape it has.
+  ok(isEqual(richTextValueToDoc('One\nstill one\r\n\r\n  Two  \n\n\n'), { type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'One still one' }] }, { type: 'paragraph', content: [{ type: 'text', text: 'Two' }] }] }), 'for editing, a string becomes a paragraph per blank-line chunk')
+  ok(isEqual(richTextValueToDoc(messy), tidy) && richTextValueToDoc(' \n\n ') === null && richTextValueToDoc(linked('javascript:alert(1)')) === null && richTextValueToDoc(true) === null && richTextValueToDoc({ type: 'doc', content: [{ type: 'paragraph' }] }) === null, 'a document is rebuilt for editing; nothing visible, or not a document, is null')
+  ok(isEqual(richTextValueToDoc(42), { type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text: '42' }] }] }), 'an old number opens in the field as its digits')
+  // Opening old text in the field must not take long, whatever is in it: a long run of spaces with
+  // no line break (which one backtracking pattern took seconds over), or thousands of single line
+  // breaks. The bound is far above what it takes (a few milliseconds) and far below what it took.
+  const timed = (text: string) => {
+    const start = performance.now()
+    const doc = richTextValueToDoc(text)
+    return { doc, ms: performance.now() - start }
+  }
+  const spaced = timed(`a${' '.repeat(99_990)}b`)
+  ok(spaced.ms < 1500 && isEqual(spaced.doc, { type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text: `a${' '.repeat(99_990)}b` }] }] }), `a string with 99,990 spaces in a row opens at once, unchanged (${Math.round(spaced.ms)} ms)`)
+  const lined = timed(Array.from({ length: 20_000 }, (_, i) => `  line ${i} \t`).join('\n'))
+  const linedText = (lined.doc?.content[0] as { content?: Array<{ text?: string }> } | undefined)?.content?.[0]?.text ?? ''
+  ok(lined.ms < 1500 && lined.doc?.content.length === 1 && linedText.startsWith('line 0 line 1 line 2 ') && linedText.endsWith(' line 19999') && !/\s{2}|\n/.test(linedText), `20,000 single line breaks become one paragraph with a space at each, at once (${Math.round(lined.ms)} ms)`)
+  ok([undefined, null, '', ' \n ', true, { type: 'doc', content: [] }, { type: 'doc', content: [{ type: 'paragraph' }] }, linked('javascript:alert(1)')].every(isRichTextValueEmpty) && !isRichTextValueEmpty('x') && !isRichTextValueEmpty(42) && !isRichTextValueEmpty(tidy), 'empty means nothing visible')
+  ok(richTextValueToPlain('  plain  ') === 'plain' && richTextValueToPlain(tidy) === 'Bold link\nOne' && richTextValueToPlain(linked('javascript:alert(1)')) === '' && richTextValueToPlain(true) === '', `plain text of either shape: ${JSON.stringify(richTextValueToPlain(tidy))}`)
+
+  // Drawing. A string gives the markup these blocks always gave; a document gives real formatting.
+  const draw = (block: string, props: Record<string, unknown>) => renderToStaticMarkup(pageSet[block].render({ id: 'd', headingLevel: 2, ...props, puck: { isEditing: false, metadata: { site: { siteName: 'Check', socials: [] } } } }))
+  const asString = draw('TextSection', { heading: 'About', body: 'One\nstill one\n\nTwo & <b>three</b>' })
+  ok(asString.includes('</h2><p>One\nstill one</p><p>Two &amp; &lt;b&gt;three&lt;/b&gt;</p></div>') && !asString.includes('rich-text'), `a string body is bare paragraphs, as before: ${asString}`)
+  const asDoc = draw('TextSection', { heading: 'About', body: tidy })
+  ok(asDoc.includes('<div class="rich-text"><p><strong><a href="/pets">Bold link</a></strong></p><ol><li><p>One</p></li></ol></div>') || (/<div class="rich-text">/.test(asDoc) && /<strong>/.test(asDoc) && /<a href="\/pets"/.test(asDoc) && /<ol>.*<li>.*One.*<\/li>.*<\/ol>/.test(asDoc)), `a document body draws its formatting: ${asDoc}`)
+  // The builder's canvas draws a value before any check has seen it.
+  const unchecked = draw('TextSection', { heading: 'About', body: linked('javascript:alert(1)') }) + draw('Faq', { heading: 'Questions', items: [{ question: 'Q', answer: linked('javascript:alert(1)') }] }) + draw('CallToAction', { heading: 'Go', text: linked('javascript:alert(1)'), action: 'link', buttonLabel: 'Go', href: '/pets' })
+  ok(!unchecked.includes('javascript:') && !unchecked.includes('click me'), `a bad document draws nothing, even unchecked: ${unchecked}`)
+  ok(draw('TextSection', { heading: 'About', body: true }).includes('</h2></div>') && renderToStaticMarkup(createElement(RichBody, { value: { evil: true } })) === '' && renderToStaticMarkup(createElement(RichBody, { value: ' \n ' })) === '', 'a value that is not text draws nothing')
+  // An old number draws as its digits, the markup it always had: after the layout check (the site)
+  // and unchecked (the builder's canvas).
+  for (const [where, props] of [['on the site', numberedProps], ['unchecked', numbered.content[0].props]] as const) {
+    const digits = draw('AdoptionSteps', props as Record<string, unknown>)
+    ok(digits.includes('<p class="section-intro">2024</p>') && digits.includes('<p>3</p>') && !digits.includes('rich-text'), `an old number in an intro and a step draws as before, ${where}: ${digits}`)
+  }
+  const longBody = `${'word '.repeat(12_500).trim()}\n\n${'more '.repeat(12_500).trim()}`
+  const longDrawn = draw('TextSection', { heading: 'About', body: textProps({ body: longBody }).body })
+  ok(longBody.length > 120_000 && longDrawn.includes(`</h2><p>${'word '.repeat(12_500).trim()}</p><p>${'more '.repeat(12_500).trim()}</p></div>`), 'an old body of 125,000 characters is still drawn whole, as two bare paragraphs')
+  const introString = draw('AdoptionSteps', { heading: 'How it works', intro: 'Three steps.', items: [{ title: 'Visit', text: 'Come by.' }] })
+  const introDoc = draw('AdoptionSteps', { heading: 'How it works', intro: para('Three steps.', [{ type: 'italic' }]), items: [{ title: 'Visit', text: para('Come by.', [{ type: 'underline' }]) }] })
+  ok(introString.includes('<p class="section-intro">Three steps.</p>') && introString.includes('<p>Come by.</p>') && !introString.includes('rich-text'), `a string intro and item text are single paragraphs, as before: ${introString}`)
+  ok(/<div class="section-intro rich-text[^"]*"><p><em>Three steps\.<\/em><\/p><\/div>/.test(introDoc) && /<u>Come by\.<\/u>/.test(introDoc), `document ones keep the intro's class: ${introDoc}`)
+  const answers = draw('Faq', { heading: 'Questions', items: [{ question: 'Old?', answer: 'Yes.\n\nStill.' }, { question: 'New?', answer: tidy }] })
+  ok(answers.includes('<summary>Old?</summary>') && answers.includes('Yes.') && answers.includes('<summary>New?</summary>') && /<a href="\/pets"/.test(answers), `FAQ answers of both shapes draw: ${answers}`)
+
+  // Saving. Nothing is migrated; a bad document refuses the whole save and nothing changes.
+  const page = await savePageDetails(null, { title: 'Rich text', slug: 'rich-text-check' })
+  const first = await saveDraft(page.id, layoutOf({ type: 'TextSection', props: { id: 'a', heading: 'About', body: old } }, { type: 'TextSection', props: { id: 'b', body: messy } }, faq([old, messy]), { type: 'TextSection', props: { id: 'c', body: true, heading: 'kept' } }, { type: 'TextSection', props: { id: 'long', body: longBody } }, numbered.content[0]))
+  const { db, t } = await getDatabase()
+  const draftOf = async () => (await db.select({ draft: t.pages.puckDraft, updatedAt: t.pages.updatedAt }).from(t.pages).where(eq(t.pages.id, page.id)))[0]
+  const stored = await draftOf()
+  const kept = (stored.draft as { content: Array<{ props: Record<string, unknown> }> }).content
+  ok(kept[0].props.body === old && isEqual(kept[1].props.body, tidy), 'a save keeps old text as the same string and stores a document rebuilt')
+  ok(((kept[2].props.items as Array<Record<string, unknown>>)[0].answer === old) && isEqual((kept[2].props.items as Array<Record<string, unknown>>)[1].answer, tidy) && !('body' in kept[3].props) && kept[3].props.heading === 'kept', 'in rows too; a value that was never text is dropped without refusing the save')
+  ok(kept[4].props.body === longBody, 'a page with an old body of 125,000 characters saves, and the body is stored to the letter')
+  ok(kept[5].props.intro === '2024' && (kept[5].props.items as Array<Record<string, unknown>>)[0].text === '3', 'an old number is stored as its digits, not dropped')
+  const refused = await userError(saveDraft(page.id, layoutOf({ type: 'TextSection', props: { id: 'a', heading: 'Changed', body: 'fine' } }, faq(['fine', linked('javascript:alert(1)')]), { type: 'Callout', props: { id: 'c', body: para('y'.repeat(2001)) } }), first.version))
+  ok(/^Nothing was saved\. The FAQ block, .+ 2, "Answer": A link is not allowed\..* \(and 1 more like it\)$/.test(refused), `a save with a bad document is refused, saying where and why: ${refused}`)
+  const after = await draftOf()
+  ok(isEqual(after.draft, stored.draft) && after.updatedAt.getTime() === stored.updatedAt.getTime(), 'and nothing of that save was stored')
+  ok(/^Nothing was saved\. The Text block, "Text": A link is not allowed/.test(await userError(publishPage(page.id, layoutOf({ type: 'TextSection', props: { id: 'a', body: linked('JaVaScRiPt:alert(1)') } }), first.version))) && (await getPublishedPage('rich-text-check')) === null, 'publishing with a layout is refused the same way')
+  await archivePage(page.id)
+  await deletePage(page.id)
+})
+
+await check('blocks inside blocks (Columns): options are checked inside a column, render-only data is stripped there, the first heading a visitor meets is the only <h1> wherever it sits, hidden columns never count, blocks of a removed column move, unknown blocks and images inside are found, and a deep list inside a column still saves', async () => {
+  type AnyLayout = Parameters<typeof sanitizeLayout>[0]
+  type Nested = { type: string; props: Record<string, unknown> }
+  const blocks = { components: { ...pageBlocks.components, ...petPageBlocks.components } } as unknown as Parameters<typeof sanitizeLayout>[1]
+  const layoutOf = (...content: unknown[]) => ({ root: { props: {} }, zones: {}, content }) as unknown as AnyLayout
+  const cols = (props: Record<string, unknown>, id = 'cols') => ({ type: 'Columns', props: { id, ...props } })
+  const heading = (id: string, text: string, more: Record<string, unknown> = {}) => ({ type: 'Heading', props: { id, heading: text, ...more } })
+  const para = (text: string, marks?: unknown[]) => ({ type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text, ...(marks ? { marks } : {}) }] }] })
+  const jsLink = para('click me', [{ type: 'link', attrs: { href: 'javascript:alert(1)' } }])
+  /** Every block of a layout by its id, wherever it sits. */
+  const byId = (data: unknown) => {
+    const found = new Map<string, Nested>()
+    const visit = (value: unknown) => {
+      if (Array.isArray(value)) return value.forEach(visit)
+      if (!value || typeof value !== 'object') return
+      const item = value as Partial<Nested>
+      if (typeof item.type === 'string' && item.props && typeof item.props === 'object' && typeof item.props.id === 'string') found.set(item.props.id, item as Nested)
+      Object.values(value).forEach(visit)
+    }
+    visit(data)
+    return found
+  }
+
+  // The blocks themselves.
+  const pageSet = pageBlocks.components as unknown as Record<string, { label: string; fields: Record<string, { type: string; disallow?: string[] }>; render: (props: Record<string, unknown>) => Parameters<typeof renderToStaticMarkup>[0] }>
+  const basics = ['Heading', 'RichText', 'SingleImage', 'ButtonBlock', 'Quote', 'Callout', 'MapEmbed', 'Columns']
+  const categoriesOf = (config: unknown) => Object.values((config as { categories: Record<string, { title: string; components: string[] }> }).categories)
+  ok(isEqual([...PRIMITIVE_CATEGORY.components].sort(), [...basics].sort()) && isEqual([...COLUMN_SLOTS], ['column1', 'column2', 'column3', 'column4']), 'the eight basic blocks and the four column slots are the agreed ones')
+  for (const [name, config] of [['page builder', pageBlocks], ['Pet page template', petPageBlocks]] as const) {
+    const first = categoriesOf(config)[0]
+    ok(first.title === 'Basics' && isEqual([...first.components].sort(), [...basics].sort()) && basics.every((block) => block in config.components), `the ${name} offers the Basics group first, with all eight blocks`)
+    ok(basics.every((block) => 'padding' in (config.components as unknown as Record<string, { fields: object }>)[block].fields), `each has the Padding option in the ${name}`)
+  }
+  ok(COLUMN_SLOTS.every((slot) => pageSet.Columns.fields[slot].type === 'slot' && isEqual(pageSet.Columns.fields[slot].disallow, ['Columns'])), 'each column is a slot that takes any block but another Columns block')
+
+  // Options are checked inside a column exactly as at the top level.
+  const messy = { type: 'doc', evil: 1, content: [{ type: 'paragraph', attrs: { class: 'fixed' }, content: [{ type: 'text', text: 'Fine', marks: [{ type: 'bold', attrs: { x: 1 } }] }] }] }
+  const tidy = { type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'Fine', marks: [{ type: 'bold' }] }] }] }
+  const hostile = (answer: unknown) =>
+    layoutOf(
+      cols({
+        count: '3 fixed inset-0',
+        gap: 'md',
+        ratio: { x: 1 },
+        column1: [
+          { type: 'Heading', props: { id: 'h', heading: { evil: true }, size: 'lg fixed inset-0', align: 'center' } },
+          'junk',
+          { type: 'NoSuchBlock', props: { id: 'u', anything: { goes: true } } },
+          { type: 'Faq', props: { id: 'f', items: [{ question: 'Q1', answer }, { question: 'Q2', answer: messy }] } },
+        ],
+        column2: 'not a list',
+        column3: [cols({ count: 9, column1: [{ type: 'Heading', props: { id: 'deep', heading: 'Deep', size: 'nope', rank: 'sub' } }] }, 'inner')],
+      }),
+    )
+  const cleaned = (answer: unknown) =>
+    layoutOf(
+      cols({
+        gap: 'md',
+        // A block the page does not offer is removed from a column; every column is a list, as in the builder.
+        column1: [
+          { type: 'Heading', props: { id: 'h', align: 'center' } },
+          { type: 'Faq', props: { id: 'f', items: [answer === undefined ? { question: 'Q1' } : { question: 'Q1', answer }, { question: 'Q2', answer: tidy }] } },
+        ],
+        column2: [],
+        column3: [cols({ column1: [{ type: 'Heading', props: { id: 'deep', heading: 'Deep', rank: 'sub' } }], column2: [], column3: [], column4: [] }, 'inner')],
+        column4: [],
+      }),
+    )
+  const drawn = sanitizeLayout(hostile(jsLink), blocks)
+  ok(isEqual(drawn, cleaned(undefined)), `inside a column, wrong values, made-up choices, things that are not blocks, blocks the page does not offer and bad rich text are removed, and missing columns become empty lists: ${JSON.stringify(drawn.content)}`)
+  ok(isEqual(sanitizeLayout(layoutOf(cols({ column1: [{ type: 'PetSummary', props: { id: 'p' } }, { type: 'constructor', props: { id: 'c' } }] })), blocks, { slotBlocks: pageBlocks as unknown as Parameters<typeof sanitizeLayout>[1] }).content[0], cols({ column1: [], column2: [], column3: [], column4: [] })), 'a column keeps only blocks of the page\'s own set, and a name like "constructor" is never a block')
+  ok(isEqual(sanitizeLayout(drawn, blocks), drawn), 'checking twice changes nothing more')
+  const inside = richTextProblems(hostile(jsLink), blocks)
+  ok(inside.length === 1 && /^The FAQ block, .+ 1, "Answer": A link is not allowed/.test(inside[0]), `bad rich text inside a column is found, named by its own block: ${inside.join(' | ')}`)
+  ok(isEqual(sanitizeLayout(layoutOf(cols({ count: 3, ratio: 'wide-left', gap: 'lg', valign: 'center', stack: 'never', column1: [], column2: [heading('ok', 'Fine', { size: 'display', rank: 'sub', align: 'right' })], column3: [], column4: [] })), blocks).content[0].props, { id: 'cols', count: 3, ratio: 'wide-left', gap: 'lg', valign: 'center', stack: 'never', column1: [], column2: [heading('ok', 'Fine', { size: 'display', rank: 'sub', align: 'right' })], column3: [], column4: [] }), 'a correct Columns block, its number of columns included, is untouched')
+
+  // Render-only data never reaches a save, at any depth; list rows and documents are not blocks.
+  const loaded = {
+    root: { props: {} },
+    zones: { 'old:zone': [cols({ column1: [{ type: 'PetSpotlight', props: { id: 'spot', petId: 3, spotlight: { name: 'Mochi' }, headingLevel: 2 } }] }, 'zoned')] },
+    content: [
+      cols({
+        count: 2,
+        headingLevel: 2,
+        column1: [{ type: 'PetGrid', props: { id: 'grid', heading: 'Pets', pets: [{ id: 1 }], profiles: [{ id: 1 }], headingLevel: 1 } }],
+        column2: [
+          { type: 'PetCatalog', props: { id: 'cat', catalog: { pets: [] }, headingLevel: 2 } },
+          { type: 'Faq', props: { id: 'faq', headingLevel: 2, items: [{ question: 'Q', answer: tidy, pets: 'a row is not a block', type: 'row' }] } },
+          cols({ pluginData: { x: 1 }, column1: [{ type: 'MorePets', props: { id: 'more', similar: [{ id: 2 }], empty: true, count: 3 } }] }, 'inner'),
+        ],
+      }),
+    ],
+  } as unknown as AnyLayout
+  const bare = {
+    root: { props: {} },
+    zones: { 'old:zone': [cols({ column1: [{ type: 'PetSpotlight', props: { id: 'spot', petId: 3 } }] }, 'zoned')] },
+    content: [
+      cols({
+        count: 2,
+        column1: [{ type: 'PetGrid', props: { id: 'grid', heading: 'Pets' } }],
+        column2: [
+          { type: 'PetCatalog', props: { id: 'cat' } },
+          { type: 'Faq', props: { id: 'faq', items: [{ question: 'Q', answer: tidy, pets: 'a row is not a block', type: 'row' }] } },
+          cols({ column1: [{ type: 'MorePets', props: { id: 'more', count: 3 } }] }, 'inner'),
+        ],
+      }),
+    ],
+  }
+  const before = structuredClone(loaded)
+  ok(isEqual(stripTransient(loaded), bare), `what blocks loaded is stripped inside columns too: ${JSON.stringify(stripTransient(loaded))}`)
+  ok(isEqual(loaded, before), 'without changing the layout it was given')
+
+  // Heading levels, in the order a visitor meets the blocks.
+  const levels = (data: AnyLayout) => {
+    const leveled = assignHeadingLevels(data)
+    return { hasH1: leveled.hasH1, of: (id: string) => byId(leveled.data).get(id)?.props.headingLevel, ones: [...byId(leveled.data).values()].filter((item) => item.props.headingLevel === 1).map((item) => item.props.id), data: leveled.data }
+  }
+  const text = (id: string, title: string) => ({ type: 'TextSection', props: { id, heading: title, body: 'Words' } })
+  const columns = (count: unknown) =>
+    cols({
+      count,
+      column1: [{ type: 'RichText', props: { id: 'words', body: 'No heading' } }, heading('sub', 'A sub-heading', { rank: 'sub' })],
+      column2: [heading('first', 'The first real heading'), text('second', 'Second')],
+      column3: [heading('third', 'In the third column')],
+    })
+  const usual = levels(layoutOf(text('lead', ''), columns(2), text('after', 'After')))
+  ok(usual.hasH1 && isEqual(usual.ones, ['first']), `the first block that shows a heading, inside a column, is the page's only <h1>: ${JSON.stringify(usual.ones)}`)
+  ok(['lead', 'cols', 'words', 'sub', 'second', 'after'].every((id) => usual.of(id) === 2), 'every other block is one level down: the Columns block itself, a sub-heading, the blocks around it')
+  ok(usual.of('third') === undefined, 'a block in a column that is not drawn gets no level')
+  ok(isEqual(levels(layoutOf(columns(3))).ones, ['first']) && levels(layoutOf(columns(3))).of('third') === 2, 'with three columns the third is walked, after the second')
+  const onlyHidden = cols({ count: 2, column1: [{ type: 'RichText', props: { id: 'words', body: 'x' } }], column2: [], column3: [heading('third', 'Unseen')], column4: [heading('fourth', 'Unseen too')] })
+  ok(levels(layoutOf(onlyHidden)).hasH1 === false && levels(layoutOf({ ...onlyHidden, props: { ...onlyHidden.props, count: 'many' } })).hasH1 === false && levels(layoutOf({ ...onlyHidden, props: { ...onlyHidden.props, count: 4 } })).hasH1 === true, 'a heading nobody sees never takes the <h1> (the page then adds its own); an unknown number of columns reads as two')
+  ok(isEqual(levels(layoutOf(columns(2), text('after', 'After'))).ones, ['first']) && isEqual(levels(layoutOf(text('lead', 'Lead'), columns(2))).ones, ['lead']), 'a column\'s heading comes before the next block\'s, and after the block above')
+  ok(isEqual(levels(layoutOf(cols({ count: 2, column1: [heading('left', 'Left')], column2: [heading('right', 'Right')] }))).ones, ['left']) && isEqual(levels(layoutOf(cols({ count: 2, column2: [heading('right', 'Right')], column1: [heading('left', 'Left')] }))).ones, ['left']), 'column 1 comes before column 2, whatever order the options were saved in')
+  ok(levels(layoutOf(heading('sub', 'Only a sub-heading', { rank: 'sub' }))).hasH1 === false && levels(layoutOf(heading('blank', '   '))).hasH1 === false, 'a sub-heading, or a blank Heading block, is never the page\'s heading')
+  const tag = (props: Record<string, unknown>) => renderToStaticMarkup(pageSet.Heading.render({ id: 'x', heading: 'Title', ...props, puck: { isEditing: false } })).match(/<(h\d)/)?.[1]
+  ok(tag({ headingLevel: 1 }) === 'h1' && tag({ headingLevel: 2 }) === 'h2' && tag({}) === 'h2' && tag({ rank: 'sub', headingLevel: 1 }) === 'h3' && tag({ size: 'display', headingLevel: 2 }) === 'h2', 'the Heading block\'s tag comes from its place and kind, never from its size')
+  ok(renderToStaticMarkup(pageSet.Heading.render({ id: 'x', heading: '  ', headingLevel: 1, puck: { isEditing: false } })) === '', 'a blank Heading block draws nothing on the site')
+  const outline = levels(layoutOf(heading('about', 'About us'), heading('history', 'Our history', { rank: 'sub' }), heading('team', 'Our team'), heading('people', 'Our people', { rank: 'sub' })))
+  const subTag = (id: string) => tag({ rank: 'sub', headingLevel: outline.of(id) })
+  ok(isEqual(outline.ones, ['about']) && subTag('history') === 'h2' && subTag('people') === 'h3' && tag({ rank: 'sub' }) === 'h3' && levels(layoutOf(heading('only', 'Only a sub-heading', { rank: 'sub' }))).of('only') === 2, 'a sub-heading is one level below the main heading above it (an <h2> under the <h1>, an <h3> under an <h2>), never skipping a level; in the builder an <h3>')
+  // The same wherever the sub-heading sits: under the page's <h1>, under a later section's <h2>,
+  // inside a column (following the heading above it in the layout, or one earlier in its column),
+  // and before any main heading at all (the page's own <h1> then stands above it).
+  const nestedOutline = levels(
+    layoutOf(
+      heading('early', 'Before any heading', { rank: 'sub' }),
+      text('top', 'The page heading'),
+      cols({ count: 2, column1: [heading('under-top', 'Under the h1', { rank: 'sub' })], column2: [heading('section', 'A section'), heading('under-section', 'Under the h2', { rank: 'sub' })] }),
+      heading('after-columns', 'Still under that section', { rank: 'sub' }),
+      text('next', 'Another section'),
+      heading('under-next', 'Under it', { rank: 'sub' }),
+    ),
+  )
+  const subLevels = ['early', 'under-top', 'under-section', 'after-columns', 'under-next'].map((id) => nestedOutline.of(id))
+  ok(isEqual(nestedOutline.ones, ['top']) && nestedOutline.of('section') === 2 && nestedOutline.of('next') === 2 && isEqual(subLevels, [2, 2, 3, 3, 3]), `sub-headings before any heading, under the <h1>, in a column and under an <h2> get levels 2, 2, 3, 3, 3: ${JSON.stringify(subLevels)}`)
+  ok(isEqual(['early', 'under-top', 'under-section', 'under-next'].map((id) => tag({ rank: 'sub', headingLevel: nestedOutline.of(id) })), ['h2', 'h2', 'h3', 'h3']), 'and are drawn with those tags')
+  const columnFirst = levels(layoutOf(cols({ count: 2, column1: [heading('col-main', 'The page heading, in a column'), heading('col-sub', 'Under it', { rank: 'sub' })], column2: [heading('col-sub-2', 'Next column', { rank: 'sub' })] })))
+  ok(isEqual(columnFirst.ones, ['col-main']) && columnFirst.of('col-sub') === 2 && columnFirst.of('col-sub-2') === 2, 'a sub-heading under an <h1> that sits in a column is an <h2>, in that column and the next')
+
+  // With fewer columns, the blocks of the removed ones move to the last one that is left; blocks
+  // inside a column load their own data.
+  const four = (count: number) => layoutOf(cols({ count, column1: [heading('a', 'A')], column2: [heading('b', 'B')], column3: [heading('c', 'C')], column4: [{ type: 'PetCatalog', props: { id: 'd' } }] }))
+  const marker = { pets: [], marker: 'loaded' }
+  const resolve = async (data: AnyLayout) => (await resolveAllData(data as never, pageBlocks as never, { fetchCatalog: async () => marker, searchParams: {} })) as unknown as AnyLayout
+  const ids = (list: unknown) => (list as Nested[]).map((item) => item.props.id)
+  const two = (await resolve(four(2))).content[0].props as Record<string, unknown>
+  ok(isEqual(ids(two.column1), ['a']) && isEqual(ids(two.column2), ['b', 'c', 'd']) && isEqual(two.column3, []) && isEqual(two.column4, []), `two columns: the third and fourth move to the end of the second: ${JSON.stringify([two.column1, two.column2, two.column3, two.column4].map(ids))}`)
+  const three = (await resolve(four(3))).content[0].props as Record<string, unknown>
+  ok(isEqual(ids(three.column3), ['c', 'd']) && isEqual(ids(three.column2), ['b']) && isEqual(three.column4, []), 'three columns: the fourth moves into the third')
+  const all = (await resolve(four(4))).content[0].props as Record<string, unknown>
+  ok(isEqual([all.column1, all.column2, all.column3, all.column4].map(ids), [['a'], ['b'], ['c'], ['d']]), 'four columns: nothing moves')
+  ok(isEqual(byId(two).get('d')?.props.catalog, marker) && isEqual(byId(all).get('d')?.props.catalog, marker), 'a block inside a column loads its data (also after it moved)')
+  const resaved = stripTransient(await resolve(four(2)))
+  ok(byId(resaved).get('d')?.props.catalog === undefined && levels(resaved).of('c') === 2 && isEqual(levels(resaved).ones, ['a']), 'and that data is stripped again before a save; moved blocks count as drawn')
+
+  // On a real page: saved, found, counted.
+  const page = await savePageDetails(null, { title: 'Columns', slug: 'columns-check' })
+  ok(/^Nothing was saved\. The FAQ block, .+ 1, "Answer": A link is not allowed/.test(await userError(saveDraft(page.id, hostile(jsLink)))), 'a save with bad rich text inside a column is refused')
+  await saveDraft(page.id, hostile('Kept as typed'))
+  const { db, t } = await getDatabase()
+  const draftOf = async () => (await db.select({ draft: t.pages.puckDraft }).from(t.pages).where(eq(t.pages.id, page.id)))[0].draft
+  ok(isEqual(await draftOf(), cleaned('Kept as typed')), `a save cleans the blocks inside columns: ${JSON.stringify(await draftOf())}`)
+  await saveDraft(page.id, loaded)
+  // Saved, every column is a list, and the Pet page template's More pets leaves an ordinary page's column.
+  const bareSaved = {
+    root: { props: {} },
+    zones: { 'old:zone': [cols({ column1: [{ type: 'PetSpotlight', props: { id: 'spot', petId: 3 } }], column2: [], column3: [], column4: [] }, 'zoned')] },
+    content: [
+      cols({
+        count: 2,
+        column1: [{ type: 'PetGrid', props: { id: 'grid', heading: 'Pets' } }],
+        column2: [
+          { type: 'PetCatalog', props: { id: 'cat' } },
+          { type: 'Faq', props: { id: 'faq', items: [{ question: 'Q', answer: tidy, pets: 'a row is not a block', type: 'row' }] } },
+          cols({ column1: [], column2: [], column3: [], column4: [] }, 'inner'),
+        ],
+        column3: [],
+        column4: [],
+      }),
+    ],
+  }
+  ok(isEqual(await draftOf(), bareSaved), `and never stores what they loaded: ${JSON.stringify(await draftOf())}`)
+  // What a column may hold, on a save: blocks of this page's own set only. A block nobody knows, a
+  // name every object inherits ("constructor", "toString") and a Pet page block are removed; the
+  // same blocks at the top level are left as they were (they are simply not drawn).
+  const strangers = [
+    { type: 'NoSuchBlock', props: { id: 's1' } },
+    { type: 'constructor', props: { id: 's2' } },
+    { type: 'toString', props: { id: 's3' } },
+    { type: 'PetSummary', props: { id: 's4' } },
+  ]
+  await saveDraft(page.id, layoutOf(cols({ count: 2, column1: [...strangers, heading('stays', 'Stays')], column2: [cols({ column1: strangers }, 'inner')] }), ...strangers))
+  const afterStrangers = (await draftOf()) as { content: Nested[] }
+  ok(isEqual(afterStrangers.content[0], cols({ count: 2, column1: [heading('stays', 'Stays')], column2: [cols({ column1: [], column2: [], column3: [], column4: [] }, 'inner')], column3: [], column4: [] })), `a save removes unknown blocks, "constructor" and Pet page blocks from a column, at any depth: ${JSON.stringify(afterStrangers.content[0])}`)
+  ok(isEqual(afterStrangers.content.slice(1), strangers), 'and leaves them alone at the top level')
+  ok(!('Hero' in petPageBlocks.components) && isEqual(sanitizeLayout(layoutOf(cols({ column1: [{ type: 'Hero', props: { id: 'hero' } }, { type: 'PetSummary', props: { id: 'sum' } }] })), blocks, { slotBlocks: petPageBlocks as unknown as Parameters<typeof sanitizeLayout>[1] }).content[0], cols({ column1: [{ type: 'PetSummary', props: { id: 'sum' } }], column2: [], column3: [], column4: [] })), 'the Pet page template keeps its own blocks in a column and drops a page-only one')
+  // A Columns block written without all four columns (an assistant's two-column layout) is stored
+  // with every column as a list, which is what the builder holds once it opens the page.
+  await saveDraft(page.id, layoutOf(cols({ count: 2, column1: [heading('one', 'One')], column2: [heading('two', 'Two')] })))
+  const twoSaved = ((await draftOf()) as { content: Nested[] }).content[0].props
+  ok(isEqual(twoSaved, { id: 'cols', count: 2, column1: [heading('one', 'One')], column2: [heading('two', 'Two')], column3: [], column4: [] }), `a Columns block saved without its third and fourth columns comes back with them empty: ${JSON.stringify(twoSaved)}`)
+  await saveDraft(page.id, layoutOf(cols({ column3: 'not a list', column4: null })))
+  ok(isEqual(((await draftOf()) as { content: Nested[] }).content[0].props, { id: 'cols', column1: [], column2: [], column3: [], column4: [] }), 'and with no usable column at all, with four empty ones')
+  // A layout stored BEFORE a save filled the columns in: the builder reads it as Puck does when it
+  // opens the page (an empty list for each slot the block lacks, at any depth, and nothing else), so
+  // opening such a page is not an unsaved edit.
+  const sparse = { ...layoutOf(cols({ count: 2, title: { not: 'checked here' }, column1: [cols({ column2: [heading('deep', 'Deep')] }, 'inner'), { type: 'GoneBlock', props: { id: 'gone' } }] })), zones: { 'old:zone': [cols({}, 'zoned')] } }
+  const filled = withEmptySlots(sparse, blocks)
+  ok(isEqual(filled.content[0], cols({ count: 2, title: { not: 'checked here' }, column1: [cols({ column1: [], column2: [heading('deep', 'Deep')], column3: [], column4: [] }, 'inner'), { type: 'GoneBlock', props: { id: 'gone' } }], column2: [], column3: [], column4: [] })) && isEqual(filled.zones['old:zone'][0], cols({ column1: [], column2: [], column3: [], column4: [] }, 'zoned')), `the builder's reading of a stored layout gives every block its missing columns and changes nothing else: ${JSON.stringify(filled)}`)
+  const whole = layoutOf(cols({ count: 2, column1: [heading('one', 'One')], column2: [], column3: [], column4: [] }), heading('top', 'Top'))
+  ok(isEqual(withEmptySlots(whole, blocks), whole), 'and a layout that has all its columns reads as it is')
+
+  ok(isEqual(await unknownBlocks(page.id, layoutOf(cols({ column1: [{ type: 'MadeUpInside', props: {} }, { type: 'Faq', props: { items: [{ question: 'Q', answer: tidy }] } }], column2: [cols({ column1: [{ type: 'MadeUpDeeper', props: {} }] }, 'inner')] }))), ['MadeUpInside', 'MadeUpDeeper']), 'a block that does not exist is found inside a column (a rich-text document is not mistaken for one)')
+  ok(isEqual(await unknownBlocks(3, layoutOf(cols({ column1: [{ type: 'PetSummary', props: {} }, { type: 'Heading', props: {} }], column2: [{ type: 'Hero', props: {} }] }))), ['Hero']) && isEqual(await unknownBlocks(page.id, layoutOf(cols({ column1: [{ type: 'PetSummary', props: {} }] }))), ['PetSummary']), 'each page is held to its own block set there too')
+
+  const photo = await saveUpload({ data: png, alt: 'In a column' })
+  await publishPage(page.id, layoutOf(cols({ count: 2, column1: [], column2: [{ type: 'SingleImage', props: { id: 'img', image: { id: photo.id, url: photo.url, alt: 'In a column' }, width: 'medium' } }] })))
+  ok((await mediaUsage(photo.id)).layouts === 1 && /page layout/.test(await userError(removeUpload(photo.id))), 'an image inside a column counts as in use and cannot be deleted')
+  const live = (await getPublishedPage('columns-check'))?.puckData
+  ok(isEqual((byId(live).get('img')?.props.image as { id?: number } | undefined)?.id, photo.id) && byId(live).get('img')?.props.width === 'medium', 'the Image block inside the column is on the live page as saved')
+
+  // A list inside a list inside a row inside a block inside a column is deep JSON, and still a layout.
+  const nest = (levelsLeft: number): unknown => ({
+    type: 'bulletList',
+    content: [{ type: 'listItem', content: [{ type: 'paragraph', content: [{ type: 'text', text: `Level ${levelsLeft}`, marks: [{ type: 'link', attrs: { href: '/pets' } }] }] }, ...(levelsLeft > 1 ? [nest(levelsLeft - 1)] : [])] }],
+  })
+  const depthOf = (value: unknown): number => (value && typeof value === 'object' ? 1 + Math.max(0, ...Object.values(value).map(depthOf)) : 0)
+  const deep = (lists: number) => layoutOf(cols({ count: 2, column1: [{ type: 'Faq', props: { id: 'deep-faq', items: [{ question: 'Q', answer: { type: 'doc', content: [nest(lists)] } }] } }], column2: [], column3: [], column4: [] }))
+  ok(depthOf(deep(6)) > 30 && isPuckData(deep(6)) && richTextProblems(deep(6), blocks).length === 0, `six lists inside each other, in a row of a block in a column, is ${depthOf(deep(6))} levels of JSON and still a layout`)
+  await saveDraft(page.id, deep(6))
+  ok(isEqual(await draftOf(), deep(6)), 'it saves whole')
+  ok(/nested too deeply/.test(await userError(saveDraft(page.id, deep(7)))), 'one list deeper is refused with the reason, not dropped')
+  let bottomless: unknown = 'x'
+  for (let i = 0; i < 70; i++) bottomless = [bottomless]
+  ok(!isPuckData(layoutOf({ type: 'TextSection', props: { id: 'x', junk: bottomless } })) && /invalid/.test(await userError(saveDraft(page.id, layoutOf({ type: 'TextSection', props: { id: 'x', junk: bottomless } })))), 'JSON nested without end is still refused')
+
+  await archivePage(page.id)
+  await deletePage(page.id)
+  await removeUpload(photo.id)
+})
+
+await check('Pet catalogue filters: each one can be hidden on its own (only an exact false hides it), a hidden filter\'s value in the address still filters the list and survives Apply and paging, with every filter off there is no form, and the built-in Pets page is unchanged', async () => {
+  type AnyLayout = Parameters<typeof sanitizeLayout>[0]
+  const blocks = { components: { ...pageBlocks.components, ...petPageBlocks.components } } as unknown as Parameters<typeof sanitizeLayout>[1]
+  const everyFilter = (shown: boolean) => Object.fromEntries(CATALOG_FILTER_KEYS.map((key) => [key, shown])) as Record<(typeof CATALOG_FILTER_KEYS)[number], boolean>
+  ok(isEqual([...CATALOG_FILTER_KEYS], ['species', 'ageGroup', 'sex', 'size', 'status', 'location']), 'the six filters, in the order the form draws them')
+
+  // Only an exact false hides a filter.
+  for (const nothing of [undefined, null, {}, [], 'none', false, 0, [false]]) ok(isEqual(catalogFilterVisibility(nothing), everyFilter(true)), `${JSON.stringify(nothing)} as the saved option shows every filter`)
+  ok(isEqual(catalogFilterVisibility({ species: 'false', ageGroup: 0, sex: null, size: '', status: [], location: { hide: true } }), everyFilter(true)), 'a value that is not exactly false does not hide a filter')
+  ok(isEqual(catalogFilterVisibility({ species: false, size: false, madeUp: false }), { ...everyFilter(true), species: false, size: false }) && isEqual(catalogFilterVisibility(everyFilter(false)), everyFilter(false)), 'false hides that filter and no other')
+
+  // Which hidden filters the form must carry: the ones in use.
+  const active = { species: 'cat', ageGroup: '', sex: 'female', size: '', status: 'available', location: '' }
+  ok(isCatalogFilterActive('species', active) && !isCatalogFilterActive('size', active) && !isCatalogFilterActive('status', active) && isCatalogFilterActive('status', { ...active, status: '' }) && isCatalogFilterActive('status', { ...active, status: 'adopted' }), 'a filter is in use when it has a value; status when it is anything but "available" ("Any" included)')
+  ok(isEqual(carriedCatalogFilters(active, { ...everyFilter(true), species: false, size: false, status: false }), [{ name: 'species', value: 'cat' }]), 'a hidden filter in use is carried; a hidden one not in use, and a shown one, are not')
+  ok(isEqual(carriedCatalogFilters({ ...active, status: '' }, everyFilter(false)), [{ name: 'species', value: 'cat' }, { name: 'sex', value: 'female' }, { name: 'status', value: '' }]) && carriedCatalogFilters(active, everyFilter(true)).length === 0, 'status "Any" is carried as an empty value; nothing is carried while every filter is shown')
+
+  // The saved option: real booleans per filter, anything else removed (so it reads as shown).
+  const saved = (filters: unknown) => (sanitizeLayout({ root: { props: {} }, zones: {}, content: [{ type: 'PetCatalog', props: { id: 'c', showFilters: true, filters } }] } as unknown as AnyLayout, blocks).content[0].props as Record<string, unknown>)
+  ok(isEqual(saved({ species: false, sex: true, size: 'false', status: 0, ageGroup: { hide: true }, madeUp: { x: 1 } }).filters, { species: false, sex: true }), `the option keeps Show and Hide and drops anything else: ${JSON.stringify(saved({ species: false, sex: true, size: 'false', status: 0, ageGroup: { hide: true }, madeUp: { x: 1 } }).filters)}`)
+  ok(!('filters' in saved('none')) && !('filters' in saved([false])) && saved({ species: false }).showFilters === true, 'an option of the wrong kind is removed; the old Show/Hide switch is its own option')
+  const catalogBlock = (pageBlocks.components as unknown as Record<string, { defaultProps: Record<string, unknown>; resolveData: (data: { props: Record<string, unknown> }, params: { metadata: unknown }) => Promise<{ props: Record<string, unknown> }>; render: (props: Record<string, unknown>) => Parameters<typeof renderToStaticMarkup>[0] }>).PetCatalog
+  ok(isEqual(DEFAULT_PETS_DATA.content, [{ type: 'PetCatalog', props: { id: 'pet-catalog', heading: 'Adoptable pets', headingStyle: 'normal', intro: '', showFilters: true, background: 'none' } }]) && !('filters' in catalogBlock.defaultProps), 'the built-in Pets page and a new Pet catalogue block are as before: no choice is saved until one is made')
+
+  // The form. A hand-made catalogue, as the address /pets?species=capybara&sex=female would give it.
+  const listed = (filters: Partial<CatalogData['filters']>, more: Partial<CatalogData> = {}): CatalogData => ({ pets: [], page: 1, totalPages: 1, hasPrevPage: false, hasNextPage: false, filters: { species: '', sex: '', ageGroup: '', size: '', status: 'available', location: '', ...filters }, speciesOptions: [{ label: 'Capybara', value: 'capybara' }], ...more })
+  const form = (props: Omit<Parameters<typeof PetCatalog>[0], 'catalog'>, catalog = listed({ species: 'capybara', sex: 'female' })) => renderToStaticMarkup(createElement(PetCatalog, { ...props, catalog }))
+  const attr = (tag: string, name: string) => tag.match(new RegExp(` ${name}="([^"]*)"`))?.[1]
+  const tags = (html: string) => html.match(/<(?:select|input)\b[^>]*>/g) ?? []
+  /** The filters a visitor can set, and the values the form sends along unseen. */
+  const controls = (html: string) => tags(html).filter((tag) => attr(tag, 'type') !== 'hidden').map((tag) => attr(tag, 'name'))
+  const hiddenInputs = (html: string) => tags(html).filter((tag) => attr(tag, 'type') === 'hidden').map((tag) => `${attr(tag, 'name')}=${attr(tag, 'value')}`)
+  const asBefore = form({})
+  ok(isEqual(controls(asBefore), [...CATALOG_FILTER_KEYS]) && hiddenInputs(asBefore).length === 0 && attr(asBefore.match(/<form\b[^>]*>/)?.[0] ?? '', 'action') === '/pets' && attr(asBefore.match(/<form\b[^>]*>/)?.[0] ?? '', 'method') === 'get', `with nothing saved the form has all six filters and nothing hidden: ${controls(asBefore)}`)
+  ok(form({ filters: { species: 'false', sex: 0 } as never }) === asBefore && form({ filters: everyFilter(true) }) === asBefore, 'a value that is not exactly false changes nothing in the form')
+  const some = form({ filters: { species: false, size: false, status: false } })
+  ok(isEqual(controls(some), ['ageGroup', 'sex', 'location']) && isEqual(hiddenInputs(some), ['species=capybara']), `a hidden filter has no control; its value from the address rides along, so Apply keeps it: ${controls(some)} / ${hiddenInputs(some)}`)
+  ok(isEqual(hiddenInputs(form({ filters: { status: false } }, listed({ status: '' }))), ['status=']) && hiddenInputs(form({ filters: { status: false } }, listed({ status: 'available' }))).length === 0, 'a hidden status "Any" rides along too; the usual status does not need to')
+  const none = form({ filters: everyFilter(false) })
+  ok(!none.includes('<form') && !none.includes('<select') && !form({ showFilters: false }).includes('<form') && !form({ showFilters: false, filters: everyFilter(true) }).includes('<form'), 'with every filter off, or the old switch off, no form is drawn')
+  ok(none.includes('No pets match this search.') && none.includes('href="/pets"') && form({ filters: everyFilter(false) }, listed({})).includes('No pets to show right now.') && !form({ filters: everyFilter(false) }, listed({})).includes('filters') && asBefore.includes('No pets match these filters.'), 'the empty list says what fits: nothing to widen without a form, a way back when the address filters')
+  const paged = form({ filters: { species: false } }, listed({ species: 'capybara', sex: 'female' }, { page: 2, totalPages: 3, hasPrevPage: true, hasNextPage: true }))
+  ok(paged.includes('href="/pets?species=capybara&amp;sex=female&amp;status=available"') && paged.includes('href="/pets?species=capybara&amp;sex=female&amp;status=available&amp;page=3"'), `Previous and Next keep a hidden filter: ${paged.match(/<nav.*<\/nav>/)?.[0]}`)
+
+  // The address as the browser's catalogue reads and writes it (src/lib/catalog-search-params.ts):
+  // the format the plain form has always used, so old links mean what they meant.
+  const read = (address: string) => loadCatalogSearchParams(new URLSearchParams(address))
+  ok(isEqual(read('species=cat&status=&page=2'), { species: 'cat', ageGroup: null, sex: null, size: null, status: '', location: null, page: 2 }), `an old link reads as before: ${JSON.stringify(read('species=cat&status=&page=2'))}`)
+  ok(read('').status === null && read('status=').status === '' && read('status=pending').status === 'pending' && read('').page === 1, 'no status, an empty status ("Any") and a named one are three different answers; no page is page 1')
+  ok(isEqual(loadCatalogSearchParams({ species: ['cat', 'dog'], page: '3', utm_source: 'x' }), { ...read('species=cat'), page: 3 }) && read('species=cat&species=dog').species === 'cat', 'the first of a repeated name counts, as queryCatalog reads it; unknown names are left out')
+  ok(catalogQuery(read('')) === '' && catalogQuery(read('page=1')) === '' && catalogQuery(read('status=available')) === '' && catalogQuery(read('species=&sex=&location=')) === '' && catalogQuery(read('page=-4')) === '' && catalogQuery(read('page=x')) === '', `a plain /pets, however it is spelled, has the empty key (page 1 and the usual status are never written): ${JSON.stringify(catalogQuery(read('status=available&page=1')))}`)
+  ok(catalogQuery(read('status=')) === '?status=' && catalogQuery(read('status=&page=2&species=cat')) === '?species=cat&status=&page=2', `"Any" is written as an empty status, and the order is fixed: ${catalogQuery(read('status=&page=2&species=cat'))}`)
+  ok(catalogQuery(read('page=2&location=Kuala+Lumpur&size=small&sex=female&ageGroup=baby&utm_source=x')) === '?ageGroup=baby&sex=female&size=small&location=Kuala+Lumpur&page=2', `every filter is kept and an unknown name is not: ${catalogQuery(read('page=2&location=Kuala+Lumpur&size=small&sex=female&ageGroup=baby&utm_source=x'))}`)
+  for (const address of ['', 'species=cat&status=&page=2', 'status=adopted', 'ageGroup=baby&sex=female&size=small&location=Ipoh+Garden&page=7', 'species=guinea-pig&status=']) {
+    const key = catalogQuery(read(address))
+    ok(catalogQuery(read(key.slice(1))) === key && isEqual(read(key.slice(1)), read(address)), `"${address}" survives being written and read again: ${key}`)
+  }
+  ok(catalogFiltersQuery(read('species=cat&page=3')) === catalogFiltersQuery(read('species=cat')) && catalogFiltersQuery(read('species=cat&page=3')) !== catalogFiltersQuery(read('species=dog&page=3')), 'two pages of one search share their filters key; two searches do not')
+  ok(isEqual(catalogCacheKey('?species=cat'), [CATALOG_CACHE_KEY, '?species=cat']) && !isEqual(catalogCacheKey(catalogQuery(read('species=cat'))), catalogCacheKey(catalogQuery(read('species=cat&page=2')))) && isEqual(catalogCacheKey(catalogQuery(read('page=1&species=cat&status=available'))), catalogCacheKey(catalogQuery(read('species=cat')))), 'the browser cache has one entry per search and page, however the address spells it')
+  // The key is also the query sent to the catalogue route: it must mean to queryCatalog what the address meant.
+  const asParams = (address: string) => Object.fromEntries(new URLSearchParams(address))
+  for (const address of ['', 'status=', 'status=pending&page=2', 'species=Guinea+Pig&sex=female&status=available', 'size=huge&page=0']) {
+    const [direct, viaKey] = await Promise.all([queryCatalog(asParams(address)), queryCatalog(asParams(catalogQuery(read(address)).slice(1)))])
+    ok(isEqual(direct.filters, viaKey.filters) && direct.page === viaKey.page, `queryCatalog reads the key of "${address}" as it reads the address: ${JSON.stringify(viaKey.filters)}`)
+  }
+  // The block is the plain form and links unless the public Pets page says otherwise (no address
+  // writes or fetches in the page builder or its preview).
+  // A stand-in for the browser's catalogue (it needs a browser's address to run).
+  const BrowserCatalog = () => null
+  const drawn = (puck: Record<string, unknown>) => catalogBlock.render({ id: 'c', showFilters: true, catalog: listed({}), headingLevel: 1, puck }) as unknown as { props: { children: unknown[] } }
+  const catalogPart = (puck: Record<string, unknown>) => (drawn(puck).props.children.at(-1) as { type: unknown; props: Record<string, unknown> })
+  ok(catalogPart({ isEditing: false }).type === PetCatalog && catalogPart({ isEditing: false, metadata: {} }).type === PetCatalog && catalogPart({ isEditing: true, metadata: { liveCatalog: { query: '', Catalog: BrowserCatalog } } }).type === PetCatalog, 'without the Pets page\'s flag, and always while editing, the block draws the plain catalogue')
+  const livePart = catalogPart({ isEditing: false, metadata: { liveCatalog: { query: '?species=cat', Catalog: BrowserCatalog } } })
+  ok(livePart.type === BrowserCatalog && livePart.props.seedQuery === '?species=cat' && isEqual(livePart.props.seed, listed({})), 'on the Pets page it hands the browser\'s catalogue the list and the search it was drawn for')
+  const siteMeta = await buildSiteMetadata({ species: 'cat', status: '', page: '2', utm_source: 'x' }, undefined, BrowserCatalog)
+  ok(siteMeta.liveCatalog?.query === '?species=cat&status=&page=2' && siteMeta.liveCatalog.Catalog === BrowserCatalog && (await buildSiteMetadata({}, undefined, BrowserCatalog)).liveCatalog?.query === '', `the Pets page's query string and catalogue become the flag: ${JSON.stringify(siteMeta.liveCatalog?.query)}`)
+  ok((await buildSiteMetadata()).liveCatalog === undefined && (await buildSiteMetadata({ species: 'cat' })).liveCatalog === undefined && (await buildSiteMetadata(undefined, undefined, BrowserCatalog)).liveCatalog === undefined, 'a page that does not hand over both (every other page, the builder\'s preview) gets no flag')
+
+  // The address still filters, whatever is shown (the owner's decision): the block reads the address
+  // the same way with a filter hidden, with all of them hidden, and with the old switch off.
+  const photo = await saveUpload({ data: png, alt: 'Filter check' })
+  const capy = await savePet(null, { name: 'Filter Capy', species: 'capybara', sex: 'female', photoIds: [photo.id], location: 'Ipoh' })
+  const okapi = await savePet(null, { name: 'Filter Okapi', species: 'okapi', sex: 'male', photoIds: [photo.id], location: 'Ipoh' })
+  const names = (catalog: unknown) => (catalog as CatalogData).pets.map((pet) => pet.name).filter((name) => name.startsWith('Filter ')).sort()
+  ok(isEqual(names(await queryCatalog({})), ['Filter Capy', 'Filter Okapi']), 'both pets are in the catalogue')
+  for (const [what, options] of [['one filter hidden', { showFilters: true, filters: { species: false } }], ['every filter hidden', { showFilters: true, filters: everyFilter(false) }], ['the old switch off', { showFilters: false }], ['nothing hidden', { showFilters: true }]] as const) {
+    const resolved = await catalogBlock.resolveData({ props: { id: 'c', heading: 'Pets', ...options } }, { metadata: { fetchCatalog: queryCatalog, searchParams: { species: 'capybara', sex: 'female' } } })
+    const catalog = resolved.props.catalog as CatalogData
+    ok(catalog.filters.species === 'capybara' && catalog.filters.sex === 'female' && isEqual(names(catalog), ['Filter Capy']) && catalog.pets.every((pet) => pet.species === 'capybara'), `with ${what}, /pets?species=capybara&sex=female still lists only those pets: ${catalog.pets.map((pet) => pet.name)}`)
+    ok(isEqual(resolved.props.filters, 'filters' in options ? options.filters : undefined) && resolved.props.showFilters === options.showFilters, 'and the saved choices are untouched')
+    // The block's own form for that address (drawn without the pet cards: next/image does not load outside Next.js).
+    const html = renderToStaticMarkup(catalogBlock.render({ ...resolved.props, catalog: { ...catalog, pets: [] }, headingLevel: 1, puck: { isEditing: false } }))
+    if (what === 'nothing hidden') ok(isEqual(controls(html), [...CATALOG_FILTER_KEYS]) && hiddenInputs(html).length === 0, `the block's form has every filter with ${what}`)
+    if (what === 'one filter hidden') ok(!controls(html).includes('species') && controls(html).includes('sex') && isEqual(hiddenInputs(html), ['species=capybara']), `the block's form leaves the hidden filter out and carries its value: ${controls(html)} / ${hiddenInputs(html)}`)
+    if (what === 'every filter hidden' || what === 'the old switch off') ok(!html.includes('<form'), `no form with ${what}`)
+  }
+  const plain = await catalogBlock.resolveData({ props: { id: 'c', showFilters: true, filters: { species: false } } }, { metadata: { fetchCatalog: queryCatalog, searchParams: {} } })
+  ok(isEqual(names(plain.props.catalog), ['Filter Capy', 'Filter Okapi']), 'without a value in the address a hidden filter filters nothing')
+  await deletePet(capy.id)
+  await deletePet(okapi.id)
+  await removeUpload(photo.id)
 })
 
 await check('plugin blocks: a plugin\'s block becomes a page builder block under "Plugins", its options are checked, what it loads is never saved, a failing loader or render gives nothing, names cannot clash', async () => {
@@ -5456,6 +6014,23 @@ await check('AI assistant tools: the inventory is the agreed one; the gateway ch
     ok(settings.waitingForPublish === false && (await getPageById(page.id))?.seo.description === 'About us', 'settings of a page that is not live apply')
     ok(okData(await run(all, 'site_list_pages', {})).pages.some((p: { id: number; live: boolean }) => p.id === page.id && p.live === false), 'the page list says it is not live')
 
+    // Blocks inside a Columns block: an unknown one is refused by name, rich text that would be lost
+    // refuses the save with the reason, and each block inside gets an id like the ones at the top.
+    const inColumn = (...inner: unknown[]) => ({ content: [{ type: 'Columns', props: { count: 2, column1: inner, column2: [] } }] })
+    const nestedBase = (await getPageById(page.id))!.updatedAt.getTime()
+    const nestedUnknown = await run(all, 'site_save_page_draft', { id: page.id, baseVersion: nestedBase, layout: inColumn({ type: 'Heading', props: { heading: 'Fine' } }, { type: 'MadeUpInside', props: {} }) })
+    ok(!nestedUnknown.ok && /MadeUpInside/.test(nestedUnknown.fieldErrors?.layout ?? '') && !/Heading|Columns/.test(nestedUnknown.fieldErrors?.layout ?? ''), 'an unknown block inside a column is refused by name')
+    const badLink = { type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'click me', marks: [{ type: 'link', attrs: { href: 'javascript:alert(1)' } }] }] }] }
+    const lostText = await run(all, 'site_save_page_draft', { id: page.id, baseVersion: nestedBase, layout: inColumn({ type: 'RichText', props: { body: badLink } }) })
+    ok(!lostText.ok && /Nothing was saved\. The Rich text block, "Text": A link is not allowed/.test(lostText.error), `rich text the site would not keep refuses the assistant's save, saying why: ${JSON.stringify(lostText)}`)
+    ok((await getPageById(page.id))!.updatedAt.getTime() === nestedBase, 'neither refusal changed the page')
+    const goodDoc = { type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'Read more', marks: [{ type: 'link', attrs: { href: '/pets' } }] }] }] }
+    const nestedSaved = okData(await run(all, 'site_save_page_draft', { id: page.id, baseVersion: nestedBase, layout: inColumn({ type: 'RichText', props: { body: 'Plain words.\n\nSecond paragraph.' } }, { type: 'RichText', props: { id: 'mine', body: goodDoc } }) }))
+    const nestedRead = okData(await run(all, 'site_get_page', { id: page.id }))
+    const outer = nestedRead.layout.content[0].props
+    ok(nestedRead.version === nestedSaved.version && /^Columns-/.test(outer.id) && /^RichText-/.test(outer.column1[0].props.id) && outer.column1[1].props.id === 'mine' && outer.column1[0].props.id !== outer.id, `blocks inside a column get ids too, and an id that was sent is kept: ${JSON.stringify([outer.id, outer.column1[0].props.id, outer.column1[1].props.id])}`)
+    ok(outer.column1[0].props.body === 'Plain words.\n\nSecond paragraph.' && isEqual(outer.column1[1].props.body, goodDoc) && outer.count === 2, 'a rich-text option takes a plain string or a document, and gives back what was sent')
+
     // The block catalogue covers every field of both sets and explains the pickers.
     const catalogue = await describeBlocks()
     const flat = (fields: Record<string, { type: string; items?: Record<string, never> }>): string[] => Object.values(fields).flatMap((field) => [field.type, ...(field.items ? flat(field.items as never) : [])])
@@ -5463,6 +6038,15 @@ await check('AI assistant tools: the inventory is the agreed one; the gateway ch
     ok(!types.has('unsupported'), `every field type of the built-in blocks is described (unsupported: ${[...types].filter((x) => x === 'unsupported')})`)
     ok(types.has('image') && types.has('pet') && catalogue.some((block) => block.sets.includes('pet-page')) && catalogue.some((block) => block.sets.includes('page')), 'images and pets are explained, and both block sets are there')
     ok(catalogue.every((block) => block.name && JSON.stringify(block).length < 20_000), 'every block has a name and a compact description')
+    // Rich text and blocks that hold blocks are explained, so an assistant can write both.
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any -- loose JSON of a block description
+    const described = (name: string) => catalogue.find((block) => block.name === name) as any
+    ok(types.has('richText') && types.has('slot'), 'rich text and slots are field types of their own')
+    for (const name of ['Heading', 'RichText', 'SingleImage', 'ButtonBlock', 'Quote', 'Callout', 'MapEmbed', 'Columns']) ok(described(name)?.category === 'Basics' && isEqual(described(name).sets, ['page', 'pet-page']), `the ${name} block is listed under Basics for both block sets`)
+    ok(described('RichText').fields.body.type === 'richText' && described('RichText').fields.body.max === BLOCK_RICH_TEXT_MAX_CHARS && described('Callout').fields.body.max === 2000 && /plain string/.test(described('RichText').fields.body.note) && /"type": "doc"/.test(described('RichText').fields.body.note) && /2000 visible characters/.test(described('Callout').fields.body.note), 'a rich-text option says it takes a string or a document, and its own limit')
+    ok(described('Faq').fields.items.type === 'list' && described('Faq').fields.items.items.answer.type === 'richText' && described('TextSection').fields.body.type === 'richText' && described('Hero').fields.subheading.type === 'textarea', 'the converted options of the older blocks are described as rich text, in list rows too; plain ones stay plain')
+    ok(['column1', 'column2', 'column3', 'column4'].every((slot) => described('Columns').fields[slot].type === 'slot' && /\{ type, props \}/.test(described('Columns').fields[slot].note)) && isEqual(described('Columns').fields.count.options.map((option: { value: unknown }) => option.value), [2, 3, 4]) && isEqual(described('Columns').defaultProps.column1, []) && typeof described('RichText').defaultProps.body === 'string', 'the Columns block shows its four slots, its numeric count and empty columns to start from')
+    ok(described('PetCatalog').fields.filters.type === 'group' && isEqual(Object.keys(described('PetCatalog').fields.filters.items), [...CATALOG_FILTER_KEYS]) && isEqual(described('PetCatalog').fields.filters.items.species.options.map((option: { value: unknown }) => option.value), [true, false]) && !('filters' in described('PetCatalog').defaultProps), 'the Pet catalogue\'s per-filter switches are described as Show/Hide choices')
     ok(okData(await run(all, 'site_list_blocks', {})).blocks.length === catalogue.length, 'the tool and the resource give the same catalogue')
 
     // Media is read only.

@@ -11,6 +11,7 @@ import { loadPluginBlockAction, type PetChoice } from '@/puck/actions'
 import { config } from '@/puck/config'
 import { stripTransient } from '@/puck/data'
 import { petPageConfig } from '@/puck/pet-page-config'
+import { withEmptySlots } from '@/puck/sanitize'
 import type { PuckSiteMetadata } from '@/puck/types'
 
 import {
@@ -28,6 +29,55 @@ import {
 // Puck takes one config type per editor; the two block sets are widened to it here.
 const SITE_CONFIG = config as unknown as Config
 const PET_PAGE_CONFIG = petPageConfig as unknown as Config
+
+// A layout can hold a block this site no longer offers: its plugin was taken out of the site's
+// config, or the block was renamed. At the top of a page the stored layout keeps such a block on
+// purpose (it works again when the plugin comes back) and the site leaves it out. Puck, though, throws on any change to a
+// block that has a type it does not know inside one of its slots (a Columns block), which loses
+// the edit. So the builder gives every unknown type in the layout a stand-in: nothing to edit, a
+// notice on the canvas, not offered in the block list. What a save then does depends on where the
+// block sits (src/puck/sanitize.ts): at the top of the page it is written back as it was, inside a
+// column it is removed, because a column keeps only blocks the page's own set has. The notice says
+// both, so nobody is told a block is kept and then loses it to the next autosave.
+
+/** The block types in a layout that the block set does not have, wherever they sit (content, zones, slots). */
+function missingBlockTypes(data: Data, base: Config): string[] {
+  const missing = new Set<string>()
+  const visit = (value: unknown, depth: number) => {
+    if (depth > 40 || value === null || typeof value !== 'object') return
+    if (Array.isArray(value)) {
+      for (const item of value) visit(item, depth + 1)
+      return
+    }
+    const record = value as Record<string, unknown>
+    if (typeof record.type === 'string' && record.props !== null && typeof record.props === 'object' && !Object.hasOwn(base.components, record.type)) missing.add(record.type)
+    for (const item of Object.values(record)) visit(item, depth + 1)
+  }
+  visit(data.content, 0)
+  visit(data.zones, 0)
+  return [...missing].sort()
+}
+
+function MissingBlock() {
+  return (
+    <div className="basic">
+      <div className="container">
+        <p className="basic-hint">This block is not available on this site any more (its plugin may have been removed). The site does not show it. At the top of a page it is kept; inside a column it is removed the next time the page is saved.</p>
+      </div>
+    </div>
+  )
+}
+
+/** The block set plus a stand-in for each missing type, kept in a category of their own that the block list hides. */
+function withMissingBlocks(base: Config, types: string[]): Config {
+  if (types.length === 0) return base
+  const standIns = Object.fromEntries(types.map((type) => [type, { label: `${type} (not available)`, fields: {}, render: MissingBlock }]))
+  return {
+    ...base,
+    components: { ...standIns, ...base.components },
+    categories: { ...(base.categories ?? {}), missing: { title: 'Not available', components: types, visible: false } },
+  }
+}
 
 type Props = {
   pageId: number
@@ -350,6 +400,7 @@ function useDraftSaver({
   initialVersion,
   initialData,
   publishedData,
+  config,
   detailsPending,
   readOnly,
   show,
@@ -359,6 +410,8 @@ function useDraftSaver({
   initialVersion: number
   initialData: Data
   publishedData: Data | null
+  /** The page's block set: says which options of a block are slots. */
+  config: Config
   detailsPending: boolean
   readOnly: boolean
   show: (message: { ok: boolean; text: string }) => void
@@ -367,11 +420,15 @@ function useDraftSaver({
   const [saveState, setSaveState] = useState<SaveState>('saved')
   const [runningKind, setRunningKind] = useState<SaveKind | null>(null)
   const version = useRef(initialVersion)
-  const saved = useRef(snapshotOf(initialData))
+  // The stored layouts are compared with Puck's copy, and Puck gives every block an empty list for
+  // each slot it lacks as soon as the page opens. Read the same way here, a page stored without all
+  // its slots is not "unsaved" (and autosaved, and publishable) before anyone has changed it.
+  const [opened] = useState(() => ({ draft: snapshotOf(withEmptySlots(initialData, config)), live: publishedData ? snapshotOf(withEmptySlots(publishedData, config)) : null }))
+  const saved = useRef(opened.draft)
   // What is live (null: nothing), and settings waiting for a publish; both cleared by a publish.
-  const live = useRef(publishedData ? snapshotOf(publishedData) : null)
+  const live = useRef(opened.live)
   const settingsWaiting = useRef(detailsPending)
-  const [nothingToPublish, setNothingToPublish] = useState(() => !detailsPending && publishedData !== null && snapshotOf(publishedData) === snapshotOf(initialData))
+  const [nothingToPublish, setNothingToPublish] = useState(() => !detailsPending && opened.live !== null && opened.live === opened.draft)
   const checkPublish = useCallback((data: Data) => {
     setNothingToPublish(!settingsWaiting.current && live.current !== null && live.current === snapshotOf(data))
   }, [])
@@ -486,7 +543,9 @@ export function PageEditor({ pageId, title, slug, liveSlug: initialLiveSlug, sta
     setStatus('published')
     setLiveSlug(slug)
   }, [slug])
-  const saver = useDraftSaver({ pageId, initialVersion, initialData, publishedData, detailsPending, readOnly: Boolean(readOnly), show, onPublished })
+  const isPetPage = Boolean(petPreview)
+  const baseConfig = isPetPage ? PET_PAGE_CONFIG : SITE_CONFIG
+  const saver = useDraftSaver({ pageId, initialVersion, initialData, publishedData, config: baseConfig, detailsPending, readOnly: Boolean(readOnly), show, onPublished })
   const { save, saveState, running, nothingToPublish } = saver
   // How the canvas looks only; nothing about it is saved with the page.
   const [dark, setDark] = useState(false)
@@ -545,7 +604,6 @@ export function PageEditor({ pageId, title, slug, liveSlug: initialLiveSlug, sta
   )
   // Blocks read site settings and fetch live pets through Puck's metadata. Memoised: Puck copies a
   // new metadata object into its store, so a fresh one on every render would redo that each time.
-  const isPetPage = Boolean(petPreview)
   const metadata = useMemo<PuckSiteMetadata>(
     () => ({
       site,
@@ -562,11 +620,17 @@ export function PageEditor({ pageId, title, slug, liveSlug: initialLiveSlug, sta
     [site, isPetPage, pet],
   )
 
+  // The block set for this page, with stand-ins for block types the layout holds and the site no
+  // longer has. Worked out from the layout the page opened with (nothing can add an unknown type
+  // later) and keyed by the list of names, so Puck gets the same config object on every render.
+  const missingTypes = useMemo(() => JSON.stringify(missingBlockTypes(initialData, baseConfig)), [initialData, baseConfig])
+  const puckConfig = useMemo(() => withMissingBlocks(baseConfig, JSON.parse(missingTypes) as string[]), [baseConfig, missingTypes])
+
   return (
     <EditorContext.Provider value={editor}>
     {toast}
     <Puck
-      config={isPetPage ? PET_PAGE_CONFIG : SITE_CONFIG}
+      config={puckConfig}
       data={initialData}
       metadata={metadata}
       onChange={saver.onChange}

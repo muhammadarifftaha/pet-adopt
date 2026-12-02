@@ -22,7 +22,7 @@ import type * as S from '@/db/schema/sqlite'
 import { RESERVED_SLUGS } from '@/lib/options'
 import { TAGS } from '@/lib/cache'
 import { safeRevalidate } from '@/lib/revalidate'
-import { sanitizeLayout } from '@/puck/sanitize'
+import { richTextProblems, sanitizeLayout } from '@/puck/sanitize'
 import { agentVia } from './agents/principal'
 import { DEFAULT_HOME_DATA, DEFAULT_PET_PAGE_DATA, DEFAULT_PETS_DATA, isPuckData, PET_PAGE_SLUG, isSystemPageSlug, stripControlChars, stripTransient } from '@/puck/data'
 
@@ -305,23 +305,44 @@ function atVersion(t: { pages: { updatedAt: Parameters<typeof gte>[0] } }, versi
   return and(gte(t.pages.updatedAt, new Date(version)), lt(t.pages.updatedAt, new Date(version + 1)))
 }
 
-/** Every block the builders know: the page blocks and the Pet page template's own. */
-let allBlocks: Promise<Config> | null = null
-function blockConfig(): Promise<Config> {
+/**
+ * The block sets a save checks against: `all`, every block the builders know (the page blocks and
+ * the Pet page template's own), and each builder's own set.
+ */
+type BlockSets = { all: Config; pages: Config; petPage: Config }
+let blockSets: Promise<BlockSets> | null = null
+function blockConfig(): Promise<BlockSets> {
   // Loaded on first use: the block files import the pickers, which import this module's actions.
-  allBlocks ??= Promise.all([import('@/puck/config'), import('@/puck/pet-page-config')]).then(
-    ([pages, pet]) => ({ components: { ...pages.config.components, ...pet.petPageConfig.components } }) as unknown as Config,
-  )
-  return allBlocks
+  blockSets ??= Promise.all([import('@/puck/config'), import('@/puck/pet-page-config')]).then(([pages, pet]) => ({
+    all: { components: { ...pages.config.components, ...pet.petPageConfig.components } } as unknown as Config,
+    pages: pages.config as unknown as Config,
+    petPage: pet.petPageConfig as unknown as Config,
+  }))
+  return blockSets
 }
 
-async function cleanLayout(data: unknown) {
+async function cleanLayout(pageId: number, data: unknown) {
   // Render-only props (such as PetGrid's `pets`) must never be saved, whatever the save path.
   if (!isPuckData(data)) throw new UserError('The page data looks invalid, so nothing was saved.')
   // A NUL anywhere in the JSON makes PostgreSQL refuse the whole save. Then every block's options
   // are checked against its fields (src/puck/sanitize.ts): a value of the wrong kind would stop the
   // page from drawing, and a made-up choice would end up in a class name.
-  return sanitizeLayout(stripTransient(stripControlChars(data)), await blockConfig())
+  const layout = stripTransient(stripControlChars(data))
+  const sets = await blockConfig()
+  // Options are checked against every block the builders know, as always. A block inside a slot
+  // (a column) must also belong to this page's own set: the page's builder cannot open a column
+  // holding a block it does not offer, so such a block is removed.
+  const options = { slotBlocks: pageId === PET_PAGE_ID ? sets.petPage : sets.pages }
+  // That check quietly removes what does not fit, which is right for a made-up choice and wrong for
+  // someone's writing: rich text that is too long, or holds a link the site does not allow, would
+  // vanish without a word. So a save with such text is refused, saying which block and why. (Drawing
+  // a page stays lenient: BuilderContent just leaves that text out.)
+  const lost = richTextProblems(layout, sets.all, options)
+  if (lost.length) {
+    const more = lost.length > 1 ? ` (and ${lost.length - 1} more like it)` : ''
+    throw new UserError(`Nothing was saved. ${lost[0]}${more}`)
+  }
+  return sanitizeLayout(layout, sets.all, options)
 }
 
 /**
@@ -477,7 +498,7 @@ async function closeVersion(tx: Db, t: Schema, input: VersionInput): Promise<voi
 export type SaveOptions = { baseVersion?: number; by?: string | null }
 
 export async function saveDraft(id: number, data: unknown, baseVersion?: number, by?: string | null): Promise<{ version: number }> {
-  const layout = await cleanLayout(data)
+  const layout = await cleanLayout(id, data)
   const { t, withTransaction } = await getDatabase()
   const now = nextVersion(baseVersion)
   return withTransaction(
@@ -506,7 +527,7 @@ export async function publishPage(
   by?: string | null,
 ): Promise<{ slug: string; version: number }> {
   const { t, withTransaction } = await getDatabase()
-  const layout = data !== undefined ? await cleanLayout(data) : undefined
+  const layout = data !== undefined ? await cleanLayout(id, data) : undefined
   const now = nextVersion(baseVersion)
   const set = layout !== undefined ? { puckDraft: layout, puckPublished: layout } : { puckPublished: sql`${t.pages.puckDraft}` }
   const result = await withTransaction(
@@ -775,7 +796,7 @@ async function ensureSystemPage(def: SystemPage): Promise<'created' | 'moved' | 
   const [current] = await db.select({ id: t.pages.id }).from(t.pages).where(eq(t.pages.slug, def.slug)).limit(1)
   if (current?.id === def.id) return 'exists'
 
-  const layout = await cleanLayout(def.data)
+  const layout = await cleanLayout(def.id, def.data)
   const result = await withTransaction(
     async (tx) => {
       const [page] = await tx.select({ id: t.pages.id }).from(t.pages).where(eq(t.pages.slug, def.slug)).limit(1)

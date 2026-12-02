@@ -35,13 +35,30 @@ const layoutSchema = z.strictObject({
   zones: z.record(z.string(), z.array(block)).optional(),
 })
 
-/** The page builder needs every block to carry an `id` in its options; fill the ones that were left out. */
+type LayoutBlock = z.output<typeof block>
+const isNestedBlock = (value: unknown): value is LayoutBlock =>
+  typeof value === 'object' && value !== null && !Array.isArray(value) && typeof (value as LayoutBlock).type === 'string' && typeof (value as LayoutBlock).props === 'object' && (value as LayoutBlock).props !== null && !Array.isArray((value as LayoutBlock).props)
+
+/**
+ * The page builder needs every block to carry an `id` in its options; fill the ones that were left
+ * out. That goes for blocks inside blocks as well (the columns of a Columns block): a block is
+ * `{ type, props }` in an array, which the rows of a list option and rich-text documents never are.
+ */
 function withBlockIds(layout: z.output<typeof layoutSchema>): z.output<typeof layoutSchema> {
-  const fill = (item: z.output<typeof block>) => ({ ...item, props: { ...item.props, id: typeof item.props.id === 'string' && item.props.id ? item.props.id : `${item.type}-${randomUUID()}` } })
+  const inside = (value: unknown, depth: number): unknown => {
+    if (depth > 60) return value
+    if (Array.isArray(value)) return value.map((item) => (isNestedBlock(item) ? fill(item, depth + 1) : inside(item, depth + 1)))
+    if (typeof value === 'object' && value !== null) return Object.fromEntries(Object.entries(value).map(([key, item]) => [key, inside(item, depth + 1)]))
+    return value
+  }
+  const fill = (item: LayoutBlock, depth = 0): LayoutBlock => {
+    const props = Object.fromEntries(Object.entries(item.props).map(([key, value]) => [key, inside(value, depth + 1)]))
+    return { ...item, props: { ...props, id: typeof item.props.id === 'string' && item.props.id ? item.props.id : `${item.type}-${randomUUID()}` } }
+  }
   return {
     ...layout,
-    content: layout.content.map(fill),
-    ...(layout.zones ? { zones: Object.fromEntries(Object.entries(layout.zones).map(([zone, list]) => [zone, list.map(fill)])) } : {}),
+    content: layout.content.map((item) => fill(item)),
+    ...(layout.zones ? { zones: Object.fromEntries(Object.entries(layout.zones).map(([zone, list]) => [zone, list.map((item) => fill(item))])) } : {}),
   }
 }
 
@@ -144,7 +161,7 @@ export const savePageDraftTool = defineTool({
   maxInputBytes: LAYOUT_BYTES,
   description:
     'Saves the layout of a page as its DRAFT; the live page does not change until a person publishes. Pass the version from site_get_page: a page that changed since is refused, so you never overwrite someone\'s work. ' +
-    'Only blocks from site_list_blocks are accepted (the Pet page template has its own set); block options are checked and anything invalid is removed. A block without an id in its options gets one.',
+    'Only blocks from site_list_blocks are accepted (the Pet page template has its own set); block options are checked and anything invalid is removed, except rich text: a rich-text document that is not allowed (see site_list_blocks) refuses the whole save. Blocks may sit inside the slot options of a block. A block without an id in its options gets one.',
   input: z.strictObject({ id: idSchema, baseVersion: z.number().int().min(0).describe('The version returned by site_get_page or by your last save of this page.'), layout: layoutSchema }),
   output: z.object({ version: z.number().int() }),
   async run(input, ctx) {

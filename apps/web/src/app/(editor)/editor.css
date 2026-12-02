@@ -221,3 +221,58 @@ li:has(> div > span > .editor-nav-link) { position: relative; }
 }
 .editor-error-actions .editor-primary { background: var(--puck-color-grey-01); border-color: var(--puck-color-grey-01); color: var(--puck-color-white); }
 .editor-error-actions a { color: inherit; }
+
+/* The rich-text field of a block option (src/puck/RichTextEditor.tsx): a toolbar, an optional link
+   panel and the text, in one box. Puck's colours, so it follows the builder's light or dark mode.
+   The site's own stylesheet is loaded on this page too, hence the explicit margins and list styles. */
+/* --rte-danger: the red of the field's problems. Puck's own red-04 is dark (#ac1f35) and the dark
+   palette does not change it, so on the builder's dark surfaces it would be about 2.3:1; in dark mode
+   the lighter red-06 is used instead (at least 5.3:1 there for every theme). Only for this field:
+   redefining red-04 itself would also change Puck's own controls. */
+.rte { --rte-danger: var(--puck-color-red-04); font-size: 14px; color: var(--puck-color-text); }
+@media (prefers-color-scheme: dark) {
+  html[data-follow-mode]:not([data-mode='light']) .rte { --rte-danger: var(--puck-color-red-06); }
+}
+html[data-follow-mode][data-mode='dark'] .rte { --rte-danger: var(--puck-color-red-06); }
+.rte p.rte-hint, .rte p.rte-count, .rte p.rte-problem { margin: 0; font-size: 12px; line-height: 1.4; }
+.rte-hint { display: block; margin: 0 0 6px; font-size: 12px; line-height: 1.4; color: var(--puck-color-text-muted); }
+.rte p.rte-hint { margin-bottom: 6px; }
+.rte p.rte-count { margin-top: 6px; color: var(--puck-color-text-muted); }
+/* A live region (role="status"): it stays displayed while empty, so screen readers already know it
+   when the "too many" note arrives and read the note out. Empty, it takes no height (no margin, no
+   padding, no line box). */
+.rte p.rte-problem { color: var(--rte-danger); font-weight: 600; }
+.rte-box { border: 1px solid var(--puck-color-grey-08); border-radius: 6px; background: var(--puck-color-white); color: var(--puck-color-text); }
+.rte-box:has(.ProseMirror:focus) { border-color: var(--puck-color-azure-05); outline: 2px solid var(--puck-color-azure-05); outline-offset: 1px; }
+.rte-box[data-invalid] { border-color: var(--rte-danger); }
+/* View-only roles: the text shows on a greyed background, with no toolbar. */
+.rte-box[data-readonly] { background: var(--puck-color-grey-11); }
+.rte-toolbar { display: flex; flex-wrap: wrap; gap: 2px; padding: 4px; border-bottom: 1px solid var(--puck-color-grey-09); }
+.rte-toolbar button {
+  display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px; padding: 0;
+  border: 1px solid transparent; border-radius: 4px; background: transparent; color: var(--puck-color-text);
+  font: inherit; font-size: 15px; cursor: pointer;
+}
+.rte-toolbar button:hover { background: var(--puck-color-grey-11); }
+/* A switched-on format: a filled button with a border, so the state is a shape as well as a shade. */
+.rte-toolbar button[aria-pressed='true'], .rte-toolbar button[aria-expanded='true'] { background: var(--puck-color-grey-10); border-color: var(--puck-color-grey-04); }
+/* The link panel's inputs too: otherwise they get the site's own focus ring, in the theme's light
+   colour, which can all but vanish on the builder's dark panel. */
+.rte-toolbar button:focus-visible, .rte-link button:focus-visible, .rte-link input:focus-visible { outline: 2px solid var(--puck-color-azure-05); outline-offset: 1px; }
+.rte-content { min-height: 96px; max-height: 320px; overflow: auto; padding: 8px 10px; outline: none; font-size: 14px; line-height: 1.5; overflow-wrap: anywhere; }
+.rte-content p { margin: 0 0 6px; }
+.rte-content > :last-child, .rte-content li > :last-child { margin-bottom: 0; }
+.rte-content ul, .rte-content ol { margin: 0 0 6px; padding-left: 22px; }
+.rte-content ul { list-style: disc; }
+.rte-content ol { list-style: decimal; }
+.rte-content li { margin: 0; }
+.rte-content a { color: var(--puck-color-azure-04); text-decoration: underline; text-underline-offset: 2px; cursor: text; }
+/* The link panel, between the toolbar and the text. */
+.rte-link { display: flex; flex-direction: column; gap: 6px; padding: 8px; border-bottom: 1px solid var(--puck-color-grey-09); background: var(--puck-color-grey-12); font-size: 13px; }
+.rte-link label { font-weight: 600; }
+.rte-link input { padding: 6px; border: 1px solid var(--puck-color-grey-08); border-radius: 6px; background: var(--puck-color-white); color: var(--puck-color-text); font: inherit; min-width: 0; }
+.rte-link input[aria-invalid='true'] { border-color: var(--rte-danger); }
+.rte-link .rte-hint { margin: 0; }
+.rte-error { color: var(--rte-danger); font-size: 13px; }
+.rte-link-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 2px; }
+.rte-link-actions button { padding: 4px 10px; border: 1px solid var(--puck-color-grey-08); background: var(--puck-color-white); color: var(--puck-color-text); border-radius: 6px; cursor: pointer; font: inherit; font-size: 13px; }

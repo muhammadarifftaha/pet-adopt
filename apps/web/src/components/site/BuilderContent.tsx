@@ -8,6 +8,7 @@ import { sanitizeLayout } from '@/puck/sanitize'
 import type { CatalogParams, PetPageData } from '@/lib/queries'
 import { petPageConfig } from '@/puck/pet-page-config'
 import { buildSiteMetadata } from '@/puck/server'
+import type { LiveCatalogComponent } from '@/puck/types'
 
 // The typed config is widened here: saved JSON can't be checked against block types at compile time.
 const looseConfig = config as unknown as Config
@@ -24,6 +25,7 @@ export async function BuilderContent({
   title,
   searchParams,
   pet,
+  liveCatalog,
 }: {
   data: Data
   title?: string
@@ -31,8 +33,14 @@ export async function BuilderContent({
   searchParams?: CatalogParams
   /** A pet's page: draws `data` (the Pet page template) with the pet blocks, for this pet. */
   pet?: PetPageData
+  /**
+   * The Pets page only: the browser's catalogue (PetCatalogClient), which takes the Pet catalogue
+   * block over there. Passed in by that page, not imported here, so its script is loaded by that
+   * page alone.
+   */
+  liveCatalog?: LiveCatalogComponent
 }) {
-  const metadata = await buildSiteMetadata(searchParams, pet)
+  const metadata = await buildSiteMetadata(searchParams, pet, liveCatalog)
   const blocks = pet ? loosePetConfig : looseConfig
   // Checked again when drawn: a layout stored before the check existed must not break a page.
   const resolved = await resolveAllData(sanitizeLayout(data, blocks), blocks, metadata)
