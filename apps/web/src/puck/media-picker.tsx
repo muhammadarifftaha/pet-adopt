@@ -17,7 +17,7 @@ const MEDIA_KEY = 'media'
 /** What the server accepts (no SVG, AVIF or HEIC). */
 const ACCEPT = 'image/jpeg,image/png,image/webp,image/gif'
 
-const toValue = (doc: MediaItem): NonNullable<MediaValue> => ({ id: doc.id, url: doc.url, alt: doc.alt || '' })
+const toValue = (doc: MediaItem): NonNullable<MediaValue> => ({ id: doc.id, url: doc.url, alt: doc.alt || '', ...(doc.width && doc.height ? { width: doc.width, height: doc.height } : {}) })
 
 function useDebounced<T>(value: T, ms: number) {
   const [debounced, setDebounced] = useState(value)

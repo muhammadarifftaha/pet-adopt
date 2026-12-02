@@ -4,6 +4,23 @@ What changed in each release, newest first. The format follows [Keep a Changelog
 
 **Versions:** the project is below 1.0, so a minor version (0.2.0) may need action from you when you update, and a patch version (0.1.1) never does. Anything that needs action is listed under **Upgrading** in that release. Each release is a git tag (`v0.1.0`), and the npm packages carry the same version number. To update a site, see [Updating](https://pet-adopt.dev/docs/developers/deployment/backups-and-updates#updating) in the deployment guide.
 
+## Unreleased
+
+### Added
+
+- **Eight small blocks, in a new "Basics" group** at the top of the page builder's list, also offered in the Pet page template: **Heading**, **Rich text**, **Image**, **Button**, **Quote**, **Callout box**, **Map** and **Columns**. Each does one thing, so a section can be built from pieces instead of picked whole. See [Basics](https://pet-adopt.dev/docs/admin/pages#basics).
+- **Columns** holds other blocks side by side: 2, 3 or 4 columns, equal or with one wide (two columns), with a choice of gap and of how they line up. On small screens the columns go one under another (four become two on a tablet first) unless the block is set to stay side by side. Lowering the number of columns moves the blocks of the removed columns into the last one left; nothing is deleted. A column cannot hold another Columns block.
+- **Formatted text in blocks:** bold, italic, underline, bulleted and numbered lists, and links, in the text of the Text, Image + text and Call to action blocks, FAQ answers, the text of each adoption step, feature and way to help, every block's intro, and the Cost table's note. Each text holds up to 10,000 characters. Headings, captions, labels and the payment details stay plain. The usual keys work in these texts: Control or Command with B, I and U, with Shift and 8 or 7 for a list, with K for a link, and with Z to undo typing.
+- **The Pet catalogue's filters can be hidden one by one** (Species, Age, Sex, Size, Status, Location), with a new **Filters shown** option under the switch that hides them all. Hiding a filter only removes its control: a link such as `/pets?species=cat` still filters, as it already did with the whole form hidden, and the shown filters keep a hidden one applied when a visitor presses Apply.
+- **AI assistants** can use the new blocks, put blocks inside columns and write formatted text. `site_list_blocks` describes a formatted text option as `richText`.
+
+### Changed
+
+- **Text written before this release is kept as it was.** Nothing is converted when you update, and pages look the same. A text is saved in the new form the first time someone edits it in the page builder.
+- A page draft holding formatted text that is not allowed (a link to a `javascript:` address, say, which only something other than the page builder could send) is refused with a message naming the block, instead of being saved without that text.
+- **Public pages fill the window.** On a page shorter than the screen the footer now sits at the bottom of the window instead of part-way up with empty space under it.
+- When the catalogue has no filter form and a link's filters match no pets, it says "No pets match this search" with a link to all pets. With no form and no filters it says "No pets to show right now."
+
 ## 0.4.1 (1 Dec 2026)
 
 A fix for sites on serverless hosts, where the Country picker could not load. Nothing to do when you update.

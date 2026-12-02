@@ -12,8 +12,10 @@ import { PetCard } from '@/components/site/PetCard'
 import { CopyButton } from '@/components/site/CopyButton'
 import { ImageCarousel } from '@/components/site/ImageCarousel'
 import { PetCatalog } from '@/components/site/PetCatalog'
+import type { CatalogFilterChoices } from '@/lib/catalog-filters'
 import { SmartLink } from '@/components/site/SmartLink'
 import { SocialLinks } from '@/components/site/SocialIcons'
+import { RichBody } from '@/components/site/RichBody'
 import { RichText } from '@/components/site/RichText'
 import { WhatsAppButton } from '@/components/site/WhatsAppButton'
 import { safeMapEmbed, safeVideoEmbed } from '@/lib/links'
@@ -24,6 +26,9 @@ import { fillMessage } from '@/lib/whatsapp'
 import { BLOCK_ICON_OPTIONS, BlockIcon } from './icons'
 import { MediaPicker } from './media-picker'
 import { PetPicker } from './pet-picker'
+import { PRIMITIVE_CATEGORY, primitiveBlocks, type PrimitiveComponents } from './primitives'
+import { richTextField } from './rich-text-field'
+import type { RichTextValue } from './rich-text-value'
 import type { MediaValue, PuckSiteMetadata } from './types'
 
 // ---------------------------------------------------------------------------
@@ -32,6 +37,16 @@ import type { MediaValue, PuckSiteMetadata } from './types'
 
 type Background = 'none' | 'tint' | 'dark'
 type Spacing = 'sm' | 'md' | 'lg'
+
+/** One Show / Hide switch of the Pet catalogue's "Filters shown" option (real booleans, like `showFilters`). */
+const catalogFilterField = (label: string) => ({
+  type: 'radio' as const,
+  label,
+  options: [
+    { label: 'Show', value: true },
+    { label: 'Hide', value: false },
+  ],
+})
 
 const backgroundField = {
   type: 'radio',
@@ -159,13 +174,22 @@ export function Section({
   )
 }
 
-const paragraphs = (text?: string) =>
-  (text ?? '')
-    .split(/\n{2,}/)
-    .map((p) => p.trim())
-    .filter(Boolean)
+/**
+ * A short text that became rich text (an intro, a step's text, a note): one line where a body is
+ * several paragraphs. Text saved before the change is a string and is drawn exactly as it always
+ * was, one <p> with the same class (even a string of only spaces, which RichBody would leave out);
+ * a document, written once someone edits the text in the builder, is drawn by RichBody in a box
+ * that carries the same class.
+ */
+function Line({ value, className }: { value: RichTextValue; className?: string }) {
+  if (typeof value === 'string') return value ? <p className={className}>{value}</p> : null
+  return <RichBody value={value} as="line" className={className} />
+}
 
 const siteOf = (puck: { metadata: Record<string, unknown> }) => (puck.metadata as Partial<PuckSiteMetadata>).site
+
+/** The "Basics" group of the builder (src/puck/primitives.tsx). Shared with the Pet page template. */
+export const basicsCategory = PRIMITIVE_CATEGORY
 
 type PetButtonAction = 'page' | 'whatsapp'
 
@@ -283,7 +307,7 @@ type HeroProps = {
   buttonStyle?: ButtonStyle
 }
 
-type TextSectionProps = { heading: string; body: string; align: 'left' | 'center'; background: Background; spacing: Spacing }
+type TextSectionProps = { heading: string; body: RichTextValue; align: 'left' | 'center'; background: Background; spacing: Spacing }
 
 type ImageGalleryProps = {
   heading: string
@@ -312,7 +336,7 @@ type PetGridProps = {
 
 type CallToActionProps = {
   heading: string
-  text: string
+  text: RichTextValue
   action: 'whatsapp' | 'link'
   buttonLabel: string
   href: string
@@ -325,7 +349,7 @@ type TestimonialsProps = {
   background: Background
 }
 
-type FaqProps = { heading: string; items: { question: string; answer: string }[]; background: Background }
+type FaqProps = { heading: string; items: { question: string; answer: RichTextValue }[]; background: Background }
 
 type ContactInfoProps = {
   heading: string
@@ -344,7 +368,7 @@ type ImageTextProps = {
   heading: string
   headingStyle?: HeadingStyle
   subheading?: string
-  body: string
+  body: RichTextValue
   ctaLabel: string
   ctaHref: string
   buttonStyle?: ButtonStyle
@@ -358,7 +382,7 @@ type ImageTextProps = {
   spacing: Spacing
 }
 
-type AdoptionStepsProps = { heading: string; intro: string; items: { title: string; text: string }[]; background: Background }
+type AdoptionStepsProps = { heading: string; intro: RichTextValue; items: { title: string; text: RichTextValue }[]; background: Background }
 
 type StatsProps = { heading: string; items: { value: string; label: string }[]; background: Background }
 
@@ -373,8 +397,10 @@ type DividerProps = { width: 'container' | 'narrow'; spacing: Spacing }
 type PetCatalogProps = {
   heading: string
   headingStyle?: HeadingStyle
-  intro: string
+  intro: RichTextValue
   showFilters: boolean
+  /** Each filter on its own: one set to `false` has no control in the form (the address can still use it). Missing means shown. */
+  filters?: CatalogFilterChoices
   background: Background
   /** Filled in at render time from the page's query string, never saved. */
   catalog?: CatalogData
@@ -383,13 +409,13 @@ type PetCatalogProps = {
 type CostTableProps = {
   heading: string
   headingStyle: HeadingStyle
-  intro: string
+  intro: RichTextValue
   image: MediaValue
   imageSide: 'left' | 'right'
   itemLabel: string
   valueLabel: string
   rows: { label: string; value: string; highlight: 'none' | 'total' | 'strong' }[]
-  note: string
+  note: RichTextValue
   background: Background
 }
 
@@ -409,7 +435,7 @@ type PetSpotlightProps = {
 
 type TeamProps = {
   heading: string
-  intro: string
+  intro: RichTextValue
   members: { photo: MediaValue; name: string; role: string; bio: string }[]
   background: Background
 }
@@ -417,18 +443,18 @@ type TeamProps = {
 type FeaturesProps = {
   heading: string
   headingStyle?: HeadingStyle
-  intro: string
+  intro: RichTextValue
   layout?: 'grid' | 'list'
   columns: 2 | 3 | 4
-  items: { icon: string; title: string; text: string }[]
+  items: { icon: string; title: string; text: RichTextValue }[]
   align: 'left' | 'center'
   background: Background
 }
 
 type WaysToHelpProps = {
   heading: string
-  intro: string
-  items: { icon: string; title: string; text: string; action: 'none' | 'link' | 'whatsapp'; label: string; href: string }[]
+  intro: RichTextValue
+  items: { icon: string; title: string; text: RichTextValue; action: 'none' | 'link' | 'whatsapp'; label: string; href: string }[]
   paymentTitle: string
   paymentDetails: string
   background: Background
@@ -457,7 +483,7 @@ export type PuckComponents = {
   WaysToHelp: WaysToHelpProps & Level
   CostTable: CostTableProps & Level
   PetCatalog: PetCatalogProps & Level
-}
+} & PrimitiveComponents
 
 // ---------------------------------------------------------------------------
 // Config. Shared by the editor (client) and the public site (server).
@@ -469,6 +495,9 @@ const blocks: Config<PuckComponents> = {
   // page builder shows its preview controls there instead (PageEditor's FieldsPanel).
   root: { fields: {} },
   categories: {
+    // The small building blocks (src/puck/primitives.tsx) come first: a heading, some text, an
+    // image, a button, and columns to put any block side by side.
+    basics: basicsCategory,
     layout: { title: 'Sections', components: ['Hero', 'TextSection', 'ImageText', 'Features', 'CallToAction'] },
     media: { title: 'Media', components: ['ImageGallery', 'ImageCarousel', 'Video'] },
     pets: { title: 'Pets', components: ['PetCatalog', 'PetSpotlight', 'PetGrid', 'AdoptionSteps', 'Stats'] },
@@ -476,6 +505,8 @@ const blocks: Config<PuckComponents> = {
     helpers: { title: 'Layout helpers', components: ['Spacer', 'Divider'] },
   },
   components: {
+    ...primitiveBlocks,
+
     Hero: {
       label: 'Hero banner',
       defaultProps: {
@@ -577,10 +608,10 @@ const blocks: Config<PuckComponents> = {
 
     TextSection: {
       label: 'Text',
-      defaultProps: { heading: 'About us', body: 'Write a few paragraphs here.\n\nLeave a blank line to start a new paragraph.', align: 'left', background: 'none', spacing: 'md' },
+      defaultProps: { heading: 'About us', body: 'Write a few paragraphs here.\n\nSelect words to make them bold or italic, add a list, or link to a page.', align: 'left', background: 'none', spacing: 'md' },
       fields: {
         heading: { type: 'text' },
-        body: { type: 'textarea', label: 'Text (blank line = new paragraph)' },
+        body: richTextField('Text'),
         align: alignField,
         background: backgroundField,
         spacing: spacingField,
@@ -589,9 +620,7 @@ const blocks: Config<PuckComponents> = {
         <Section background={background} spacing={spacing} align={align}>
           <div className="prose">
             {heading && <Title level={headingLevel}>{heading}</Title>}
-            {paragraphs(body).map((p, i) => (
-              <p key={i}>{p}</p>
-            ))}
+            <RichBody value={body} />
           </div>
         </Section>
       ),
@@ -750,7 +779,7 @@ const blocks: Config<PuckComponents> = {
       defaultProps: { heading: 'Ready to meet them?', text: 'Send us a message and we will arrange a visit.', action: 'whatsapp', buttonLabel: 'Chat on WhatsApp', href: '', background: 'tint' },
       fields: {
         heading: { type: 'text' },
-        text: { type: 'textarea' },
+        text: richTextField('Text'),
         action: {
           type: 'radio',
           label: 'Button opens',
@@ -769,7 +798,9 @@ const blocks: Config<PuckComponents> = {
           <Section background={background} align="center" spacing="lg">
             <div className="prose">
               {heading && <Title level={headingLevel}>{heading}</Title>}
-              {text && <p>{text}</p>}
+              {/* Old plain text is one <p>, as always. A document keeps its paragraphs' own spacing,
+                  so the button sits as far below it as below that <p>. */}
+              {typeof text === 'string' ? <Line value={text} /> : <RichBody value={text} />}
               {action === 'whatsapp' ? (
                 <WhatsAppButton phone={site?.whatsappNumber} message={fillMessage(site?.whatsappMessage, null)} label={buttonLabel || 'Chat on WhatsApp'} />
               ) : (
@@ -825,7 +856,7 @@ const blocks: Config<PuckComponents> = {
           label: 'Questions',
           getItemSummary: (item) => item.question || 'Question',
           defaultItemProps: { question: '', answer: '' },
-          arrayFields: { question: { type: 'text' }, answer: { type: 'textarea' } },
+          arrayFields: { question: { type: 'text' }, answer: richTextField('Answer') },
         },
         background: backgroundField,
       } as Fields<FaqProps>,
@@ -837,9 +868,7 @@ const blocks: Config<PuckComponents> = {
               {items.map((item, i) => (
                 <details key={i}>
                   <summary>{item.question}</summary>
-                  {paragraphs(item.answer).map((p, j) => (
-                    <p key={j}>{p}</p>
-                  ))}
+                  <RichBody value={item.answer} />
                 </details>
               ))}
             </div>
@@ -896,7 +925,7 @@ const blocks: Config<PuckComponents> = {
         image: null,
         imageSide: 'left',
         heading: 'Our shelter',
-        body: 'Tell visitors about your rescue, your volunteers or how you care for the animals.\n\nLeave a blank line to start a new paragraph.',
+        body: 'Tell visitors about your rescue, your volunteers or how you care for the animals.\n\nSelect words to make them bold or italic, add a list, or link to a page.',
         ctaLabel: '',
         ctaHref: '',
         background: 'none',
@@ -915,7 +944,7 @@ const blocks: Config<PuckComponents> = {
         heading: { type: 'text' },
         headingStyle: headingStyleField,
         subheading: { type: 'text', label: 'Bold line under the heading (optional)' },
-        body: { type: 'textarea', label: 'Text (blank line = new paragraph)' },
+        body: richTextField('Text'),
         ctaLabel: { type: 'text', label: 'Button text (optional)' },
         ctaHref: { type: 'text', label: 'Button link (e.g. /pets)' },
         buttonStyle: buttonStyleField,
@@ -988,9 +1017,7 @@ const blocks: Config<PuckComponents> = {
               <div className="prose">
                 {heading && <Title level={headingLevel} style={headingStyle}>{heading}</Title>}
                 {subheading && <p className="image-text-subheading">{subheading}</p>}
-                {paragraphs(body).map((p, i) => (
-                  <p key={i}>{p}</p>
-                ))}
+                <RichBody value={body} />
                 {ctaLabel && (
                   <SmartLink href={ctaHref} className={buttonClass(buttonStyle, buttonWidth)}>
                     {ctaLabel}
@@ -1018,20 +1045,20 @@ const blocks: Config<PuckComponents> = {
       },
       fields: {
         heading: { type: 'text' },
-        intro: { type: 'textarea', label: 'Intro (optional)' },
+        intro: richTextField('Intro (optional)'),
         items: {
           type: 'array',
           label: 'Steps',
           getItemSummary: (item) => item.title || 'Step',
           defaultItemProps: { title: '', text: '' },
-          arrayFields: { title: { type: 'text' }, text: { type: 'textarea' } },
+          arrayFields: { title: { type: 'text' }, text: richTextField('Text') },
         },
         background: backgroundField,
       } as Fields<AdoptionStepsProps>,
       render: ({ headingLevel,  heading, intro, items, background }) => (
         <Section background={background}>
           {heading && <Title level={headingLevel}>{heading}</Title>}
-          {intro && <p className="section-intro">{intro}</p>}
+          <Line value={intro} className="section-intro" />
           {/* An ordered list: the order is the point, and screen readers announce "1 of 4". */}
           <ol className="steps">
             {items.map((item, i) => (
@@ -1041,7 +1068,7 @@ const blocks: Config<PuckComponents> = {
                 </span>
                 <div>
                   {item.title && <ItemTitle level={headingLevel}>{item.title}</ItemTitle>}
-                  {item.text && <p>{item.text}</p>}
+                  <Line value={item.text} />
                 </div>
               </li>
             ))}
@@ -1282,7 +1309,7 @@ const blocks: Config<PuckComponents> = {
       },
       fields: {
         heading: { type: 'text' },
-        intro: { type: 'textarea', label: 'Intro (optional)' },
+        intro: richTextField('Intro (optional)'),
         members: {
           type: 'array',
           label: 'People',
@@ -1300,7 +1327,7 @@ const blocks: Config<PuckComponents> = {
       render: ({ headingLevel,  heading, intro, members, background }) => (
         <Section background={background}>
           {heading && <Title level={headingLevel}>{heading}</Title>}
-          {intro && <p className="section-intro">{intro}</p>}
+          <Line value={intro} className="section-intro" />
           <ul className="team">
             {members.map((member, i) => (
               <li key={i} className="team-member">
@@ -1338,7 +1365,7 @@ const blocks: Config<PuckComponents> = {
       fields: {
         heading: { type: 'text' },
         headingStyle: headingStyleField,
-        intro: { type: 'textarea', label: 'Intro (optional)' },
+        intro: richTextField('Intro (optional)'),
         layout: {
           type: 'radio',
           label: 'Layout',
@@ -1364,7 +1391,7 @@ const blocks: Config<PuckComponents> = {
           arrayFields: {
             icon: { type: 'select', label: 'Icon', options: BLOCK_ICON_OPTIONS },
             title: { type: 'text' },
-            text: { type: 'textarea' },
+            text: richTextField('Text'),
           },
         },
         align: alignField,
@@ -1378,7 +1405,7 @@ const blocks: Config<PuckComponents> = {
               <div className="features-split">
                 <div>
                   {heading && <Title level={headingLevel} style={headingStyle}>{heading}</Title>}
-                  {intro && <p className="section-intro">{intro}</p>}
+                  <Line value={intro} className="section-intro" />
                 </div>
                 <ul className="features-list">
                   {items.map((item, i) => (
@@ -1389,7 +1416,7 @@ const blocks: Config<PuckComponents> = {
                           {item.title}
                         </ItemTitle>
                       )}
-                      {item.text && <p>{item.text}</p>}
+                      <Line value={item.text} />
                     </li>
                   ))}
                 </ul>
@@ -1400,7 +1427,7 @@ const blocks: Config<PuckComponents> = {
         return (
         <Section background={background} align={align}>
           {heading && <Title level={headingLevel} style={headingStyle}>{heading}</Title>}
-          {intro && <p className="section-intro">{intro}</p>}
+          <Line value={intro} className="section-intro" />
           <ul className={`features features-${classToken(columns)}`}>
             {items.map((item, i) => (
               <li key={i}>
@@ -1410,7 +1437,7 @@ const blocks: Config<PuckComponents> = {
                   </span>
                 ) : null}
                 {item.title && <ItemTitle level={headingLevel}>{item.title}</ItemTitle>}
-                {item.text && <p>{item.text}</p>}
+                <Line value={item.text} />
               </li>
             ))}
           </ul>
@@ -1435,7 +1462,7 @@ const blocks: Config<PuckComponents> = {
       },
       fields: {
         heading: { type: 'text' },
-        intro: { type: 'textarea', label: 'Intro (optional)' },
+        intro: richTextField('Intro (optional)'),
         items: {
           type: 'array',
           label: 'Ways',
@@ -1444,7 +1471,7 @@ const blocks: Config<PuckComponents> = {
           arrayFields: {
             icon: { type: 'select', label: 'Icon', options: BLOCK_ICON_OPTIONS },
             title: { type: 'text' },
-            text: { type: 'textarea' },
+            text: richTextField('Text'),
             action: {
               type: 'radio',
               label: 'Button',
@@ -1468,7 +1495,7 @@ const blocks: Config<PuckComponents> = {
         return (
           <Section background={background}>
             {heading && <Title level={headingLevel}>{heading}</Title>}
-            {intro && <p className="section-intro">{intro}</p>}
+            <Line value={intro} className="section-intro" />
             <ul className="features features-3 help-ways">
               {items.map((item, i) => (
                 <li key={i}>
@@ -1478,7 +1505,7 @@ const blocks: Config<PuckComponents> = {
                     </span>
                   ) : null}
                   {item.title && <ItemTitle level={headingLevel}>{item.title}</ItemTitle>}
-                  {item.text && <p>{item.text}</p>}
+                  <Line value={item.text} />
                   {item.action === 'whatsapp' ? (
                     <WhatsAppButton
                       phone={site?.whatsappNumber}
@@ -1512,7 +1539,7 @@ const blocks: Config<PuckComponents> = {
       fields: {
         heading: { type: 'text' },
         headingStyle: headingStyleField,
-        intro: { type: 'textarea', label: 'Intro (optional)' },
+        intro: richTextField('Intro (optional)'),
         showFilters: {
           type: 'radio',
           label: 'Filters (they always search the Pets page)',
@@ -1520,6 +1547,21 @@ const blocks: Config<PuckComponents> = {
             { label: 'Show', value: true },
             { label: 'Hide', value: false },
           ],
+        },
+        // One switch per filter. Nothing saved (pages from before this option) means shown, so no
+        // choice is marked there until one is picked. Hiding one only removes its control: the
+        // address is read the same way whatever is shown, so `resolveData` does not look at this.
+        filters: {
+          type: 'object',
+          label: 'Filters shown (each is shown unless set to Hide; a link such as /pets?species=cat still works for a hidden one)',
+          objectFields: {
+            species: catalogFilterField('Species'),
+            ageGroup: catalogFilterField('Age'),
+            sex: catalogFilterField('Sex'),
+            size: catalogFilterField('Size'),
+            status: catalogFilterField('Status'),
+            location: catalogFilterField('Location'),
+          },
         },
         background: backgroundField,
       } as Fields<PetCatalogProps>,
@@ -1530,16 +1572,16 @@ const blocks: Config<PuckComponents> = {
         if (!meta.fetchCatalog) return { props }
         return { props: { ...props, catalog: await meta.fetchCatalog(meta.searchParams ?? {}) } }
       },
-      render: ({ headingLevel, heading, headingStyle, intro, showFilters, background, catalog }) => (
+      render: ({ headingLevel, heading, headingStyle, intro, showFilters, filters, background, catalog }) => (
         <Section background={background}>
           {heading && (
             <Title level={headingLevel} style={headingStyle}>
               {heading}
             </Title>
           )}
-          {intro && <p className="section-intro">{intro}</p>}
+          <Line value={intro} className="section-intro" />
           {catalog ? (
-            <PetCatalog catalog={catalog} showFilters={showFilters} cardHeading={headingLevel === 1 ? 'h2' : 'h3'} />
+            <PetCatalog catalog={catalog} showFilters={showFilters} filters={filters} cardHeading={headingLevel === 1 ? 'h2' : 'h3'} />
           ) : (
             <p className="muted">Loading pets…</p>
           )}
@@ -1570,7 +1612,7 @@ const blocks: Config<PuckComponents> = {
       fields: {
         heading: { type: 'text' },
         headingStyle: headingStyleField,
-        intro: { type: 'textarea', label: 'Intro (optional)' },
+        intro: richTextField('Intro (optional)'),
         image: mediaField('Photo (optional)'),
         imageSide: {
           type: 'radio',
@@ -1601,7 +1643,7 @@ const blocks: Config<PuckComponents> = {
             },
           },
         },
-        note: { type: 'textarea', label: 'Note under the table (optional)' },
+        note: richTextField('Note under the table (optional)'),
         background: backgroundField,
       } as Fields<CostTableProps>,
       render: ({ headingLevel,  heading, headingStyle, intro, image, imageSide, itemLabel, valueLabel, rows, note, background }) => (
@@ -1609,9 +1651,7 @@ const blocks: Config<PuckComponents> = {
           <div className={`cost-table cost-table-${classToken(imageSide)}`}>
             <div className="cost-table-intro">
               {heading && <Title level={headingLevel} style={headingStyle}>{heading}</Title>}
-              {paragraphs(intro).map((p, i) => (
-                <p key={i}>{p}</p>
-              ))}
+              <RichBody value={intro} />
               {image && (
                 <div className="cost-table-image">
                   <Image src={image.url} alt={image.alt || ''} fill sizes="(max-width: 800px) 100vw, 50vw" />
@@ -1641,7 +1681,7 @@ const blocks: Config<PuckComponents> = {
                   </tbody>
                 </table>
               </div>
-              {note && <p className="muted price-note">{note}</p>}
+              <Line value={note} className="muted price-note" />
             </div>
           </div>
         </Section>

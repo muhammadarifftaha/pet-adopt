@@ -1,0 +1,138 @@
+/* The "Basics" blocks (src/puck/primitives.tsx): Heading, Rich text, Image, Button, Quote, Callout
+   box, Map and Columns. Loaded wherever styles.css is, AFTER it. Theme variables only (styles.css
+   and src/lib/theme.ts list them); every space scales with the theme's spacing (--density). */
+
+/* The outer element of every basic block. It carries the space above and below, which the Padding
+   option overrides (`.block-pad[data-pt] > *` in styles.css targets exactly this element). Less
+   space than a whole section: these blocks are parts, and several usually follow one another. */
+.basic { padding: calc(16px * var(--density)) 0; }
+.basic-align-left { text-align: left; }
+.basic-align-center { text-align: center; }
+.basic-align-right { text-align: right; }
+
+/* In the builder only: what an empty block is waiting for. */
+.basic-hint { margin: 0; padding: calc(16px * var(--density)); border: 1px dashed var(--line-strong); border-radius: var(--radius-sm); background: var(--surface-alt); color: var(--muted); font-size: 0.9rem; text-align: left; }
+
+/* Heading. The size is a class, never the tag (styles.css, "Headings"); medium is a block heading. */
+.basic-heading-text { margin: 0; overflow-wrap: anywhere; }
+/* Long words and pasted addresses break instead of running out of a narrow column (or off a phone
+   screen). A text saved as a document already does this (.rich-text in styles.css); these cover the
+   plain texts, so a text looks the same whichever form it is stored in. */
+.basic-text, .basic-quote, .basic-callout-body, .basic-image figcaption { overflow-wrap: anywhere; }
+.basic-heading-sm { font-size: 1.2rem; }
+.basic-heading-md { font-size: clamp(1.5rem, 3vw, 2.1rem); }
+.basic-heading-lg { font-size: clamp(2rem, 4.5vw, 3rem); }
+.columns-col .heading-display { font-size: clamp(2rem, 5vw, 3.5rem); }
+
+/* Rich text: a readable line length, like .prose. */
+.basic-text { max-width: 720px; }
+.basic-text-narrow { max-width: 560px; }
+.basic-text-wide { max-width: none; }
+.basic-align-center > .container > .basic-text { margin-inline: auto; }
+.basic-text > :last-child, .basic-text > .rich-text > :last-child { margin-bottom: 0; }
+.basic-align-center .rich-text ul, .basic-align-center .rich-text ol { width: fit-content; margin-left: auto; margin-right: auto; text-align: left; }
+.basic-align-center .rich-text li > ul, .basic-align-center .rich-text li > ol { margin-left: 0; margin-right: 0; }
+
+/* Image. The figure sets the width; the picture fills it and keeps its own shape, so it can never
+   be wider than the screen or the column it is in. */
+.basic-image { margin: 0 auto; max-width: 100%; }
+.basic-align-left > .container > .basic-image { margin-left: 0; }
+.basic-align-right > .container > .basic-image { margin-right: 0; }
+.basic-image-wide { max-width: min(100%, 880px); }
+.basic-image-medium { max-width: min(100%, 560px); }
+.basic-image-small { max-width: min(100%, 320px); }
+.basic-image img { display: block; width: 100%; height: auto; border-radius: var(--radius); background: var(--placeholder); }
+.basic-image-sharp img { border-radius: 0; }
+.basic-image-link { display: block; }
+.basic-image-link:focus-visible { outline: 3px solid var(--primary-text); outline-offset: 3px; }
+.basic-image figcaption { margin-top: calc(8px * var(--density)); font-size: 0.9rem; color: var(--muted); }
+.basic-image-empty { aspect-ratio: 16 / 9; display: grid; place-items: center; border-radius: var(--radius); background: var(--placeholder); }
+.basic-image-empty .basic-hint { border: 0; background: transparent; }
+
+/* Quote */
+.basic-quote { margin: 0; max-width: 720px; }
+.basic-align-center > .container > .basic-quote { margin-inline: auto; }
+.basic-quote blockquote { margin: 0; padding-left: calc(20px * var(--density)); border-left: 4px solid var(--primary); font-size: 1.2rem; line-height: 1.5; }
+.basic-align-center .basic-quote blockquote { padding-left: 0; border-left: 0; }
+.basic-quote blockquote p { margin: 0 0 0.6em; }
+.basic-quote blockquote p:last-child { margin-bottom: 0; }
+.basic-quote figcaption { margin-top: calc(12px * var(--density)); padding-left: calc(24px * var(--density)); font-size: 0.95rem; color: var(--muted); }
+.basic-align-center .basic-quote figcaption { padding-left: 0; }
+.basic-quote figcaption strong { color: var(--ink); }
+
+/* Callout box. Each look is a pair the theme keeps readable: page text on the tint (as a tinted
+   section), page text on a card surface, and the dark band's own text and link colours. */
+.basic-callout { display: flex; gap: calc(14px * var(--density)); align-items: flex-start; padding: calc(20px * var(--density)); border-radius: var(--radius); background: var(--tint); color: var(--ink); text-align: left; }
+.basic-callout-outline { background: var(--surface); border: 2px solid var(--primary); }
+.basic-callout-dark { background: var(--band-bg); color: var(--band-ink); }
+.basic-callout-dark a:not(.btn) { color: var(--band-link); }
+/* The page's focus ring (--primary-text) is only kept readable on light backgrounds; on the dark
+   band it can vanish. The ring takes the text's own colour instead, which the theme keeps readable
+   there (as the demo band does). */
+.basic-callout-dark :focus-visible { outline-color: currentColor; }
+.basic-callout-icon { flex: none; margin-top: 0.15em; font-size: 1.4rem; color: var(--primary-text); }
+.basic-callout-dark .basic-callout-icon { color: inherit; }
+.basic-callout-body { flex: 1; min-width: 0; }
+.basic-callout-title { margin: 0 0 0.3em; }
+.basic-callout-body > :last-child, .basic-callout-body > .rich-text > :last-child { margin-bottom: 0; }
+
+/* Map */
+.basic-map { display: block; width: 100%; height: 360px; border: 0; border-radius: var(--radius); background: var(--placeholder); }
+.basic-map-sm { height: 240px; }
+.basic-map-lg { height: 480px; }
+
+/* Columns. Each column is the slot's own element. `minmax(0, 1fr)` lets a column shrink below the
+   width of what it holds (a long word, a table), so the row never pushes past the screen. */
+.columns { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: calc(32px * var(--density)); align-items: start; }
+.columns-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.columns-4 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.columns-2.columns-ratio-wide-left { grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); }
+.columns-2.columns-ratio-wide-right { grid-template-columns: minmax(0, 1fr) minmax(0, 2fr); }
+.columns-gap-sm { gap: calc(16px * var(--density)); }
+.columns-gap-lg { gap: calc(56px * var(--density)); }
+.columns-valign-center { align-items: center; }
+/* In the builder each column is Puck's drop zone, which sets `height: 100%`: every column would
+   stretch to the row's height and "In the middle" would show no change there. On the site the
+   column has no height of its own, so this changes nothing for visitors. */
+.columns-valign-center > .columns-col { height: auto; }
+.columns-col { min-width: 0; }
+/* A button's label wraps inside a narrow column instead of spilling over the next one. */
+.columns-col .btn { overflow-wrap: anywhere; }
+
+/* Inside a column a block fills the column: the site's container no longer centres it or adds side
+   padding (the Columns block's own container already did), and the space between the stacked
+   blocks is smaller. Ordinary blocks lose the side padding too, except those drawn on a background
+   of their own (a tinted or dark section, the Hero banner), whose text must not touch the box's
+   edge: they keep it and get rounded corners. */
+.columns-col .container { max-width: none; padding-left: 0; padding-right: 0; }
+:where(.columns-col) .basic { padding-top: calc(8px * var(--density)); padding-bottom: calc(8px * var(--density)); }
+.columns-col .section-tint > .container, .columns-col .section-dark > .container, .columns-col .hero > .container { padding-left: calc(20px * var(--density)); padding-right: calc(20px * var(--density)); }
+/* `.hero` already hides what overflows, so its photo and overlay follow the rounded corners. */
+.columns-col .section-tint, .columns-col .section-dark, .columns-col .hero { border-radius: var(--radius); }
+/* Blocks that lay their cards out in a grid ask for a least card width. A column can be narrower than
+   that (three columns kept side by side on a phone), so inside a column the card never asks for more
+   than the column has. */
+.columns-col .pet-grid { grid-template-columns: repeat(auto-fill, minmax(min(100%, 230px), 1fr)); }
+.columns-col .testimonials { grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr)); }
+.columns-col .steps, .columns-col .team, .columns-col .pet-page-lists { grid-template-columns: repeat(auto-fit, minmax(min(100%, 200px), 1fr)); }
+.columns-col .stats { grid-template-columns: repeat(auto-fit, minmax(min(100%, 160px), 1fr)); }
+
+/* Small screens: one column under another, unless the block says to stay side by side. Four columns
+   become two on a tablet first. "Stay side by side" still has a floor: on a phone, three or four
+   columns would be about 60 to 80px wide, too narrow for a button or a word, so the page would
+   scroll sideways. There they show two across (the option's label says so). */
+@media (max-width: 1024px) {
+  .columns-4:not(.columns-stack-never) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 800px) {
+  .columns-2:not(.columns-stack-never), .columns-3:not(.columns-stack-never),
+  .columns-2.columns-ratio-wide-left:not(.columns-stack-never), .columns-2.columns-ratio-wide-right:not(.columns-stack-never) { grid-template-columns: minmax(0, 1fr); }
+  .columns:not(.columns-stack-never) { gap: calc(16px * var(--density)); }
+  .columns-stack-never { gap: calc(16px * var(--density)); }
+}
+@media (max-width: 600px) {
+  .columns-4:not(.columns-stack-never) { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 480px) {
+  .columns-3.columns-stack-never, .columns-4.columns-stack-never { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}

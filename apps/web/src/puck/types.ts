@@ -2,7 +2,9 @@ import type { SocialLink } from '@/components/site/SocialIcons'
 import type { CatalogData, CatalogParams, PetCardData, PetFilters, PetPageData, PetSpotlightData } from '@/lib/queries'
 
 /** What the media picker stores in a block. */
-export type MediaValue = { id: number | string; url: string; alt: string } | null
+/** `width` and `height` (the file's own size in pixels) are kept by picks made since the Image block
+ *  arrived; older values have none, and blocks must draw without them. */
+export type MediaValue = { id: number | string; url: string; alt: string; width?: number | null; height?: number | null } | null
 
 /**
  * Passed to Puck as `metadata` in the editor and on the public site, so blocks can read

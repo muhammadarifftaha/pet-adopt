@@ -18,6 +18,7 @@ import { needsTwoFactorSetup } from '@/server/two-factor'
 
 import '../(frontend)/fonts'
 import '../(frontend)/styles.css'
+import '../(frontend)/primitives.css'
 import './editor.css'
 
 // Cache Components: the builders and previews are drawn per request for the signed-in person and

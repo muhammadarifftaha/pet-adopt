@@ -19,6 +19,8 @@ import '@pet-adopt/ui/globals.css'
 import './fonts'
 // Loaded after globals.css on purpose: this plain CSS is unlayered, so it wins over Tailwind's base.
 import './styles.css'
+// The small building blocks' own rules (src/puck/primitives.tsx), unlayered like the file above.
+import './primitives.css'
 
 const serverURL = process.env.NEXT_PUBLIC_SERVER_URL || 'http://localhost:3000'
 
@@ -58,7 +60,7 @@ export default async function FrontendLayout({ children }: { children: React.Rea
       <head>
         <ThemeStyle settings={settings} />
       </head>
-      <body>
+      <body className="site-body">
         {/* The public demo (PET_ADOPT_DEMO=1) says so above everything. An environment value, so
             it is allowed here (see the note above) and baked into pages built with the switch on. */}
         {isDemo() ? <SiteDemoBanner resetMinutes={demoResetMinutes()} /> : null}

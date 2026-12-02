@@ -85,6 +85,18 @@ p { margin: 0 0 1em; }
 .nav { display: flex; align-items: center; gap: 18px; flex-wrap: wrap; }
 .nav a:not(.btn) { color: var(--ink); text-decoration: none; font-weight: 500; }
 .nav a:not(.btn):hover { color: var(--primary-text); }
+/* The page always fills the window: with little content the footer sits at the bottom edge instead
+   of floating mid-screen with empty space under it. Only the public site's <body> has this class
+   (the builder loads this file too, and lays its own page out). */
+.site-body { display: flex; flex-direction: column; min-height: 100vh; min-height: 100dvh; }
+.site-body > main { flex: 1 0 auto; }
+/* A flex item keeps its children's margins inside it, so the page's last margin (a paragraph at
+   the end of a block with no bottom padding) no longer merges with the footer's 64px: it would add
+   to it. The gap above the footer therefore moves into <main>, as an empty last box whose margin
+   still merges with that last margin. Long pages keep exactly the gap they had (the larger of the
+   two, never the sum); on a short page <main> grows and the footer sits at the window's bottom. */
+.site-body > main::after { content: ''; display: block; margin-top: 64px; }
+.site-body > .site-footer { margin-top: 0; }
 .site-footer { margin-top: 64px; border-top: 1px solid var(--line); padding: 32px 0; background: var(--surface-alt); color: var(--muted); }
 .footer-links { margin: 8px 0 0; }
 .footer-links a { color: inherit; }
@@ -147,6 +159,27 @@ body:not(:has(> .Puck)) > .demo-bar-editor { display: none; }
 .prose ul ul, .pet-profile-list ul ul { list-style: circle; }
 .prose li > p { margin: 0; }
 .align-center .prose { margin-left: auto; margin-right: auto; }
+/* A block's text saved as a rich-text document (RichBody). The paragraphs keep the page's own
+   paragraph spacing, so a document sits where the plain text sat; lists get their bullets and
+   numbers back (see the note above) and a list item's paragraph adds no gap of its own. Links take
+   the page's link colours. `:where` keeps these rules weak, so a block's own rules for its text
+   (.steps p, .faq details p) still decide. */
+:where(.rich-text) ul, :where(.rich-text) ol { padding-left: 1.4em; margin: 0 0 1em; }
+:where(.rich-text) ul { list-style: disc; }
+:where(.rich-text) ol { list-style: decimal; }
+:where(.rich-text) ul ul { list-style: circle; }
+:where(.rich-text) li > p, :where(.rich-text) li > ul, :where(.rich-text) li > ol { margin: 0; }
+:where(.rich-text) { overflow-wrap: anywhere; }
+/* In a centred block (Text set to Center, Call to action) a full-width list would centre each
+   item's text while its bullet or number stays at the far left. The list shrinks to its items
+   instead and is centred as a whole, with its items reading left to right beside their bullets.
+   It stays a block (not inline-block), so two lists in a row sit one under the other, and a list
+   inside an item keeps its place under that item. */
+.align-center .rich-text ul, .align-center .rich-text ol { width: fit-content; margin-left: auto; margin-right: auto; text-align: left; }
+.align-center .rich-text li > ul, .align-center .rich-text li > ol { margin-left: 0; margin-right: 0; }
+/* A document standing where one line of text stood (an intro, a short note): the box carries the
+   line's own class and margins, so its last paragraph or list must not add another gap below. */
+.rich-text-line > :last-child { margin-bottom: 0; }
 .notice { padding: 12px 16px; background: var(--tint); border-radius: var(--radius); }
 
 /* Hero */
@@ -535,3 +568,29 @@ body:not(:has(> .Puck)) > .demo-bar-editor { display: none; }
 
 .pet-page-top { display: flex; flex-direction: column; gap: 12px; padding-top: 24px; }
 
+
+/* --- Block texts saved as rich-text documents (RichBody) ---------------------------------------
+   The texts below used to be plain text in one <p>; text saved that way is still drawn as that
+   <p> and none of this touches it. Once someone edits a text in the builder it is a document,
+   drawn in a <div class="rich-text"> that may hold several paragraphs and lists. These rules make
+   that box sit and look like the <p> it stands in for. They come last on purpose: several only
+   tie with a block's own rules and win by coming later. */
+/* The cards of Adoption steps, Features and Ways to help style every <li> inside them; a list
+   typed into a card's text is ordinary bullets, not more cards. */
+.steps .rich-text li, .features .rich-text li, .help-ways .rich-text li {
+  display: list-item; padding: 0; background: none; color: inherit; border: 0; border-radius: 0; box-shadow: none; text-align: start;
+}
+/* Those blocks, and FAQ answers, take the margins off their paragraphs. Parts of one text still
+   need a little air between them. */
+.steps .rich-text > * + *, .features .rich-text > * + *, .features-list .rich-text > * + * { margin-top: 0.5em; }
+.steps .rich-text ul, .steps .rich-text ol, .features .rich-text ul, .features .rich-text ol, .features-list .rich-text ul, .features-list .rich-text ol { margin-bottom: 0; }
+/* The muted colour is given to each <p>; a list's bullets and numbers take it from the box. */
+.steps .rich-text, .features .rich-text { color: var(--muted); }
+.section-dark .features .rich-text { color: inherit; }
+/* FAQ: every part of an answer starts 8px under the one before, as its paragraphs do. */
+.faq details .rich-text ul, .faq details .rich-text ol { margin: 8px 0 0; }
+.faq details .rich-text li > p, .faq details .rich-text li > ul, .faq details .rich-text li > ol { margin: 0; }
+/* Cost table: the intro's lists keep the paragraphs' line length, and the note keeps the space a
+   <p> leaves under itself. */
+.cost-table-intro .rich-text { max-width: 60ch; }
+.price-note.rich-text { margin-bottom: 1em; }

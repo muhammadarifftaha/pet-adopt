@@ -1,8 +1,10 @@
 // The Pet page template's blocks (agreed with the owner): one layout, edited like any page, that
 // draws every pet's page at /pets/<slug>. Its own block set: the pet blocks below only make sense
 // where there is a pet, and they read it from Puck's metadata (`metadata.pet`: the pet in the
-// address on the site, the "Preview with" pet in the editor). Around them, a curated few of the
-// ordinary blocks (Text, Adoption steps, FAQ, Cost table, Call to action, Divider, Spacer), and the
+// address on the site, the "Preview with" pet in the editor). Around them, the small building
+// blocks every page has (src/puck/primitives.tsx: heading, rich text, image, button, quote, callout
+// box, map, columns), a curated few of the ordinary blocks (Text, Adoption steps, FAQ, Cost table,
+// Call to action, Divider, Spacer), and the
 // plugin blocks that ask to be offered here (`petPage` in pet-adopt.blocks.ts: the form builder's
 // Form block), under "Plugins".
 //
@@ -23,7 +25,8 @@ import { fillPetPlaceholders } from '@/lib/pet-placeholders'
 import { compareTimelineNewestFirst, TIMELINE_ALIGNMENTS, type TimelineAlignment, type TimelineEntry } from '@/lib/pet-timeline'
 import { fillMessage } from '@/lib/whatsapp'
 
-import { config as siteConfig, headingClass, headingStyleField, Section, type HeadingStyle, type Level, type PuckComponents } from './config'
+import { basicsCategory, config as siteConfig, headingClass, headingStyleField, Section, type HeadingStyle, type Level, type PuckComponents } from './config'
+import type { PrimitiveComponents } from './primitives'
 import { classToken } from './sanitize'
 import { withPadding } from './padding'
 import { withPluginBlocks } from './plugin-blocks'
@@ -86,7 +89,7 @@ type MorePetsProps = Level & {
   similar?: PetCardData[]
 }
 
-type PetPageComponents = Pick<PuckComponents, 'TextSection' | 'AdoptionSteps' | 'Faq' | 'CostTable' | 'CallToAction' | 'Divider' | 'Spacer'> & {
+type PetPageComponents = Pick<PuckComponents, 'TextSection' | 'AdoptionSteps' | 'Faq' | 'CostTable' | 'CallToAction' | 'Divider' | 'Spacer' | keyof PrimitiveComponents> & {
   PetGallery: PetGalleryProps
   PetSummary: PetSummaryProps
   PetHealth: PetHealthProps
@@ -192,11 +195,22 @@ const shared = siteConfig.components
 const petBlocks: Config<PetPageComponents> = {
   root: { fields: {} },
   categories: {
+    // The same small building blocks as every page, first here too.
+    basics: basicsCategory,
     pet: { title: 'This pet', components: ['PetGallery', 'PetSummary', 'PetHealth', 'PetPersonality', 'PetDescription', 'PetTimeline', 'MorePets'] },
     sections: { title: 'Sections', components: ['TextSection', 'AdoptionSteps', 'Faq', 'CostTable', 'CallToAction'] },
     helpers: { title: 'Layout helpers', components: ['Spacer', 'Divider'] },
   },
   components: {
+    RichText: shared.RichText,
+    Heading: shared.Heading,
+    SingleImage: shared.SingleImage,
+    Columns: shared.Columns,
+    ButtonBlock: shared.ButtonBlock,
+    Quote: shared.Quote,
+    Callout: shared.Callout,
+    MapEmbed: shared.MapEmbed,
+
     PetGallery: {
       label: 'Pet gallery',
       fields: {
