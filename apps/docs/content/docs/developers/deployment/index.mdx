@@ -76,6 +76,7 @@ DATABASE_URL=postgres://user:password@db.example.com:5432/pet_adopt
 - A managed service (Neon, Supabase) or your own server both work.
 - Give the site its own database and a user that owns only that database.
 - Never expose the database port to the internet.
+- **Run the server in the same region as the database.** Every admin screen reads the database 4 to 10 times, one read after another, so the distance is paid on each: a database in Singapore with a server in the United States makes every admin page take about two seconds. A managed platform chooses the server's region for you unless you set it; on Vercel it is the project's Function Region (Settings > Functions), which is in the United States unless you change it.
 - On a pooled connection (a connection pooler sits between the site and the database and shares connections), use the pooler's address. On serverless hosts set `DB_POOL_MAX` low (1 to 3); the default is 10 connections per server.
 - To try PostgreSQL on your own machine, `docker compose up -d postgres` starts one. It only listens on `127.0.0.1`, and `POSTGRES_PASSWORD` changes its password.
 
