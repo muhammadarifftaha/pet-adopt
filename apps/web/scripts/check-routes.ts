@@ -181,7 +181,7 @@ await check('the Pets page (/pets) answers 200', async () => {
   return describe(answer)
 })
 
-await check('the catalogue route (/api/catalog) answers JSON that no CDN or browser keeps, and is not indexed', async () => {
+await check('the catalogue route (/api/catalog) answers JSON a shared cache may keep briefly, and is not indexed', async () => {
   const answer = await get('/api/catalog?status=&page=1')
   let body: { pets?: unknown; filters?: { status?: unknown }; page?: unknown } | null = null
   try {
@@ -191,7 +191,7 @@ await check('the catalogue route (/api/catalog) answers JSON that no CDN or brow
   }
   const cache = answer.headers.get('cache-control') ?? ''
   ok(answer.status === 200 && Array.isArray(body?.pets) && body?.filters?.status === '' && body?.page === 1, `${describe(answer)}, body: ${answer.body.slice(0, 100)}`)
-  ok(/\bno-store\b/.test(cache) && !/s-maxage|public/.test(cache) && /noindex/.test(answer.headers.get('x-robots-tag') ?? ''), `cache-control: ${cache}, x-robots-tag: ${answer.headers.get('x-robots-tag')}`)
+  ok(/\bpublic\b/.test(cache) && /s-maxage=60\b/.test(cache) && /noindex/.test(answer.headers.get('x-robots-tag') ?? ''), `cache-control: ${cache}, x-robots-tag: ${answer.headers.get('x-robots-tag')}`)
   return describe(answer)
 })
 
