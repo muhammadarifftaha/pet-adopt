@@ -1,5 +1,5 @@
 // Pets: reading, searching and saving. The rules that used to be Payload hooks live in `savePet`.
-import { randomBytes } from 'node:crypto'
+import { createHmac, hkdfSync, randomBytes } from 'node:crypto'
 
 import { and, asc, count, desc, eq, gt, inArray, isNotNull, isNull, like, lte, max, ne, or, type SQL } from 'drizzle-orm'
 
@@ -247,16 +247,28 @@ export async function getLocationOptions(): Promise<{ states: string[]; cities: 
 
 /** Species in use, as filter options: visible pets only, or every pet (drafts too) for the admin. */
 /**
- * A short word that changes whenever any pet is written: added, saved, published or deleted (the
- * latest `updated_at` and the number of pets). The same on every server, since it comes from the
- * database. The public catalogue puts it in the address it fetches (`?v=`), so a copy a CDN kept
- * from before a save is never asked for again.
+ * A short word that changes whenever any pet is written: added, saved, published or deleted. The
+ * public catalogue puts it in the address it fetches (`?v=`), so a copy a CDN kept from before a
+ * save is never asked for again.
+ *
+ * It is worked out from the latest `updated_at` and the number of pets, drafts and link-only pets
+ * included (a save to one must change it too), so it is a keyed hash of them: visitors see it, and
+ * a plain value would tell them how many pets there are and when the team last saved one. The key
+ * comes from BETTER_AUTH_SECRET, so every server gives the same word; without one (development
+ * only, production refuses to start) a random key per process still keeps it opaque.
  */
 export async function petsVersion(): Promise<string> {
   const { db, t } = await getDatabase()
   const [row] = await db.select({ pets: count(), latest: max(t.pets.updatedAt) }).from(t.pets)
   const latest = row?.latest instanceof Date ? row.latest.getTime() : Number(row?.latest ?? 0) || 0
-  return `${latest.toString(36)}.${Number(row?.pets ?? 0).toString(36)}`
+  return createHmac('sha256', versionKey()).update(`${latest}.${Number(row?.pets ?? 0)}`).digest('base64url').slice(0, 16)
+}
+
+let fallbackVersionKey: Buffer | undefined
+function versionKey(): Buffer {
+  const secret = process.env.BETTER_AUTH_SECRET
+  if (secret) return Buffer.from(hkdfSync('sha256', secret, 'pet-adopt catalogue', 'pets-version', 32))
+  return (fallbackVersionKey ??= randomBytes(32))
 }
 
 export async function getSpeciesOptions(opts: { includeUnlisted?: boolean } = {}): Promise<Option[]> {

@@ -4584,7 +4584,18 @@ await check('Pet catalogue filters: each one can be hidden on its own (only an e
 
 await check('the catalogue version changes on every pet write and on nothing else, comes with every catalogue answer, and is sent as ?v= after the search', async () => {
   const before = await petsVersion()
-  ok(/^[0-9a-z]+\.[0-9a-z]+$/.test(before) && (await petsVersion()) === before, `the same twice with no write in between: ${before}`)
+  ok(/^[A-Za-z0-9_-]{16}$/.test(before) && (await petsVersion()) === before, `the same twice with no write in between: ${before}`)
+  // Visitors see it, so it must not spell out the number of pets (drafts and link-only ones count)
+  // or when one was last saved: a keyed hash, not the plain values.
+  const secret = process.env.BETTER_AUTH_SECRET
+  try {
+    process.env.BETTER_AUTH_SECRET = `${secret ?? ''}-another-site`
+    ok((await petsVersion()) !== before, 'the same pets under another secret give another word: it is keyed, not a plain hash')
+  } finally {
+    if (secret === undefined) delete process.env.BETTER_AUTH_SECRET
+    else process.env.BETTER_AUTH_SECRET = secret
+  }
+  ok((await petsVersion()) === before, 'and the same word again with the site\'s own secret')
   ok((await queryCatalog({})).version === before, 'the catalogue answer carries it')
   const photo = await saveUpload({ data: png, alt: 'Version check' })
   const pet = await savePet(null, { name: 'Version Vole', species: 'vole', photoIds: [photo.id] })
