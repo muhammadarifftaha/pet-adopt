@@ -130,6 +130,8 @@ import { COLUMN_SLOTS, PRIMITIVE_CATEGORY } from '../src/puck/primitives'
 import { RichBody } from '../src/components/site/RichBody'
 import { PetCatalog } from '../src/components/site/PetCatalog'
 import { CATALOG_FILTER_KEYS, carriedCatalogFilters, catalogFilterVisibility, isCatalogFilterActive } from '../src/lib/catalog-filters'
+import { CATALOG_CACHE_KEY, catalogCacheKey, catalogFiltersQuery, catalogQuery, loadCatalogSearchParams } from '../src/lib/catalog-search-params'
+import { buildSiteMetadata } from '../src/puck/server'
 import * as captcha from '../../../plugins/form-builder/src/captcha'
 // The services plugins reach through `host()` (sign-in, limits, phone, email), as the server registers them.
 import '../src/plugins/host'
@@ -4496,6 +4498,40 @@ await check('Pet catalogue filters: each one can be hidden on its own (only an e
   ok(none.includes('No pets match this search.') && none.includes('href="/pets"') && form({ filters: everyFilter(false) }, listed({})).includes('No pets to show right now.') && !form({ filters: everyFilter(false) }, listed({})).includes('filters') && asBefore.includes('No pets match these filters.'), 'the empty list says what fits: nothing to widen without a form, a way back when the address filters')
   const paged = form({ filters: { species: false } }, listed({ species: 'capybara', sex: 'female' }, { page: 2, totalPages: 3, hasPrevPage: true, hasNextPage: true }))
   ok(paged.includes('href="/pets?species=capybara&amp;sex=female&amp;status=available"') && paged.includes('href="/pets?species=capybara&amp;sex=female&amp;status=available&amp;page=3"'), `Previous and Next keep a hidden filter: ${paged.match(/<nav.*<\/nav>/)?.[0]}`)
+
+  // The address as the browser's catalogue reads and writes it (src/lib/catalog-search-params.ts):
+  // the format the plain form has always used, so old links mean what they meant.
+  const read = (address: string) => loadCatalogSearchParams(new URLSearchParams(address))
+  ok(isEqual(read('species=cat&status=&page=2'), { species: 'cat', ageGroup: null, sex: null, size: null, status: '', location: null, page: 2 }), `an old link reads as before: ${JSON.stringify(read('species=cat&status=&page=2'))}`)
+  ok(read('').status === null && read('status=').status === '' && read('status=pending').status === 'pending' && read('').page === 1, 'no status, an empty status ("Any") and a named one are three different answers; no page is page 1')
+  ok(isEqual(loadCatalogSearchParams({ species: ['cat', 'dog'], page: '3', utm_source: 'x' }), { ...read('species=cat'), page: 3 }) && read('species=cat&species=dog').species === 'cat', 'the first of a repeated name counts, as queryCatalog reads it; unknown names are left out')
+  ok(catalogQuery(read('')) === '' && catalogQuery(read('page=1')) === '' && catalogQuery(read('status=available')) === '' && catalogQuery(read('species=&sex=&location=')) === '' && catalogQuery(read('page=-4')) === '' && catalogQuery(read('page=x')) === '', `a plain /pets, however it is spelled, has the empty key (page 1 and the usual status are never written): ${JSON.stringify(catalogQuery(read('status=available&page=1')))}`)
+  ok(catalogQuery(read('status=')) === '?status=' && catalogQuery(read('status=&page=2&species=cat')) === '?species=cat&status=&page=2', `"Any" is written as an empty status, and the order is fixed: ${catalogQuery(read('status=&page=2&species=cat'))}`)
+  ok(catalogQuery(read('page=2&location=Kuala+Lumpur&size=small&sex=female&ageGroup=baby&utm_source=x')) === '?ageGroup=baby&sex=female&size=small&location=Kuala+Lumpur&page=2', `every filter is kept and an unknown name is not: ${catalogQuery(read('page=2&location=Kuala+Lumpur&size=small&sex=female&ageGroup=baby&utm_source=x'))}`)
+  for (const address of ['', 'species=cat&status=&page=2', 'status=adopted', 'ageGroup=baby&sex=female&size=small&location=Ipoh+Garden&page=7', 'species=guinea-pig&status=']) {
+    const key = catalogQuery(read(address))
+    ok(catalogQuery(read(key.slice(1))) === key && isEqual(read(key.slice(1)), read(address)), `"${address}" survives being written and read again: ${key}`)
+  }
+  ok(catalogFiltersQuery(read('species=cat&page=3')) === catalogFiltersQuery(read('species=cat')) && catalogFiltersQuery(read('species=cat&page=3')) !== catalogFiltersQuery(read('species=dog&page=3')), 'two pages of one search share their filters key; two searches do not')
+  ok(isEqual(catalogCacheKey('?species=cat'), [CATALOG_CACHE_KEY, '?species=cat']) && !isEqual(catalogCacheKey(catalogQuery(read('species=cat'))), catalogCacheKey(catalogQuery(read('species=cat&page=2')))) && isEqual(catalogCacheKey(catalogQuery(read('page=1&species=cat&status=available'))), catalogCacheKey(catalogQuery(read('species=cat')))), 'the browser cache has one entry per search and page, however the address spells it')
+  // The key is also the query sent to the catalogue route: it must mean to queryCatalog what the address meant.
+  const asParams = (address: string) => Object.fromEntries(new URLSearchParams(address))
+  for (const address of ['', 'status=', 'status=pending&page=2', 'species=Guinea+Pig&sex=female&status=available', 'size=huge&page=0']) {
+    const [direct, viaKey] = await Promise.all([queryCatalog(asParams(address)), queryCatalog(asParams(catalogQuery(read(address)).slice(1)))])
+    ok(isEqual(direct.filters, viaKey.filters) && direct.page === viaKey.page, `queryCatalog reads the key of "${address}" as it reads the address: ${JSON.stringify(viaKey.filters)}`)
+  }
+  // The block is the plain form and links unless the public Pets page says otherwise (no address
+  // writes or fetches in the page builder or its preview).
+  // A stand-in for the browser's catalogue (it needs a browser's address to run).
+  const BrowserCatalog = () => null
+  const drawn = (puck: Record<string, unknown>) => catalogBlock.render({ id: 'c', showFilters: true, catalog: listed({}), headingLevel: 1, puck }) as unknown as { props: { children: unknown[] } }
+  const catalogPart = (puck: Record<string, unknown>) => (drawn(puck).props.children.at(-1) as { type: unknown; props: Record<string, unknown> })
+  ok(catalogPart({ isEditing: false }).type === PetCatalog && catalogPart({ isEditing: false, metadata: {} }).type === PetCatalog && catalogPart({ isEditing: true, metadata: { liveCatalog: { query: '', Catalog: BrowserCatalog } } }).type === PetCatalog, 'without the Pets page\'s flag, and always while editing, the block draws the plain catalogue')
+  const livePart = catalogPart({ isEditing: false, metadata: { liveCatalog: { query: '?species=cat', Catalog: BrowserCatalog } } })
+  ok(livePart.type === BrowserCatalog && livePart.props.seedQuery === '?species=cat' && isEqual(livePart.props.seed, listed({})), 'on the Pets page it hands the browser\'s catalogue the list and the search it was drawn for')
+  const siteMeta = await buildSiteMetadata({ species: 'cat', status: '', page: '2', utm_source: 'x' }, undefined, BrowserCatalog)
+  ok(siteMeta.liveCatalog?.query === '?species=cat&status=&page=2' && siteMeta.liveCatalog.Catalog === BrowserCatalog && (await buildSiteMetadata({}, undefined, BrowserCatalog)).liveCatalog?.query === '', `the Pets page's query string and catalogue become the flag: ${JSON.stringify(siteMeta.liveCatalog?.query)}`)
+  ok((await buildSiteMetadata()).liveCatalog === undefined && (await buildSiteMetadata({ species: 'cat' })).liveCatalog === undefined && (await buildSiteMetadata(undefined, undefined, BrowserCatalog)).liveCatalog === undefined, 'a page that does not hand over both (every other page, the builder\'s preview) gets no flag')
 
   // The address still filters, whatever is shown (the owner's decision): the block reads the address
   // the same way with a filter hidden, with all of them hidden, and with the old switch off.

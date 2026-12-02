@@ -216,6 +216,16 @@ body:not(:has(> .Puck)) > .demo-bar-editor { display: none; }
    the fields and the buttons whatever the browser makes of a select and a search box. */
 .filters > .btn, .filters > .link-more { box-sizing: border-box; display: inline-flex; align-items: center; justify-content: center; min-height: var(--catalog-control); padding-top: 0; padding-bottom: 0; }
 .empty { padding: 40px 0; text-align: center; }
+/* The catalogue on the Pets page once the browser runs it: focus lands on the results after a paging
+   click (clear of the sticky header), and placeholder cards stand in for a search not seen before. */
+.catalog-results { scroll-margin-top: 96px; }
+.catalog-results:focus-visible { outline: 2px solid var(--primary-text); outline-offset: 6px; border-radius: var(--radius-sm); }
+.pet-card-skeleton { border: 1px solid var(--line); border-radius: var(--radius); overflow: hidden; background: var(--surface); animation: catalog-skeleton 1.4s ease-in-out infinite; }
+.pet-card-skeleton-image { aspect-ratio: 4 / 3; background: var(--placeholder); }
+.pet-card-skeleton-line { height: 0.95rem; margin: 16px 16px 0; border-radius: var(--radius-sm); background: var(--placeholder); }
+.pet-card-skeleton-line-short { width: 45%; margin-top: 10px; margin-bottom: 18px; }
+@keyframes catalog-skeleton { 50% { opacity: 0.55; } }
+@media (prefers-reduced-motion: reduce) { .pet-card-skeleton { animation: none; } }
 .pagination { display: flex; justify-content: space-between; align-items: center; margin-top: 32px; }
 
 .pet-detail { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); gap: 36px; margin-top: 16px; align-items: start; }

@@ -1572,21 +1572,31 @@ const blocks: Config<PuckComponents> = {
         if (!meta.fetchCatalog) return { props }
         return { props: { ...props, catalog: await meta.fetchCatalog(meta.searchParams ?? {}) } }
       },
-      render: ({ headingLevel, heading, headingStyle, intro, showFilters, filters, background, catalog }) => (
-        <Section background={background}>
-          {heading && (
-            <Title level={headingLevel} style={headingStyle}>
-              {heading}
-            </Title>
-          )}
-          <Line value={intro} className="section-intro" />
-          {catalog ? (
-            <PetCatalog catalog={catalog} showFilters={showFilters} filters={filters} cardHeading={headingLevel === 1 ? 'h2' : 'h3'} />
-          ) : (
-            <p className="muted">Loading pets…</p>
-          )}
-        </Section>
-      ),
+      // On the public Pets page the browser takes the catalogue over (PetCatalogClient: the address
+      // and a cache, like the admin's pet list). That page hands the component over in the metadata;
+      // it is not imported here, so no other page and no builder loads it. Everywhere else (the builder's canvas, its preview,
+      // a catalogue on another page) it stays the plain form and links, which write and fetch nothing.
+      render: ({ headingLevel, heading, headingStyle, intro, showFilters, filters, background, catalog, puck }) => {
+        const live = puck?.isEditing ? undefined : (puck?.metadata as Partial<PuckSiteMetadata> | undefined)?.liveCatalog
+        const cardHeading = headingLevel === 1 ? 'h2' : 'h3'
+        return (
+          <Section background={background}>
+            {heading && (
+              <Title level={headingLevel} style={headingStyle}>
+                {heading}
+              </Title>
+            )}
+            <Line value={intro} className="section-intro" />
+            {!catalog ? (
+              <p className="muted">Loading pets…</p>
+            ) : live ? (
+              <live.Catalog seedQuery={live.query} seed={catalog} showFilters={showFilters} filters={filters} cardHeading={cardHeading} />
+            ) : (
+              <PetCatalog catalog={catalog} showFilters={showFilters} filters={filters} cardHeading={cardHeading} />
+            )}
+          </Section>
+        )
+      },
     },
 
     CostTable: {

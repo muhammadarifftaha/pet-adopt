@@ -16,7 +16,8 @@ export type CatalogFilterChoices = Partial<Record<CatalogFilterKey, boolean>>
 type ActiveFilters = Partial<Record<CatalogFilterKey, string>>
 
 /** The status the catalogue uses when the address names none. */
-const DEFAULT_STATUS = 'available'
+export const CATALOG_DEFAULT_STATUS = 'available'
+const DEFAULT_STATUS = CATALOG_DEFAULT_STATUS
 
 /**
  * Whether each filter's control is shown, from a saved "Filters shown" option. Only an exact

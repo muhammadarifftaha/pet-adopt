@@ -160,6 +160,14 @@ The Pet catalogue block has two options for its filters:
 
 When a link's filters match no pets and there is no form to change them with, the catalogue says "No pets match this search" with a link to see all pets.
 
+#### How the filters behave for visitors
+
+On the Pets page, choosing from a dropdown updates the list at once, and typing in **Location** updates it a moment after the last key. The page is not loaded again: only the list changes, and a search the visitor has already seen in that visit comes back at once. Each search is in the address (`/pets?species=cat&page=2`), so it can be shared or bookmarked, and the browser's Back button steps through the searches. Screen readers hear the result ("12 pets") after each change.
+
+In a browser without JavaScript the same form works with its **Apply** button, and the paging links are ordinary links. Addresses are the same either way.
+
+A Pet catalogue block placed on any other page stays the plain form, which sends the visitor to the Pets page. In the page builder and its preview the catalogue shows the first page with no filters and changes nothing.
+
 ### The Pet page template
 
 **Pages → Pet page** is one layout that draws **every** pet's page at `/pets/<pet>`. There is no page per pet: change the template, and every pet's page changes.

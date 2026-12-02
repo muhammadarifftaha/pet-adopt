@@ -181,6 +181,20 @@ await check('the Pets page (/pets) answers 200', async () => {
   return describe(answer)
 })
 
+await check('the catalogue route (/api/catalog) answers JSON a shared cache may keep briefly, and is not indexed', async () => {
+  const answer = await get('/api/catalog?status=&page=1')
+  let body: { pets?: unknown; filters?: { status?: unknown }; page?: unknown } | null = null
+  try {
+    body = JSON.parse(answer.body)
+  } catch {
+    // Not JSON: reported below.
+  }
+  const cache = answer.headers.get('cache-control') ?? ''
+  ok(answer.status === 200 && Array.isArray(body?.pets) && body?.filters?.status === '' && body?.page === 1, `${describe(answer)}, body: ${answer.body.slice(0, 100)}`)
+  ok(/\bpublic\b/.test(cache) && /s-maxage=60\b/.test(cache) && /noindex/.test(answer.headers.get('x-robots-tag') ?? ''), `cache-control: ${cache}, x-robots-tag: ${answer.headers.get('x-robots-tag')}`)
+  return describe(answer)
+})
+
 // --- Not found: a real 404 on the first request ------------------------------------------------
 
 const unknown = `check-routes-${randomBytes(4).toString('hex')}`
