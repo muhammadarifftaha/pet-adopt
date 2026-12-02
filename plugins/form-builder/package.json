@@ -1,6 +1,6 @@
 {
   "name": "@pet-adopt/plugin-form-builder",
-  "version": "0.4.1",
+  "version": "0.5.0",
   "description": "Build forms for the site and read the responses.",
   "license": "MIT",
   "repository": {

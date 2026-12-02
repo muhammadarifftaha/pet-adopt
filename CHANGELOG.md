@@ -4,7 +4,9 @@ What changed in each release, newest first. The format follows [Keep a Changelog
 
 **Versions:** the project is below 1.0, so a minor version (0.2.0) may need action from you when you update, and a patch version (0.1.1) never does. Anything that needs action is listed under **Upgrading** in that release. Each release is a git tag (`v0.1.0`), and the npm packages carry the same version number. To update a site, see [Updating](https://pet-adopt.dev/docs/developers/deployment/backups-and-updates#updating) in the deployment guide.
 
-## Unreleased
+## 0.5.0 (2 Dec 2026)
+
+Eight small blocks to build sections from, formatted text in the texts of many blocks, and Pets page filters that update the list without loading the page again. Nothing to do when you update.
 
 ### Added
 
@@ -30,6 +32,15 @@ What changed in each release, newest first. The format follows [Keep a Changelog
 - **The Contact & map block takes the whole "Copy HTML" snippet**, as the Map block does. Before, only the snippet's `src` address worked there, and a pasted snippet drew no map.
 - In the page builder, a block whose type is no longer available (its plugin was removed) no longer offers Duplicate: a copy would only be another block the site cannot show. Delete is still there.
 - The page builder's Preview panel no longer has an `id` used twice on the page, which could make a screen reader name the wrong copy.
+
+### Upgrading
+
+- **A site made with `pnpm create pet-adopt`:** run `pnpm pet-adopt:update`, review what it changed, then `pnpm install`. Your `.env`, `pet-adopt.config.ts` and `pet-adopt.blocks.ts` are not touched.
+- **A site that started as a clone:** `git pull`, `pnpm install`, `pnpm build`.
+- **No migrations and no new settings.** Pages look the same after the update; a text is saved in the new formatted form only when someone next edits it in the page builder.
+- **Going back to 0.4.x is not recommended** once a text has been edited: 0.4.x does not know formatted text and leaves such a text out of the page (it stays in the database and comes back when you update again).
+- **A proxy or CDN that only lets some `/api/` addresses through** must also pass `GET /api/catalog`, which the Pets page's filters now load. Without it, a filter change says the pets could not be loaded, with a link that loads the whole page instead.
+- **The npm packages:** update them together, as they share the version: `pnpm add @pet-adopt/plugin-form-builder@latest @pet-adopt/plugin-sdk@latest`. Nothing in the SDK changed apart from its version, so plugin authors have nothing to change.
 
 ## 0.4.1 (1 Dec 2026)
 
