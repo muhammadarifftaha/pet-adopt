@@ -7,8 +7,9 @@
 // queryCatalog (src/lib/queries.ts) parses and checks every value and reads through the cached,
 // tagged functions, so saving a pet refreshes this answer exactly as it refreshes the page.
 //
-// A GET route, not a server action: an address can be cached by a browser or a CDN, and the answer
-// needs no permission. A more specific route always wins over /api/[...absent].
+// A GET route, not a server action: server actions run one at a time per page, so quick filter
+// changes would queue, and they are meant for changes, not reads. The answer needs no permission.
+// A more specific route always wins over /api/[...absent].
 import { connection, type NextRequest } from 'next/server'
 
 import { queryCatalog, type CatalogParams } from '@/lib/queries'
@@ -17,10 +18,11 @@ import { describeError } from '@/server/result'
 // Search results are not pages: the catalogue itself (/pets) is what a search engine should list.
 const ROBOTS = { 'X-Robots-Tag': 'noindex' }
 
-// A public list that changes when the team saves a pet: a shared cache may keep an answer for a
-// minute (the lifetime of the cached reads behind it) and hand it out once more while it fetches a
-// new one. A browser asks again each time (`max-age=0`); its own memory cache is in the page.
-const CACHE = 'public, max-age=0, s-maxage=60, stale-while-revalidate=60'
+// Never kept by a CDN or the browser, like /pets itself: a CDN cannot be told when the team saves,
+// so a pet made link-only or adopted would linger in filtered results. The server's own cached reads
+// (queryCatalog, refreshed by every save) keep repeated searches cheap, and the page keeps a memory
+// cache for the visit (use-catalog.ts).
+const CACHE = 'no-store'
 
 export async function GET(request: NextRequest): Promise<Response> {
   // Per request: the answer depends on the query string, and must never be built once by `next build`.
