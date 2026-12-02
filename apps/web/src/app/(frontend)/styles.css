@@ -209,12 +209,12 @@ body:not(:has(> .Puck)) > .demo-bar-editor { display: none; }
 .badge-pending { background: var(--warn-bg); color: var(--warn-ink); }
 .badge-adopted { background: var(--neutral-bg); color: var(--neutral-ink); }
 
-.filters { --filter-control: 2.6rem; display: flex; flex-wrap: wrap; align-items: flex-end; gap: 12px; margin-bottom: 28px; }
+.filters { --catalog-control: 2.6rem; display: flex; flex-wrap: wrap; align-items: flex-end; gap: 12px; margin-bottom: 28px; }
 .filter { display: flex; flex-direction: column; gap: 4px; font-size: 0.85rem; color: var(--muted); }
-.filter select, .filter input { box-sizing: border-box; height: var(--filter-control); padding: 0 10px; border: 1px solid var(--line-strong); border-radius: var(--radius-sm); font: inherit; color: var(--ink); background: var(--surface); min-width: 130px; }
+.filter select, .filter input { box-sizing: border-box; height: var(--catalog-control); padding: 0 10px; border: 1px solid var(--line-strong); border-radius: var(--radius-sm); font: inherit; color: var(--ink); background: var(--surface); min-width: 130px; }
 /* Apply and Reset are as tall as the fields, with their words in the middle, so one line runs through
    the fields and the buttons whatever the browser makes of a select and a search box. */
-.filters > .btn, .filters > .link-more { box-sizing: border-box; display: inline-flex; align-items: center; justify-content: center; min-height: var(--filter-control); padding-top: 0; padding-bottom: 0; }
+.filters > .btn, .filters > .link-more { box-sizing: border-box; display: inline-flex; align-items: center; justify-content: center; min-height: var(--catalog-control); padding-top: 0; padding-bottom: 0; }
 .empty { padding: 40px 0; text-align: center; }
 .pagination { display: flex; justify-content: space-between; align-items: center; margin-top: 32px; }
 
