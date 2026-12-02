@@ -89,7 +89,7 @@ Use the ranges your CDN publishes, and keep them current. Also make sure the ser
 ### Page caching
 
 - **Public pages** (the homepage, pet pages and your own pages) answer with `Cache-Control: s-maxage=60, stale-while-revalidate=3540`. A CDN may keep a page for a minute, then serve that copy while it fetches a fresh one, for up to an hour.
-- **The Pets page** (`/pets`) is never kept by a CDN, but the results its filters load (`/api/catalog`) may be, for a minute plus another while a fresh copy is fetched. Behind a CDN, a pet you hide or mark adopted can still show in filtered results for up to two minutes, while the Pets page as first opened changes at once.
+- **The Pets page** (`/pets`) is never kept by a CDN. The results its filters load (`/api/catalog`) may be, for a minute plus another while a fresh copy is fetched, but each request carries a version (`?v=`) that changes whenever a pet is saved or deleted. A visitor who opens the Pets page after a save asks for new addresses, so the CDN's older copies are never used: no purge is needed. Someone who already had the page open keeps the results they started with until they reload.
 - **A change saved in the admin** refreshes the site's own copy at once, but not the CDN's. Behind a CDN, a change takes up to about a minute to show.
 - **Link-preview services and Bing** (WhatsApp, Facebook, X, Slack, LinkedIn, Bingbot and the like) always get a page drawn just for them, not the cached copy, so each of their visits costs the server a page render. A CDN in front answers most of them from its own copy.
 

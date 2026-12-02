@@ -3,7 +3,7 @@
 import { useSearchParams } from 'next/navigation'
 import useSWR, { unstable_serialize, useSWRConfig } from 'swr'
 
-import { CATALOG_API_PATH, catalogCacheKey, catalogQuery, loadCatalogSearchParams } from './catalog-search-params'
+import { catalogCacheKey, catalogFetchPath, catalogQuery, loadCatalogSearchParams } from './catalog-search-params'
 import type { CatalogData } from './queries'
 
 /** What the server drew the page with: the search it was asked for, and that search's answer. */
@@ -14,8 +14,8 @@ export type CatalogSeed = {
 }
 
 /** One page of the catalogue from the public route. The server decides what every value means. */
-async function fetchCatalog(query: string): Promise<CatalogData> {
-  const response = await fetch(`${CATALOG_API_PATH}${query}`, { headers: { accept: 'application/json' } })
+async function fetchCatalog(query: string, version: string): Promise<CatalogData> {
+  const response = await fetch(catalogFetchPath(query, version), { headers: { accept: 'application/json' } })
   if (!response.ok) throw new Error(`The catalogue answered ${response.status}`)
   const data = (await response.json()) as CatalogData | null
   if (!data || !Array.isArray(data.pets) || !data.filters) throw new Error('The catalogue answered with something else')
@@ -41,10 +41,13 @@ export function useCatalog({ seedQuery, seed }: CatalogSeed) {
   // entry in place of the server's list. That entry can be older than the page that has just
   // arrived, so it must be refreshed like any other.
   const { cache } = useSWRConfig()
-  const key = catalogCacheKey(query)
+  // The version the page was drawn with: every search on this visit asks for that version, so a CDN
+  // never answers with a copy from before the latest save (see catalogFetchPath).
+  const version = seed.version ?? ''
+  const key = catalogCacheKey(query, version)
   const cached = cache.get(unstable_serialize(key))?.data !== undefined
 
-  const result = useSWR(key, ([, wanted]) => fetchCatalog(wanted), {
+  const result = useSWR(key, ([, wanted, at]) => fetchCatalog(wanted, at), {
     fallbackData: seeded ? seed : undefined,
     // The page has just come from the server with this very list: asking again on arrival would
     // double every visit's work. Only while the server's list is what is shown (nothing cached for

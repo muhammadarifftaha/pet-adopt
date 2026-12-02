@@ -58,7 +58,7 @@ import {
   unpublishPage,
 } from '../src/server/pages'
 import { ageGroupOf, ageGroupRange, estimateBirthDate, formatAge, subtractDays, subtractMonths, todayISO } from '../src/lib/age'
-import { deletePet, getLocationOptions, getPetById, getPetBySlug, getSpeciesOptions, listPetChoices, publishPet, queryPets, rankSimilarPets, savePet } from '../src/server/pets'
+import { deletePet, getLocationOptions, getPetById, getPetBySlug, getSpeciesOptions, listPetChoices, petsVersion, publishPet, queryPets, rankSimilarPets, savePet } from '../src/server/pets'
 import { cityChoices, matchPlaces, PLACE_LIMIT } from '../src/lib/places'
 import { displayLocation, listCountryTimeZones, listPlaceCountries, listPlaces } from '../src/server/places'
 import { dayInZone, formatWhen, isTimeZone, startOfDayInZone, type Permission } from '@pet-adopt/plugin-sdk'
@@ -130,7 +130,7 @@ import { COLUMN_SLOTS, PRIMITIVE_CATEGORY } from '../src/puck/primitives'
 import { RichBody } from '../src/components/site/RichBody'
 import { PetCatalog } from '../src/components/site/PetCatalog'
 import { CATALOG_FILTER_KEYS, carriedCatalogFilters, catalogFilterVisibility, isCatalogFilterActive } from '../src/lib/catalog-filters'
-import { CATALOG_CACHE_KEY, catalogCacheKey, catalogFiltersQuery, catalogQuery, loadCatalogSearchParams } from '../src/lib/catalog-search-params'
+import { CATALOG_CACHE_KEY, catalogCacheKey, catalogFetchPath, catalogFiltersQuery, catalogQuery, loadCatalogSearchParams } from '../src/lib/catalog-search-params'
 import { buildSiteMetadata } from '../src/puck/server'
 import * as captcha from '../../../plugins/form-builder/src/captcha'
 // The services plugins reach through `host()` (sign-in, limits, phone, email), as the server registers them.
@@ -4536,7 +4536,7 @@ await check('Pet catalogue filters: each one can be hidden on its own (only an e
     ok(catalogQuery(read(key.slice(1))) === key && isEqual(read(key.slice(1)), read(address)), `"${address}" survives being written and read again: ${key}`)
   }
   ok(catalogFiltersQuery(read('species=cat&page=3')) === catalogFiltersQuery(read('species=cat')) && catalogFiltersQuery(read('species=cat&page=3')) !== catalogFiltersQuery(read('species=dog&page=3')), 'two pages of one search share their filters key; two searches do not')
-  ok(isEqual(catalogCacheKey('?species=cat'), [CATALOG_CACHE_KEY, '?species=cat']) && !isEqual(catalogCacheKey(catalogQuery(read('species=cat'))), catalogCacheKey(catalogQuery(read('species=cat&page=2')))) && isEqual(catalogCacheKey(catalogQuery(read('page=1&species=cat&status=available'))), catalogCacheKey(catalogQuery(read('species=cat')))), 'the browser cache has one entry per search and page, however the address spells it')
+  ok(isEqual(catalogCacheKey('?species=cat'), [CATALOG_CACHE_KEY, '?species=cat', '']) && !isEqual(catalogCacheKey('?species=cat', 'a'), catalogCacheKey('?species=cat', 'b')) && !isEqual(catalogCacheKey(catalogQuery(read('species=cat'))), catalogCacheKey(catalogQuery(read('species=cat&page=2')))) && isEqual(catalogCacheKey(catalogQuery(read('page=1&species=cat&status=available'))), catalogCacheKey(catalogQuery(read('species=cat')))), 'the browser cache has one entry per search and page, however the address spells it')
   // The key is also the query sent to the catalogue route: it must mean to queryCatalog what the address meant.
   const asParams = (address: string) => Object.fromEntries(new URLSearchParams(address))
   for (const address of ['', 'status=', 'status=pending&page=2', 'species=Guinea+Pig&sex=female&status=available', 'size=huge&page=0']) {
@@ -4581,6 +4581,27 @@ await check('Pet catalogue filters: each one can be hidden on its own (only an e
   await removeUpload(photo.id)
 })
 
+
+await check('the catalogue version changes on every pet write and on nothing else, comes with every catalogue answer, and is sent as ?v= after the search', async () => {
+  const before = await petsVersion()
+  ok(/^[0-9a-z]+\.[0-9a-z]+$/.test(before) && (await petsVersion()) === before, `the same twice with no write in between: ${before}`)
+  ok((await queryCatalog({})).version === before, 'the catalogue answer carries it')
+  const photo = await saveUpload({ data: png, alt: 'Version check' })
+  const pet = await savePet(null, { name: 'Version Vole', species: 'vole', photoIds: [photo.id] })
+  const added = await petsVersion()
+  ok(added !== before, 'adding a pet changes it')
+  await new Promise((resolve) => setTimeout(resolve, 5))
+  await savePet(pet.id, { location: 'Ipoh' })
+  const saved = await petsVersion()
+  ok(saved !== added, 'saving a pet changes it')
+  await deletePet(pet.id)
+  const deleted = await petsVersion()
+  ok(deleted !== saved && deleted !== added, 'deleting a pet changes it')
+  await removeUpload(photo.id)
+  ok(catalogFetchPath('', 'a1.b') === '/api/catalog?v=a1.b' && catalogFetchPath('?species=cat&page=2', 'a1.b') === '/api/catalog?species=cat&page=2&v=a1.b', 'v follows the search')
+  ok(catalogFetchPath('?species=cat', '') === '/api/catalog?species=cat', 'no version, no v')
+  ok(!('v' in loadCatalogSearchParams(new URLSearchParams('species=cat&v=a1.b'))) && catalogQuery(loadCatalogSearchParams(new URLSearchParams('species=cat&v=a1.b'))) === '?species=cat', 'v is never part of the search itself')
+})
 await check('plugin blocks: a plugin\'s block becomes a page builder block under "Plugins", its options are checked, what it loads is never saved, a failing loader or render gives nothing, names cannot clash', async () => {
   type Shown = { greeting: string }
   const testBlock = definePluginBlock<{ heading: string; note: string; count: number; layout: string; flag: boolean }, Shown>({

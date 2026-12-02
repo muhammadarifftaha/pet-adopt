@@ -65,5 +65,18 @@ export function catalogFiltersQuery(search: Partial<CatalogSearch>): string {
 /** Every catalogue entry in the browser's cache starts with this. */
 export const CATALOG_CACHE_KEY = 'catalog'
 
-/** The browser cache's key for one search (a `catalogQuery`): one entry per filter combination and page. */
-export const catalogCacheKey = (query: string) => [CATALOG_CACHE_KEY, query] as const
+/**
+ * The browser cache's key for one search (a `catalogQuery`) at one catalogue version: one entry per
+ * filter combination and page, and none carried over once a save has changed the version.
+ */
+export const catalogCacheKey = (query: string, version = '') => [CATALOG_CACHE_KEY, query, version] as const
+
+/**
+ * The address the browser fetches one search from: the route, the search, and the catalogue version
+ * as `v` (CatalogData.version). The version only names the data; the route ignores it. A CDN keeps
+ * one copy per address, so a save, which changes the version, leaves every older copy unused.
+ */
+export function catalogFetchPath(query: string, version: string): string {
+  if (!version) return `${CATALOG_API_PATH}${query}`
+  return `${CATALOG_API_PATH}${query}${query ? '&' : '?'}v=${encodeURIComponent(version)}`
+}

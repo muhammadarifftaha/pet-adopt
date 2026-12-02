@@ -1,7 +1,7 @@
 // Pets: reading, searching and saving. The rules that used to be Payload hooks live in `savePet`.
 import { randomBytes } from 'node:crypto'
 
-import { and, asc, count, desc, eq, gt, inArray, isNotNull, isNull, like, lte, ne, or, type SQL } from 'drizzle-orm'
+import { and, asc, count, desc, eq, gt, inArray, isNotNull, isNull, like, lte, max, ne, or, type SQL } from 'drizzle-orm'
 
 import { getDatabase, type Db, type Schema } from '@/db/client'
 import type * as S from '@/db/schema/sqlite'
@@ -246,6 +246,19 @@ export async function getLocationOptions(): Promise<{ states: string[]; cities: 
 }
 
 /** Species in use, as filter options: visible pets only, or every pet (drafts too) for the admin. */
+/**
+ * A short word that changes whenever any pet is written: added, saved, published or deleted (the
+ * latest `updated_at` and the number of pets). The same on every server, since it comes from the
+ * database. The public catalogue puts it in the address it fetches (`?v=`), so a copy a CDN kept
+ * from before a save is never asked for again.
+ */
+export async function petsVersion(): Promise<string> {
+  const { db, t } = await getDatabase()
+  const [row] = await db.select({ pets: count(), latest: max(t.pets.updatedAt) }).from(t.pets)
+  const latest = row?.latest instanceof Date ? row.latest.getTime() : Number(row?.latest ?? 0) || 0
+  return `${latest.toString(36)}.${Number(row?.pets ?? 0).toString(36)}`
+}
+
 export async function getSpeciesOptions(opts: { includeUnlisted?: boolean } = {}): Promise<Option[]> {
   const { db, t } = await getDatabase()
   const rows = await db

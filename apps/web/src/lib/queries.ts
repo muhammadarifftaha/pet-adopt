@@ -426,6 +426,11 @@ export type CatalogData = {
   filters: { species: string; sex: string; ageGroup: string; size: string; status: string; location: string }
   /** Species to offer in the filter: those of visible pets, plus the chosen one. */
   speciesOptions: Option[]
+  /**
+   * Changes whenever a pet is written (pets.petsVersion). The browser sends it back as `?v=` on every
+   * catalogue request, so a CDN's copy from before a save is never used. Blank when it is unknown.
+   */
+  version?: string
 }
 
 const firstParam = (value: string | string[] | undefined) => (Array.isArray(value) ? value[0] : value)
@@ -448,7 +453,15 @@ export async function queryCatalog(params: CatalogParams = {}): Promise<CatalogD
   const rawStatus = firstParam(params.status)
   const status = rawStatus === undefined ? PetStatus.Available : oneOfOptions(rawStatus, STATUSES)
   const page = Math.min(Math.max(1, Number.parseInt(firstParam(params.page) ?? '1', 10) || 1), 10_000)
-  return catalogPage(species, sex, ageGroup, size, status, location, page)
+  const [catalog, version] = await Promise.all([catalogPage(species, sex, ageGroup, size, status, location, page), catalogVersion()])
+  return { ...catalog, version }
+}
+
+/** pets.petsVersion, cached with the catalogue and refreshed by the same saves (tag `pets`). */
+async function catalogVersion(): Promise<string> {
+  'use cache'
+  tag(TAGS.pets)
+  return safely(() => pets.petsVersion(), '')
 }
 
 async function catalogPage(species: string, sex: string, ageGroup: string, size: string, status: string, location: string, page: number): Promise<CatalogData> {
