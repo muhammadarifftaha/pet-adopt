@@ -1,7 +1,7 @@
 // Pets: reading, searching and saving. The rules that used to be Payload hooks live in `savePet`.
-import { randomBytes } from 'node:crypto'
+import { createHmac, hkdfSync, randomBytes } from 'node:crypto'
 
-import { and, asc, count, desc, eq, gt, inArray, isNotNull, isNull, like, lte, ne, or, type SQL } from 'drizzle-orm'
+import { and, asc, count, desc, eq, gt, inArray, isNotNull, isNull, like, lte, max, ne, or, type SQL } from 'drizzle-orm'
 
 import { getDatabase, type Db, type Schema } from '@/db/client'
 import type * as S from '@/db/schema/sqlite'
@@ -31,7 +31,7 @@ import { normalizePhone } from '@/lib/whatsapp'
 
 import { getMediaByIds, toMedia } from './media'
 import { findPlaceCountry } from './places'
-import { asRecord, Fields, isForeignKeyViolation, isUniqueViolation, UserError, ValidationError } from './result'
+import { asRecord, Fields, isForeignKeyViolation, isUniqueViolation, searchTerm, UserError, ValidationError } from './result'
 import type { MediaItem, Pet, PetPage, PetSummary } from './types'
 
 type PetRow = typeof S.pets.$inferSelect
@@ -89,15 +89,14 @@ function conditions(t: Schema, f: PetFilters): SQL[] {
     }
   }
   if (f.size) c.push(eq(t.pets.size, f.size))
-  // A plain substring match. Strip the LIKE wildcards so visitors cannot turn the search into a pattern.
-  // Folded text against a folded column: the same on SQLite, libSQL and PostgreSQL ("ile" finds
-  // "Île-de-France"). Wildcards are stripped so visitors cannot turn the search into a pattern.
-  const location = foldText(f.location).replace(/[%_\\]/g, '').trim()
+  // A plain substring match of folded text against a folded column: the same on SQLite, libSQL and
+  // PostgreSQL ("ile" finds "Île-de-France"). searchTerm drops wildcards and control characters.
+  const location = searchTerm(f.location)
   if (location) c.push(like(t.pets.locationSearch, `%${location}%`))
   if (f.city) c.push(eq(t.pets.city, f.city))
   if (f.state) c.push(eq(t.pets.state, f.state))
   if (f.featuredOnly) c.push(eq(t.pets.featured, true))
-  const search = foldText(f.search).replace(/[%_\\]/g, '').trim()
+  const search = searchTerm(f.search)
   if (search) c.push(like(t.pets.searchText, `%${search}%`))
   return c
 }
@@ -247,6 +246,31 @@ export async function getLocationOptions(): Promise<{ states: string[]; cities: 
 }
 
 /** Species in use, as filter options: visible pets only, or every pet (drafts too) for the admin. */
+/**
+ * A short word that changes whenever any pet is written: added, saved, published or deleted. The
+ * public catalogue puts it in the address it fetches (`?v=`), so a copy a CDN kept from before a
+ * save is never asked for again.
+ *
+ * It is worked out from the latest `updated_at` and the number of pets, drafts and link-only pets
+ * included (a save to one must change it too), so it is a keyed hash of them: visitors see it, and
+ * a plain value would tell them how many pets there are and when the team last saved one. The key
+ * comes from BETTER_AUTH_SECRET, so every server gives the same word; without one (development
+ * only, production refuses to start) a random key per process still keeps it opaque.
+ */
+export async function petsVersion(): Promise<string> {
+  const { db, t } = await getDatabase()
+  const [row] = await db.select({ pets: count(), latest: max(t.pets.updatedAt) }).from(t.pets)
+  const latest = row?.latest instanceof Date ? row.latest.getTime() : Number(row?.latest ?? 0) || 0
+  return createHmac('sha256', versionKey()).update(`${latest}.${Number(row?.pets ?? 0)}`).digest('base64url').slice(0, 16)
+}
+
+let fallbackVersionKey: Buffer | undefined
+function versionKey(): Buffer {
+  const secret = process.env.BETTER_AUTH_SECRET
+  if (secret) return Buffer.from(hkdfSync('sha256', secret, 'pet-adopt catalogue', 'pets-version', 32))
+  return (fallbackVersionKey ??= randomBytes(32))
+}
+
 export async function getSpeciesOptions(opts: { includeUnlisted?: boolean } = {}): Promise<Option[]> {
   const { db, t } = await getDatabase()
   const rows = await db

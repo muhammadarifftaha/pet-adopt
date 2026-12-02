@@ -27,7 +27,7 @@ import { mkdtempSync, readdirSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { createInterface } from 'node:readline'
-import { safeHref, validateHttpsUrl } from '../src/lib/links'
+import { mapEmbedFrom, safeHref, validateHttpsUrl } from '../src/lib/links'
 import { richTextExtensions } from '../src/components/admin/pets/form/rich-text-extensions'
 import { richTextToPlain } from '../src/lib/rich-text'
 import { forgetAuth, getAuth } from '../src/server/auth'
@@ -58,7 +58,7 @@ import {
   unpublishPage,
 } from '../src/server/pages'
 import { ageGroupOf, ageGroupRange, estimateBirthDate, formatAge, subtractDays, subtractMonths, todayISO } from '../src/lib/age'
-import { deletePet, getLocationOptions, getPetById, getPetBySlug, getSpeciesOptions, listPetChoices, publishPet, queryPets, rankSimilarPets, savePet } from '../src/server/pets'
+import { deletePet, getLocationOptions, getPetById, getPetBySlug, getSpeciesOptions, listPetChoices, petsVersion, publishPet, queryPets, rankSimilarPets, savePet } from '../src/server/pets'
 import { cityChoices, matchPlaces, PLACE_LIMIT } from '../src/lib/places'
 import { displayLocation, listCountryTimeZones, listPlaceCountries, listPlaces } from '../src/server/places'
 import { dayInZone, formatWhen, isTimeZone, startOfDayInZone, type Permission } from '@pet-adopt/plugin-sdk'
@@ -130,7 +130,7 @@ import { COLUMN_SLOTS, PRIMITIVE_CATEGORY } from '../src/puck/primitives'
 import { RichBody } from '../src/components/site/RichBody'
 import { PetCatalog } from '../src/components/site/PetCatalog'
 import { CATALOG_FILTER_KEYS, carriedCatalogFilters, catalogFilterVisibility, isCatalogFilterActive } from '../src/lib/catalog-filters'
-import { CATALOG_CACHE_KEY, catalogCacheKey, catalogFiltersQuery, catalogQuery, loadCatalogSearchParams } from '../src/lib/catalog-search-params'
+import { CATALOG_CACHE_KEY, catalogCacheKey, catalogFetchPath, catalogFiltersQuery, catalogQuery, loadCatalogSearchParams } from '../src/lib/catalog-search-params'
 import { buildSiteMetadata } from '../src/puck/server'
 import * as captcha from '../../../plugins/form-builder/src/captcha'
 // The services plugins reach through `host()` (sign-in, limits, phone, email), as the server registers them.
@@ -1749,11 +1749,18 @@ await check('search is case-insensitive and Unicode-aware; hostile page numbers 
   ok((await queryPets({ location: 'île' })).docs.some((p) => p.id === paris.id), 'accented lower-case search')
   ok((await queryPets({ location: 'ÎLE-DE' })).docs.some((p) => p.id === paris.id), 'accented upper-case search')
   ok((await queryPets({ location: 'ile-de' })).docs.some((p) => p.id === paris.id), 'unaccented search finds the accented location')
+  // Control characters are dropped, not bound: a NUL fails the query on PostgreSQL and cuts the
+  // pattern short on libSQL (which then matched every pet). The catalogue echoes the cleaned value.
+  ok((await queryPets({ location: '\u0000île\u0007' })).docs.some((p) => p.id === paris.id), 'a NUL in the location filter is dropped, the rest still matches')
+  ok(!(await queryPets({ location: '\u0000zzzz' })).docs.some((p) => p.id === paris.id), 'a NUL does not turn the location filter into match-everything')
+  ok((await queryPets({ search: 'caf\u0000e', includeUnlisted: true })).docs.some((p) => p.id === paris.id), 'a NUL in the admin search is dropped, "cafe" still finds "Café"')
+  ok((await queryCatalog({ location: '\u0000ile\u001f' })).filters.location === 'ile', 'the catalogue shows the cleaned location back')
   ok((await queryPets({ search: 'cafe', includeUnlisted: true })).docs.some((p) => p.id === paris.id), '"cafe" finds "Café"')
   ok((await queryPets({ search: 'BATARD', includeUnlisted: true })).docs.some((p) => p.id === paris.id), 'breed is searched, folded')
   ok(!(await queryPets({ search: 'cafx', includeUnlisted: true })).docs.some((p) => p.id === paris.id), 'a different word does not match')
   const accented = await saveUpload({ data: png, alt: 'Chat sur le canapé' })
   ok((await listMedia({ search: 'CANAPE' })).docs.some((x) => x.id === accented.id), 'media search folds accents too')
+  ok((await listMedia({ search: '\u0000CANAPE\u007f' })).docs.some((x) => x.id === accented.id), 'a NUL in the media search is dropped')
   await savePet(paris.id, { name: 'Zoë' })
   ok((await queryPets({ search: 'zoe', includeUnlisted: true })).docs.some((p) => p.id === paris.id), 'a renamed pet is found by its new name')
   ok(!(await queryPets({ search: 'cafe', includeUnlisted: true })).docs.some((p) => p.id === paris.id), 'and no longer by its old one')
@@ -4193,6 +4200,22 @@ await check('rich text in blocks: exactly the agreed options are rich text; old 
   await deletePage(page.id)
 })
 
+await check('map links (Map and Contact & map blocks): the whole "Copy HTML" snippet or its link works, an HTML-escaped & is turned back, and only a Google Maps embed link is ever framed', async () => {
+  const link = 'https://www.google.com/maps/embed?pb=!1m18!1m12&hl=en'
+  ok(mapEmbedFrom(link) === link, 'the bare embed link')
+  ok(mapEmbedFrom(`  ${link}\n`) === link, 'spaces and a line break around it')
+  ok(mapEmbedFrom(`<iframe src="${link}" width="600" height="450" style="border:0;" allowfullscreen="" loading="lazy"></iframe>`) === link, 'the whole snippet')
+  ok(mapEmbedFrom(`<iframe width='600'\n  src='${link}'></iframe>`) === link, 'single quotes, src on a new line')
+  for (const escaped of ['&amp;', '&AMP;', '&#38;', '&#038;', '&#x26;', '&#X26;']) {
+    ok(mapEmbedFrom(`<iframe src="https://www.google.com/maps/embed?pb=!1m18!1m12${escaped}hl=en"></iframe>`) === link, `${escaped} inside the snippet becomes &`)
+  }
+  ok(mapEmbedFrom('https://www.google.com/maps/embed?pb=!1&amp;hl=en') === 'https://www.google.com/maps/embed?pb=!1&hl=en', 'an escaped & in a bare link too')
+  for (const bad of ['', 'Kuala Lumpur', 'https://www.google.com/maps/place/Petronas+Twin+Towers/@3.1578,101.7119,17z', 'https://maps.app.goo.gl/abc', 'http://www.google.com/maps/embed?pb=1', 'https://evil.example/?https://www.google.com/maps/embed?pb=1', '<iframe src="https://evil.example/maps/embed?pb=1"></iframe>', 'javascript:alert(1)//https://www.google.com/maps/embed?']) {
+    ok(mapEmbedFrom(bad) === null, `${JSON.stringify(bad)} is not framed`)
+  }
+  ok(mapEmbedFrom(null) === null && mapEmbedFrom(undefined) === null, 'nothing typed')
+})
+
 await check('blocks inside blocks (Columns): options are checked inside a column, render-only data is stripped there, the first heading a visitor meets is the only <h1> wherever it sits, hidden columns never count, blocks of a removed column move, unknown blocks and images inside are found, and a deep list inside a column still saves', async () => {
   type AnyLayout = Parameters<typeof sanitizeLayout>[0]
   type Nested = { type: string; props: Record<string, unknown> }
@@ -4513,7 +4536,7 @@ await check('Pet catalogue filters: each one can be hidden on its own (only an e
     ok(catalogQuery(read(key.slice(1))) === key && isEqual(read(key.slice(1)), read(address)), `"${address}" survives being written and read again: ${key}`)
   }
   ok(catalogFiltersQuery(read('species=cat&page=3')) === catalogFiltersQuery(read('species=cat')) && catalogFiltersQuery(read('species=cat&page=3')) !== catalogFiltersQuery(read('species=dog&page=3')), 'two pages of one search share their filters key; two searches do not')
-  ok(isEqual(catalogCacheKey('?species=cat'), [CATALOG_CACHE_KEY, '?species=cat']) && !isEqual(catalogCacheKey(catalogQuery(read('species=cat'))), catalogCacheKey(catalogQuery(read('species=cat&page=2')))) && isEqual(catalogCacheKey(catalogQuery(read('page=1&species=cat&status=available'))), catalogCacheKey(catalogQuery(read('species=cat')))), 'the browser cache has one entry per search and page, however the address spells it')
+  ok(isEqual(catalogCacheKey('?species=cat'), [CATALOG_CACHE_KEY, '?species=cat', '']) && !isEqual(catalogCacheKey('?species=cat', 'a'), catalogCacheKey('?species=cat', 'b')) && !isEqual(catalogCacheKey(catalogQuery(read('species=cat'))), catalogCacheKey(catalogQuery(read('species=cat&page=2')))) && isEqual(catalogCacheKey(catalogQuery(read('page=1&species=cat&status=available'))), catalogCacheKey(catalogQuery(read('species=cat')))), 'the browser cache has one entry per search and page, however the address spells it')
   // The key is also the query sent to the catalogue route: it must mean to queryCatalog what the address meant.
   const asParams = (address: string) => Object.fromEntries(new URLSearchParams(address))
   for (const address of ['', 'status=', 'status=pending&page=2', 'species=Guinea+Pig&sex=female&status=available', 'size=huge&page=0']) {
@@ -4558,6 +4581,38 @@ await check('Pet catalogue filters: each one can be hidden on its own (only an e
   await removeUpload(photo.id)
 })
 
+
+await check('the catalogue version changes on every pet write and on nothing else, comes with every catalogue answer, and is sent as ?v= after the search', async () => {
+  const before = await petsVersion()
+  ok(/^[A-Za-z0-9_-]{16}$/.test(before) && (await petsVersion()) === before, `the same twice with no write in between: ${before}`)
+  // Visitors see it, so it must not spell out the number of pets (drafts and link-only ones count)
+  // or when one was last saved: a keyed hash, not the plain values.
+  const secret = process.env.BETTER_AUTH_SECRET
+  try {
+    process.env.BETTER_AUTH_SECRET = `${secret ?? ''}-another-site`
+    ok((await petsVersion()) !== before, 'the same pets under another secret give another word: it is keyed, not a plain hash')
+  } finally {
+    if (secret === undefined) delete process.env.BETTER_AUTH_SECRET
+    else process.env.BETTER_AUTH_SECRET = secret
+  }
+  ok((await petsVersion()) === before, 'and the same word again with the site\'s own secret')
+  ok((await queryCatalog({})).version === before, 'the catalogue answer carries it')
+  const photo = await saveUpload({ data: png, alt: 'Version check' })
+  const pet = await savePet(null, { name: 'Version Vole', species: 'vole', photoIds: [photo.id] })
+  const added = await petsVersion()
+  ok(added !== before, 'adding a pet changes it')
+  await new Promise((resolve) => setTimeout(resolve, 5))
+  await savePet(pet.id, { location: 'Ipoh' })
+  const saved = await petsVersion()
+  ok(saved !== added, 'saving a pet changes it')
+  await deletePet(pet.id)
+  const deleted = await petsVersion()
+  ok(deleted !== saved && deleted !== added, 'deleting a pet changes it')
+  await removeUpload(photo.id)
+  ok(catalogFetchPath('', 'a1.b') === '/api/catalog?v=a1.b' && catalogFetchPath('?species=cat&page=2', 'a1.b') === '/api/catalog?species=cat&page=2&v=a1.b', 'v follows the search')
+  ok(catalogFetchPath('?species=cat', '') === '/api/catalog?species=cat', 'no version, no v')
+  ok(!('v' in loadCatalogSearchParams(new URLSearchParams('species=cat&v=a1.b'))) && catalogQuery(loadCatalogSearchParams(new URLSearchParams('species=cat&v=a1.b'))) === '?species=cat', 'v is never part of the search itself')
+})
 await check('plugin blocks: a plugin\'s block becomes a page builder block under "Plugins", its options are checked, what it loads is never saved, a failing loader or render gives nothing, names cannot clash', async () => {
   type Shown = { greeting: string }
   const testBlock = definePluginBlock<{ heading: string; note: string; count: number; layout: string; flag: boolean }, Shown>({

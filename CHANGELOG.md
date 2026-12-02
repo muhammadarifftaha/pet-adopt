@@ -16,11 +16,20 @@ What changed in each release, newest first. The format follows [Keep a Changelog
 
 ### Changed
 
-- **The catalogue's filters apply without loading the page again.** On the Pets page a dropdown updates the list at once and Location a moment after the last key; only the list changes, a search already seen in the visit comes back at once from the browser's memory, and the Back button steps through the searches. Addresses are unchanged (`/pets?species=cat&status=&page=2` means what it meant), screen readers hear the result after each change, and focus moves to the start of the list after Previous or Next. Without JavaScript the form, its Apply button and the paging links work as before. The list comes from a new public address, `/api/catalog`, which answers what the Pets page shows for the same filters, may be kept by a shared cache for a minute, and asks search engines not to index it.
+- **The catalogue's filters apply without loading the page again.** On the Pets page a dropdown updates the list at once and Location a moment after the last key; only the list changes, a search already seen in the visit comes back at once from the browser's memory, and the Back button steps through the searches. Addresses are unchanged (`/pets?species=cat&status=&page=2` means what it meant), screen readers hear the result after each change, and focus moves to the start of the list after Previous or Next. Without JavaScript the form, its Apply button and the paging links work as before. The list comes from a new public address, `/api/catalog`, which answers what the Pets page shows for the same filters, may be kept by a shared cache for a minute, and asks search engines not to index it. Each request carries a version that changes whenever a pet is saved or deleted (`?v=`), so a page opened after a save never gets a CDN's older copy, with no purge needed.
 - **Text written before this release is kept as it was.** Nothing is converted when you update, and pages look the same. A text is saved in the new form the first time someone edits it in the page builder.
 - A page draft holding formatted text that is not allowed (a link to a `javascript:` address, say, which only something other than the page builder could send) is refused with a message naming the block, instead of being saved without that text.
 - **Public pages fill the window.** On a page shorter than the screen the footer now sits at the bottom of the window instead of part-way up with empty space under it.
 - When the catalogue has no filter form and a link's filters match no pets, it says "No pets match this search" with a link to all pets. With no form and no filters it says "No pets to show right now."
+
+### Fixed
+
+- **A control character in a search no longer breaks it.** A NUL typed or linked into the Pets page's Location filter (`/pets?location=%00`), the admin pet search or the media search made the page fail on PostgreSQL, and on SQLite made the Location filter match every pet. Control characters are now dropped from searches before they reach the database, and the catalogue shows the cleaned text back.
+- The hint in the page builder's link panel ("For example /pets/mochi…"), and the hints in the image picker's panel, were slightly too faint to read in light mode (4.35:1). Both panels now have a white background, which brings the hints to 4.5:1.
+- **Maps from a pasted snippet keep their place.** When the link inside Google's "Copy HTML" snippet writes `&` as `&amp;` (as HTML often does), the map showed the whole world with no pin. The `&` is turned back now.
+- **The Contact & map block takes the whole "Copy HTML" snippet**, as the Map block does. Before, only the snippet's `src` address worked there, and a pasted snippet drew no map.
+- In the page builder, a block whose type is no longer available (its plugin was removed) no longer offers Duplicate: a copy would only be another block the site cannot show. Delete is still there.
+- The page builder's Preview panel no longer has an `id` used twice on the page, which could make a screen reader name the wrong copy.
 
 ## 0.4.1 (1 Dec 2026)
 

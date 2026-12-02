@@ -49,7 +49,8 @@
 .media-picker-fieldset { margin: 0; padding: 0; border: 0; min-width: 0; }
 .media-picker-fieldset:disabled button { opacity: 0.5; cursor: not-allowed; }
 .media-picker button { padding: 4px 10px; border: 1px solid var(--puck-color-grey-08); background: var(--puck-color-white); color: var(--puck-color-text); border-radius: 6px; cursor: pointer; font: inherit; font-size: 13px; }
-.media-picker-panel { margin-top: 8px; padding: 8px; border: 1px solid var(--puck-color-grey-09); border-radius: 6px; background: var(--puck-color-grey-12); }
+/* White, not grey: the muted hint text inside is 4.5:1 only on the plain background. */
+.media-picker-panel { margin-top: 8px; padding: 8px; border: 1px solid var(--puck-color-grey-09); border-radius: 6px; background: var(--puck-color-white); }
 .media-picker-upload, .media-picker-library { display: flex; flex-direction: column; gap: 6px; font-size: 13px; color: var(--puck-color-text); }
 .media-picker-upload { margin-bottom: 12px; padding-bottom: 12px; border-bottom: 1px solid var(--puck-color-grey-09); }
 .media-picker-subtitle { margin: 0; font-weight: 600; }
@@ -267,8 +268,8 @@ html[data-follow-mode][data-mode='dark'] .rte { --rte-danger: var(--puck-color-r
 .rte-content ol { list-style: decimal; }
 .rte-content li { margin: 0; }
 .rte-content a { color: var(--puck-color-azure-04); text-decoration: underline; text-underline-offset: 2px; cursor: text; }
-/* The link panel, between the toolbar and the text. */
-.rte-link { display: flex; flex-direction: column; gap: 6px; padding: 8px; border-bottom: 1px solid var(--puck-color-grey-09); background: var(--puck-color-grey-12); font-size: 13px; }
+/* The link panel, between the toolbar and the text. White, not grey: the muted hint is 4.5:1 only on it. */
+.rte-link { display: flex; flex-direction: column; gap: 6px; padding: 8px; border-bottom: 1px solid var(--puck-color-grey-09); background: var(--puck-color-white); font-size: 13px; }
 .rte-link label { font-weight: 600; }
 .rte-link input { padding: 6px; border: 1px solid var(--puck-color-grey-08); border-radius: 6px; background: var(--puck-color-white); color: var(--puck-color-text); font: inherit; min-width: 0; }
 .rte-link input[aria-invalid='true'] { border-color: var(--rte-danger); }

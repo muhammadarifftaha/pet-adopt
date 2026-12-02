@@ -181,9 +181,9 @@ await check('the Pets page (/pets) answers 200', async () => {
   return describe(answer)
 })
 
-await check('the catalogue route (/api/catalog) answers JSON a shared cache may keep briefly, and is not indexed', async () => {
+await check('the catalogue route (/api/catalog) answers JSON a shared cache may keep briefly, carries the catalogue version, ignores ?v=, and is not indexed', async () => {
   const answer = await get('/api/catalog?status=&page=1')
-  let body: { pets?: unknown; filters?: { status?: unknown }; page?: unknown } | null = null
+  let body: { pets?: unknown; filters?: { status?: unknown }; page?: unknown; version?: unknown } | null = null
   try {
     body = JSON.parse(answer.body)
   } catch {
@@ -192,6 +192,11 @@ await check('the catalogue route (/api/catalog) answers JSON a shared cache may 
   const cache = answer.headers.get('cache-control') ?? ''
   ok(answer.status === 200 && Array.isArray(body?.pets) && body?.filters?.status === '' && body?.page === 1, `${describe(answer)}, body: ${answer.body.slice(0, 100)}`)
   ok(/\bpublic\b/.test(cache) && /s-maxage=60\b/.test(cache) && /noindex/.test(answer.headers.get('x-robots-tag') ?? ''), `cache-control: ${cache}, x-robots-tag: ${answer.headers.get('x-robots-tag')}`)
+  // The browser sends the catalogue version back as ?v= (a new address after every save, for CDNs);
+  // the route ignores it, so the answer is the same.
+  ok(typeof body?.version === 'string' && body.version.length > 0, `the answer carries the catalogue version: ${JSON.stringify(body?.version)}`)
+  const versioned = await get(`/api/catalog?status=&page=1&v=${encodeURIComponent(String(body?.version))}`)
+  ok(versioned.status === 200 && versioned.body === answer.body, `?v= is ignored by the route: ${describe(versioned)}`)
   return describe(answer)
 })
 

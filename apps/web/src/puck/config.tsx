@@ -18,7 +18,7 @@ import { SocialLinks } from '@/components/site/SocialIcons'
 import { RichBody } from '@/components/site/RichBody'
 import { RichText } from '@/components/site/RichText'
 import { WhatsAppButton } from '@/components/site/WhatsAppButton'
-import { safeMapEmbed, safeVideoEmbed } from '@/lib/links'
+import { mapEmbedFrom, safeVideoEmbed } from '@/lib/links'
 import { isPetStatus, labelFor, normalizeSpecies, PetStatus, SPECIES, STATUSES } from '@/lib/options'
 import type { CatalogData, PetCardData, PetSpotlightData } from '@/lib/queries'
 import { fillMessage } from '@/lib/whatsapp'
@@ -885,12 +885,12 @@ const blocks: Config<PuckComponents> = {
         showAddress: { type: 'radio', label: 'Address', options: [{ label: 'Show', value: true }, { label: 'Hide', value: false }] },
         showHours: { type: 'radio', label: 'Opening hours', options: [{ label: 'Show', value: true }, { label: 'Hide', value: false }] },
         showWhatsApp: { type: 'radio', label: 'WhatsApp button', options: [{ label: 'Show', value: true }, { label: 'Hide', value: false }] },
-        mapEmbedUrl: { type: 'text', label: 'Google Maps embed link (Share > Embed a map > copy src)' },
+        mapEmbedUrl: { type: 'text', label: 'Google Maps embed link (in Google Maps: Share > Embed a map > Copy HTML, then paste it here)' },
         background: backgroundField,
       } as Fields<ContactInfoProps>,
       render: ({ headingLevel,  heading, showAddress, showHours, showWhatsApp, mapEmbedUrl, background, puck }) => {
         const site = siteOf(puck)
-        const map = safeMapEmbed(mapEmbedUrl)
+        const map = mapEmbedFrom(typeof mapEmbedUrl === 'string' ? mapEmbedUrl : '')
         return (
           <Section background={background}>
             <div className="contact-grid">

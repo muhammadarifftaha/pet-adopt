@@ -71,7 +71,8 @@ function MissingBlock() {
 /** The block set plus a stand-in for each missing type, kept in a category of their own that the block list hides. */
 function withMissingBlocks(base: Config, types: string[]): Config {
   if (types.length === 0) return base
-  const standIns = Object.fromEntries(types.map((type) => [type, { label: `${type} (not available)`, fields: {}, render: MissingBlock }]))
+  // Delete is the only thing to do with one: a copy would be another block the site cannot draw.
+  const standIns = Object.fromEntries(types.map((type) => [type, { label: `${type} (not available)`, fields: {}, render: MissingBlock, permissions: { duplicate: false, edit: false } }]))
   return {
     ...base,
     components: { ...standIns, ...base.components },
@@ -221,11 +222,13 @@ const PLUGINS = [VIEW_LIVE_PLUGIN]
 // stay at its top whatever is selected, above the selected block's fields.
 function FieldsPanel({ children }: { children: React.ReactNode; isLoading: boolean; itemSelector?: unknown }) {
   const { dark, onDarkChange, petPicker } = useEditor()
+  // Puck mounts this panel twice (one copy hidden in the left sidebar), so the id must be per copy.
+  const headingId = useId()
   if (dark === null && !petPicker) return <>{children}</>
   return (
     <>
-      <div className="editor-preview-panel" role="group" aria-labelledby="editor-preview-heading">
-        <p id="editor-preview-heading" className="editor-preview-heading">
+      <div className="editor-preview-panel" role="group" aria-labelledby={headingId}>
+        <p id={headingId} className="editor-preview-heading">
           Preview
         </p>
         <PetPicker />
