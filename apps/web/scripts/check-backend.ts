@@ -1749,11 +1749,18 @@ await check('search is case-insensitive and Unicode-aware; hostile page numbers 
   ok((await queryPets({ location: 'île' })).docs.some((p) => p.id === paris.id), 'accented lower-case search')
   ok((await queryPets({ location: 'ÎLE-DE' })).docs.some((p) => p.id === paris.id), 'accented upper-case search')
   ok((await queryPets({ location: 'ile-de' })).docs.some((p) => p.id === paris.id), 'unaccented search finds the accented location')
+  // Control characters are dropped, not bound: a NUL fails the query on PostgreSQL and cuts the
+  // pattern short on libSQL (which then matched every pet). The catalogue echoes the cleaned value.
+  ok((await queryPets({ location: '\u0000île\u0007' })).docs.some((p) => p.id === paris.id), 'a NUL in the location filter is dropped, the rest still matches')
+  ok(!(await queryPets({ location: '\u0000zzzz' })).docs.some((p) => p.id === paris.id), 'a NUL does not turn the location filter into match-everything')
+  ok((await queryPets({ search: 'caf\u0000e', includeUnlisted: true })).docs.some((p) => p.id === paris.id), 'a NUL in the admin search is dropped, "cafe" still finds "Café"')
+  ok((await queryCatalog({ location: '\u0000ile\u001f' })).filters.location === 'ile', 'the catalogue shows the cleaned location back')
   ok((await queryPets({ search: 'cafe', includeUnlisted: true })).docs.some((p) => p.id === paris.id), '"cafe" finds "Café"')
   ok((await queryPets({ search: 'BATARD', includeUnlisted: true })).docs.some((p) => p.id === paris.id), 'breed is searched, folded')
   ok(!(await queryPets({ search: 'cafx', includeUnlisted: true })).docs.some((p) => p.id === paris.id), 'a different word does not match')
   const accented = await saveUpload({ data: png, alt: 'Chat sur le canapé' })
   ok((await listMedia({ search: 'CANAPE' })).docs.some((x) => x.id === accented.id), 'media search folds accents too')
+  ok((await listMedia({ search: '\u0000CANAPE\u007f' })).docs.some((x) => x.id === accented.id), 'a NUL in the media search is dropped')
   await savePet(paris.id, { name: 'Zoë' })
   ok((await queryPets({ search: 'zoe', includeUnlisted: true })).docs.some((p) => p.id === paris.id), 'a renamed pet is found by its new name')
   ok(!(await queryPets({ search: 'cafe', includeUnlisted: true })).docs.some((p) => p.id === paris.id), 'and no longer by its old one')

@@ -5,7 +5,7 @@ import { SLUG_PATTERN } from '@/lib/slugify'
 
 // The error classes and result type live in the plugin SDK, so errors a plugin throws are the same
 // classes `toFailure` checks for. Re-exported here for the app.
-import { isUserError, isValidationError, UserError, ValidationError, type ActionResult, type FieldErrors } from '@pet-adopt/plugin-sdk'
+import { foldText, isUserError, isValidationError, UserError, ValidationError, type ActionResult, type FieldErrors } from '@pet-adopt/plugin-sdk'
 
 // Recognise them with the two guards, not `instanceof`: Next keeps several copies of the classes.
 export { isUserError, isValidationError, UserError, ValidationError }
@@ -85,6 +85,15 @@ export async function run<T>(fn: () => Promise<T>): Promise<ActionResult<T>> {
 
 /** Control characters except tab, line feed and carriage return. */
 const CONTROL_CHARS = /[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g
+
+/**
+ * A typed search made safe for `like(column, '%' + term + '%')` against a folded column: folded
+ * (see foldText), every control character removed (a NUL fails the query on PostgreSQL and cuts the
+ * pattern short on libSQL), and the LIKE wildcards removed so a visitor cannot turn it into a pattern.
+ */
+export function searchTerm(value: string | null | undefined): string {
+  return foldText(value).replace(/[\u0000-\u001F\u007F%_\\]/g, '').trim()
+}
 
 /** The largest id a 32-bit integer column can hold. Anything above cannot be a real row. */
 const MAX_ID = 2_147_483_647

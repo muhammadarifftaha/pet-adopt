@@ -31,7 +31,7 @@ import { normalizePhone } from '@/lib/whatsapp'
 
 import { getMediaByIds, toMedia } from './media'
 import { findPlaceCountry } from './places'
-import { asRecord, Fields, isForeignKeyViolation, isUniqueViolation, UserError, ValidationError } from './result'
+import { asRecord, Fields, isForeignKeyViolation, isUniqueViolation, searchTerm, UserError, ValidationError } from './result'
 import type { MediaItem, Pet, PetPage, PetSummary } from './types'
 
 type PetRow = typeof S.pets.$inferSelect
@@ -89,15 +89,14 @@ function conditions(t: Schema, f: PetFilters): SQL[] {
     }
   }
   if (f.size) c.push(eq(t.pets.size, f.size))
-  // A plain substring match. Strip the LIKE wildcards so visitors cannot turn the search into a pattern.
-  // Folded text against a folded column: the same on SQLite, libSQL and PostgreSQL ("ile" finds
-  // "Île-de-France"). Wildcards are stripped so visitors cannot turn the search into a pattern.
-  const location = foldText(f.location).replace(/[%_\\]/g, '').trim()
+  // A plain substring match of folded text against a folded column: the same on SQLite, libSQL and
+  // PostgreSQL ("ile" finds "Île-de-France"). searchTerm drops wildcards and control characters.
+  const location = searchTerm(f.location)
   if (location) c.push(like(t.pets.locationSearch, `%${location}%`))
   if (f.city) c.push(eq(t.pets.city, f.city))
   if (f.state) c.push(eq(t.pets.state, f.state))
   if (f.featuredOnly) c.push(eq(t.pets.featured, true))
-  const search = foldText(f.search).replace(/[%_\\]/g, '').trim()
+  const search = searchTerm(f.search)
   if (search) c.push(like(t.pets.searchText, `%${search}%`))
   return c
 }

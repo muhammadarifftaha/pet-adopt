@@ -22,6 +22,11 @@ What changed in each release, newest first. The format follows [Keep a Changelog
 - **Public pages fill the window.** On a page shorter than the screen the footer now sits at the bottom of the window instead of part-way up with empty space under it.
 - When the catalogue has no filter form and a link's filters match no pets, it says "No pets match this search" with a link to all pets. With no form and no filters it says "No pets to show right now."
 
+### Fixed
+
+- **A control character in a search no longer breaks it.** A NUL typed or linked into the Pets page's Location filter (`/pets?location=%00`), the admin pet search or the media search made the page fail on PostgreSQL, and on SQLite made the Location filter match every pet. Control characters are now dropped from searches before they reach the database, and the catalogue shows the cleaned text back.
+- The hint in the page builder's link panel ("For example /pets/mochi…"), and the hints in the image picker's panel, were slightly too faint to read in light mode (4.35:1). Both panels now have a white background, which brings the hints to 4.5:1.
+
 ## 0.4.1 (1 Dec 2026)
 
 A fix for sites on serverless hosts, where the Country picker could not load. Nothing to do when you update.

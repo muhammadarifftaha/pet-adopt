@@ -443,7 +443,8 @@ export async function queryCatalog(params: CatalogParams = {}): Promise<CatalogD
   const sex = oneOfOptions(firstParam(params.sex), SEXES)
   const ageGroup = oneOfOptions(firstParam(params.ageGroup), AGE_GROUPS)
   const size = oneOfOptions(firstParam(params.size), SIZES)
-  const location = (firstParam(params.location) ?? '').trim().slice(0, 80)
+  // Control characters are dropped here too, so the filter shown back in the Location box is clean.
+  const location = (firstParam(params.location) ?? '').replace(/[\u0000-\u001F\u007F]/g, '').trim().slice(0, 80)
   const rawStatus = firstParam(params.status)
   const status = rawStatus === undefined ? PetStatus.Available : oneOfOptions(rawStatus, STATUSES)
   const page = Math.min(Math.max(1, Number.parseInt(firstParam(params.page) ?? '1', 10) || 1), 10_000)

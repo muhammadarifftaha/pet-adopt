@@ -9,7 +9,7 @@ import { cleanMediaName } from '@/lib/media-name'
 import { safeRevalidate } from '@/lib/revalidate'
 
 import { mediaUrl, thumbnailFilename } from './media-url'
-import { isForeignKeyViolation, UserError, ValidationError } from './result'
+import { isForeignKeyViolation, searchTerm, UserError, ValidationError } from './result'
 import type { MediaItem } from './types'
 
 export type MediaRow = typeof S.media.$inferSelect
@@ -39,7 +39,7 @@ export async function listMedia(opts: { page?: number; limit?: number; search?: 
   const limit = Math.min(Math.max(Math.floor(Number(opts.limit)) || 24, 1), 100)
   const page = pageNumber(opts.page)
   // Folded term against the folded name and alt text: the same on every database (see foldText).
-  const term = foldText(opts.search).replace(/[%_\\]/g, '').trim()
+  const term = searchTerm(opts.search)
   const where = term ? like(t.media.searchText, `%${term}%`) : undefined
   const [rows, [{ total }]] = await Promise.all([
     db.select().from(t.media).where(where).orderBy(desc(t.media.createdAt), desc(t.media.id)).limit(limit).offset((page - 1) * limit),
