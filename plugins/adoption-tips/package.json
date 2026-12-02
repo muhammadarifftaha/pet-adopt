@@ -1,6 +1,6 @@
 {
   "name": "@pet-adopt/plugin-adoption-tips",
-  "version": "0.4.1",
+  "version": "0.5.0",
   "private": true,
   "description": "Example plugin: an admin screen and a dashboard card with adoption tips.",
   "license": "MIT",
