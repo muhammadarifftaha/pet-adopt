@@ -27,7 +27,7 @@ import { mkdtempSync, readdirSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { createInterface } from 'node:readline'
-import { safeHref, validateHttpsUrl } from '../src/lib/links'
+import { mapEmbedFrom, safeHref, validateHttpsUrl } from '../src/lib/links'
 import { richTextExtensions } from '../src/components/admin/pets/form/rich-text-extensions'
 import { richTextToPlain } from '../src/lib/rich-text'
 import { forgetAuth, getAuth } from '../src/server/auth'
@@ -4198,6 +4198,22 @@ await check('rich text in blocks: exactly the agreed options are rich text; old 
   ok(/^Nothing was saved\. The Text block, "Text": A link is not allowed/.test(await userError(publishPage(page.id, layoutOf({ type: 'TextSection', props: { id: 'a', body: linked('JaVaScRiPt:alert(1)') } }), first.version))) && (await getPublishedPage('rich-text-check')) === null, 'publishing with a layout is refused the same way')
   await archivePage(page.id)
   await deletePage(page.id)
+})
+
+await check('map links (Map and Contact & map blocks): the whole "Copy HTML" snippet or its link works, an HTML-escaped & is turned back, and only a Google Maps embed link is ever framed', async () => {
+  const link = 'https://www.google.com/maps/embed?pb=!1m18!1m12&hl=en'
+  ok(mapEmbedFrom(link) === link, 'the bare embed link')
+  ok(mapEmbedFrom(`  ${link}\n`) === link, 'spaces and a line break around it')
+  ok(mapEmbedFrom(`<iframe src="${link}" width="600" height="450" style="border:0;" allowfullscreen="" loading="lazy"></iframe>`) === link, 'the whole snippet')
+  ok(mapEmbedFrom(`<iframe width='600'\n  src='${link}'></iframe>`) === link, 'single quotes, src on a new line')
+  for (const escaped of ['&amp;', '&AMP;', '&#38;', '&#038;', '&#x26;', '&#X26;']) {
+    ok(mapEmbedFrom(`<iframe src="https://www.google.com/maps/embed?pb=!1m18!1m12${escaped}hl=en"></iframe>`) === link, `${escaped} inside the snippet becomes &`)
+  }
+  ok(mapEmbedFrom('https://www.google.com/maps/embed?pb=!1&amp;hl=en') === 'https://www.google.com/maps/embed?pb=!1&hl=en', 'an escaped & in a bare link too')
+  for (const bad of ['', 'Kuala Lumpur', 'https://www.google.com/maps/place/Petronas+Twin+Towers/@3.1578,101.7119,17z', 'https://maps.app.goo.gl/abc', 'http://www.google.com/maps/embed?pb=1', 'https://evil.example/?https://www.google.com/maps/embed?pb=1', '<iframe src="https://evil.example/maps/embed?pb=1"></iframe>', 'javascript:alert(1)//https://www.google.com/maps/embed?']) {
+    ok(mapEmbedFrom(bad) === null, `${JSON.stringify(bad)} is not framed`)
+  }
+  ok(mapEmbedFrom(null) === null && mapEmbedFrom(undefined) === null, 'nothing typed')
 })
 
 await check('blocks inside blocks (Columns): options are checked inside a column, render-only data is stripped there, the first heading a visitor meets is the only <h1> wherever it sits, hidden columns never count, blocks of a removed column move, unknown blocks and images inside are found, and a deep list inside a column still saves', async () => {

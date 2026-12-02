@@ -76,3 +76,16 @@ export function safeMapEmbed(url?: string | null): string | null {
   const value = (url ?? '').trim()
   return /^https:\/\/www\.google\.com\/maps\/embed\?/.test(value) ? value : null
 }
+
+/**
+ * What a person pasted for a map, as the address to frame, or null. Google's "Embed a map > Copy HTML"
+ * gives a whole `<iframe src="…">` snippet and people paste all of it, so the link is taken out of one.
+ * Inside HTML the link's `&` is often written `&amp;`; it is turned back, or the map would lose its
+ * place. Either way only a Google Maps embed link is ever framed (safeMapEmbed; the CSP allows nothing else).
+ */
+export function mapEmbedFrom(pasted?: string | null): string | null {
+  const typed = pasted ?? ''
+  const inSnippet = /\ssrc\s*=\s*["']([^"']+)["']/i.exec(typed)
+  const link = (inSnippet ? inSnippet[1] : typed).replace(/&(?:amp|#0*38|#x0*26);/gi, '&')
+  return safeMapEmbed(link)
+}

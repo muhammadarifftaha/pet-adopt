@@ -5,7 +5,7 @@ import type { Config, Fields, Slot } from '@puckeditor/core'
 import { RichBody } from '@/components/site/RichBody'
 import { SmartLink } from '@/components/site/SmartLink'
 import { WhatsAppButton } from '@/components/site/WhatsAppButton'
-import { safeHref, safeMapEmbed } from '@/lib/links'
+import { mapEmbedFrom, safeHref } from '@/lib/links'
 import { buildWhatsAppUrl, fillMessage } from '@/lib/whatsapp'
 
 import { BLOCK_ICON_OPTIONS, BlockIcon } from './icons'
@@ -152,17 +152,6 @@ export type PrimitiveComponents = {
   Quote: QuoteProps
   Callout: CalloutProps
   MapEmbed: MapEmbedProps
-}
-
-/**
- * What a person pasted for a map, as the address to frame. Google's "Embed a map" gives a whole
- * `<iframe src="…">` snippet and people paste all of it, so the link is taken out of one; either
- * way only a Google Maps embed link is ever framed (safeMapEmbed; the CSP allows nothing else).
- */
-function mapAddress(value: unknown): string | null {
-  const typed = text(value)
-  const inSnippet = /\ssrc\s*=\s*["']([^"']+)["']/i.exec(typed)
-  return safeMapEmbed(inSnippet ? inSnippet[1] : typed)
 }
 
 /** How wide the image is drawn at most, for the browser to pick a file size (primitives.css has the same widths). */
@@ -484,7 +473,7 @@ export const primitiveBlocks: Config<PrimitiveComponents>['components'] = {
       },
     } as Fields<MapEmbedProps>,
     render: ({ address, title, height, puck }) => {
-      const map = mapAddress(address)
+      const map = mapEmbedFrom(text(address))
       if (!map) {
         if (!puck?.isEditing) return <></>
         return (

@@ -26,6 +26,10 @@ What changed in each release, newest first. The format follows [Keep a Changelog
 
 - **A control character in a search no longer breaks it.** A NUL typed or linked into the Pets page's Location filter (`/pets?location=%00`), the admin pet search or the media search made the page fail on PostgreSQL, and on SQLite made the Location filter match every pet. Control characters are now dropped from searches before they reach the database, and the catalogue shows the cleaned text back.
 - The hint in the page builder's link panel ("For example /pets/mochi…"), and the hints in the image picker's panel, were slightly too faint to read in light mode (4.35:1). Both panels now have a white background, which brings the hints to 4.5:1.
+- **Maps from a pasted snippet keep their place.** When the link inside Google's "Copy HTML" snippet writes `&` as `&amp;` (as HTML often does), the map showed the whole world with no pin. The `&` is turned back now.
+- **The Contact & map block takes the whole "Copy HTML" snippet**, as the Map block does. Before, only the snippet's `src` address worked there, and a pasted snippet drew no map.
+- In the page builder, a block whose type is no longer available (its plugin was removed) no longer offers Duplicate: a copy would only be another block the site cannot show. Delete is still there.
+- The page builder's Preview panel no longer has an `id` used twice on the page, which could make a screen reader name the wrong copy.
 
 ## 0.4.1 (1 Dec 2026)
 
